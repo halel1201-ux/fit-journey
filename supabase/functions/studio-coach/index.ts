@@ -3,6 +3,10 @@
  * The owner cannot exceed his package coach_capacity. Identity + ownership are
  * verified from the JWT server-side; the service key does the user creation.
  * Actions: create | set_password | remove
+ *
+ * create יוצר חשבון חדש בלבד (12/2026): מייל שכבר קיים בהתחברות, במאמנים או
+ * במתאמנים נדחה ב-409, חוץ ממאמן שכבר מקושר לסטודיו של הקורא — אותו רק
+ * מחברים מחדש. חשבון קיים לעולם לא מקבל מכאן סיסמה חדשה או תפקיד אחר.
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
@@ -18,9 +22,20 @@ const cors = {
 }
 const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, 'content-type': 'application/json' } })
 
+/* חיפוש משתמש התחברות לפי מייל, בכל הדפים. הגרסה הקודמת קראה רק את
+   1,000 הראשונים — ומעבר לזה "לא נמצא" היה נקרא כ"פנוי". שגיאה נזרקת
+   ולא נבלעת: כישלון בבירור לעולם לא ייחשב כאישור שהמייל פנוי. */
 async function findUser(email: string) {
-  const { data } = await admin.auth.admin.listUsers({ perPage: 1000 })
-  return (data?.users || []).find((u: { email?: string }) => u.email === email) || null
+  const target = email.toLowerCase()
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 })
+    if (error) throw error
+    const users = data?.users || []
+    const hit = users.find((u: { email?: string }) => (u.email || '').toLowerCase() === target)
+    if (hit) return hit
+    if (users.length < 1000) return null
+  }
+  throw new Error('user lookup exceeded page limit')
 }
 
 Deno.serve(async (req) => {
@@ -54,6 +69,33 @@ Deno.serve(async (req) => {
       if (password.length < 6) return json({ error: 'סיסמה חייבת 6 תווים לפחות' }, 400)
       if (email === owner) return json({ error: 'אתה כבר בעל הסטודיו' }, 400)
 
+      /* מאמן שכבר מחובר לסטודיו שלי — רק מחברים מחדש. לא נוגעים בסיסמה
+         ולא בשורת המאמן: לאיפוס סיסמה יש פעולה נפרדת (set_password). */
+      const { data: link } = await admin.from('studio_coaches').select('id,status')
+        .eq('studio_owner_email', owner).eq('coach_email', email).maybeSingle()
+      if (link) {
+        if (link.status !== 'active') {
+          const { error: reErr } = await admin.from('studio_coaches').update({ status: 'active' }).eq('id', link.id)
+          if (reErr) return json({ error: reErr.message }, 400)
+        }
+        return json({ ok: true, relinked: true })
+      }
+
+      /* "צור מאמן" יוצר חשבון חדש בלבד. הגרסה הקודמת, כשהמייל כבר היה
+         קיים, החליפה לו את הסיסמה והורידה את שורת המאמן שלו ל-'regular' —
+         כלומר כל בעל סטודיו (ובזמנו כל מי שנתן לעצמו את התפקיד) יכול היה
+         להשתלט על כל חשבון, כולל של הבעלים. מייל שכבר רשום במערכת —
+         כהתחברות, כמאמן או כמתאמן — נדחה, ולא נוגעים בו. */
+      const [authUser, { data: coachRow, error: coErr }, { data: clientRow, error: clErr }] = await Promise.all([
+        findUser(email),
+        admin.from('coaches').select('email').eq('email', email).maybeSingle(),
+        admin.from('clients').select('email').eq('email', email).maybeSingle(),
+      ])
+      if (coErr || clErr) return json({ error: (coErr || clErr)!.message }, 500)
+      if (authUser || coachRow || clientRow) {
+        return json({ error: 'המייל הזה כבר רשום במערכת, ולכן אי אפשר ליצור איתו מאמן חדש. מאמן קיים מצטרף לסטודיו רק דרך בעל הפלטפורמה.' }, 409)
+      }
+
       // capacity check (server-authoritative)
       const [{ data: studio }, { count }] = await Promise.all([
         admin.from('studios').select('coach_capacity').eq('owner_email', owner).maybeSingle(),
@@ -62,18 +104,17 @@ Deno.serve(async (req) => {
       const cap = studio?.coach_capacity ?? 1
       if (!isAdmin && (count ?? 0) >= cap) return json({ error: `הגעת לתקרת המאמנים (${cap}) — הוסף חבילת מאמן` }, 403)
 
-      // create or reuse the auth user
-      let target = await findUser(email)
-      if (!target) {
-        const { data: created, error: cErr } = await admin.auth.admin.createUser({ email, password, email_confirm: true })
-        if (cErr) return json({ error: cErr.message }, 400)
-        target = created.user
-      } else {
-        await admin.auth.admin.updateUserById(target.id, { password })
+      // חשבון חדש בלבד
+      const { error: cErr } = await admin.auth.admin.createUser({ email, password, email_confirm: true })
+      if (cErr) {
+        const taken = /already|registered|exists/i.test(cErr.message || '')
+        return json({ error: taken ? 'המייל הזה כבר רשום במערכת.' : cErr.message }, taken ? 409 : 400)
       }
-      // coaches row (regular coach) + studio link
-      await admin.from('coaches').upsert({ email, name: name || email.split('@')[0], role: 'regular' }, { onConflict: 'email' })
-      const { error: linkErr } = await admin.from('studio_coaches').upsert({ studio_owner_email: owner, coach_email: email, status: 'active' }, { onConflict: 'studio_owner_email,coach_email' })
+      /* insert ולא upsert: אם בינתיים נוצרה שורת מאמן בשם הזה, עדיף להיכשל
+         מאשר לדרוס תפקיד של מישהו אחר. */
+      const { error: insErr } = await admin.from('coaches').insert({ email, name: name || email.split('@')[0], role: 'regular' })
+      if (insErr) return json({ error: /duplicate/i.test(insErr.message) ? 'המייל הזה כבר רשום במערכת.' : insErr.message }, 409)
+      const { error: linkErr } = await admin.from('studio_coaches').insert({ studio_owner_email: owner, coach_email: email, status: 'active' })
       if (linkErr) return json({ error: linkErr.message }, 400)
       return json({ ok: true })
     }
@@ -81,9 +122,28 @@ Deno.serve(async (req) => {
     if (action === 'set_password') {
       const password = String(body.password || '')
       if (password.length < 6) return json({ error: 'סיסמה חייבת 6 תווים לפחות' }, 400)
-      if (!isAdmin && !(await ownsCoach())) return json({ error: 'forbidden' }, 403)
+      /* קישור לסטודיו לבדו אינו בעלות על החשבון: קישורים שנוצרו לפני
+         התיקון (create הישן "אימץ" כל חשבון קיים) עלולים להצביע על חשבון
+         של מישהו אחר. לכן, מלבד הקישור: מאמן רגיל בלבד (לא בכיר, בעל
+         סטודיו או הבעלים), וחשבון ההתחברות נפתח בשביל הסטודיו הזה —
+         יחד עם הקישור, לא חודשים לפניו. */
+      let linkCreated: string | undefined
+      if (!isAdmin) {
+        const [{ data: link }, { data: tc }] = await Promise.all([
+          admin.from('studio_coaches').select('created_at').eq('studio_owner_email', owner).eq('coach_email', email).maybeSingle(),
+          admin.from('coaches').select('role').eq('email', email).maybeSingle(),
+        ])
+        if (!link || email === 'halel1201@gmail.com' || tc?.role !== 'regular') return json({ error: 'forbidden' }, 403)
+        linkCreated = link.created_at
+      }
       const target = await findUser(email)
       if (!target) return json({ error: 'המאמן לא נמצא' }, 404)
+      if (!isAdmin) {
+        const a = Date.parse(target.created_at || ''), l = Date.parse(linkCreated || '')
+        if (!(Number.isFinite(a) && Number.isFinite(l) && a >= l - 10 * 60 * 1000)) {
+          return json({ error: 'החשבון הזה קיים מלפני שצורף לסטודיו — איפוס סיסמה דרך בעל הפלטפורמה' }, 403)
+        }
+      }
       const { error: uErr } = await admin.auth.admin.updateUserById(target.id, { password })
       if (uErr) return json({ error: uErr.message }, 400)
       return json({ ok: true })

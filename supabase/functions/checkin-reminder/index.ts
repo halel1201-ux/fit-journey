@@ -127,9 +127,16 @@ Deno.serve(async (req) => {
 
     let allowed = caller === OWNER || caller === c.coach_email
     if (!allowed) {
-      const { data: dep } = await sb.from('client_deputies').select('deputy_email')
-        .eq('client_email', clientEmail).eq('deputy_email', caller).maybeSingle()
-      allowed = !!dep
+      /* אותו כלל כמו is_deputy_client במסד (מתוקן 12/2026): שורת הצמדה
+         לבדה אינה מספיקה — כל משתמש יכול היה לכתוב אחת לעצמו. הבכיר
+         שהצמיד חייב להיות המאמן של המתאמן, והסגן פעיל אצלו. */
+      const { data: dep } = await sb.from('client_deputies').select('senior_email')
+        .eq('client_email', clientEmail).eq('deputy_email', caller).eq('senior_email', c.coach_email).maybeSingle()
+      if (dep) {
+        const { data: act } = await sb.from('coach_deputies').select('id')
+          .eq('senior_email', c.coach_email).eq('deputy_email', caller).eq('active', true).maybeSingle()
+        allowed = !!act
+      }
     }
     if (!allowed) return json({ error: 'אין הרשאה למתאמן הזה' }, 403)
 

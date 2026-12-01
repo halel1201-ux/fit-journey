@@ -44,19 +44,35 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}))
     const event = String(body.event || 'alert').slice(0, 40)
-    const meta = (body.meta && typeof body.meta === 'object') ? body.meta : {}
+    // meta נכנס לפעמון של הבעלים כמו שהוא — לא מקבלים אובייקט ענק מהדפדפן
+    const meta = (body.meta && typeof body.meta === 'object' && JSON.stringify(body.meta).length <= 2000) ? body.meta : {}
     const role = String(body.coach_role || '').slice(0, 20)
 
-    // coach display name (best-effort)
+    /* רק מאמן. עד 12/2026 כל משתמש מחובר — גם מתאמן — יכול היה להציף
+       את הבעלים בהתראות push ובפעמון. */
     const { data: c } = await admin.from('coaches').select('name').eq('email', coachEmail).maybeSingle()
-    const coachName = c?.name || coachEmail.split('@')[0]
+    if (!c) return json({ error: 'forbidden' }, 403)
+    const coachName = c.name || coachEmail.split('@')[0]
     const label = EVENT_HE[event] || event
+
+    /* תקרה: עד ALERTS_PER_HOUR התראות לבעלים לשעה לכל מאמן. שורת הפעילות
+       נרשמת תמיד; רק הפעמון וה-push נעצרים, כדי שלולאה בדפדפן (או מי
+       שמנסה להציף) לא תקבור את ההתראות האמיתיות. */
+    const ALERTS_PER_HOUR = 10
+    const { count: recent } = await admin.from('coach_notifications')
+      .select('*', { count: 'exact', head: true })
+      .eq('coach_email', ADMIN_EMAIL).eq('client_email', coachEmail)
+      .eq('data->>kind', 'coach_activity_alert')
+      .gte('created_at', new Date(Date.now() - 3600_000).toISOString())
+    const throttled = (recent ?? 0) >= ALERTS_PER_HOUR
 
     // 1. authoritative activity row
     await admin.from('coach_activity').insert({
       coach_email: coachEmail, coach_role: role || null, event, severity: 'alert',
       meta, session_id: String(body.session_id || '').slice(0, 60), ua: (req.headers.get('user-agent') || '').slice(0, 200),
     })
+
+    if (throttled) return json({ ok: true, throttled: true })
 
     // 2. admin bell notification
     await admin.from('coach_notifications').insert({

@@ -19,6 +19,12 @@ const TOKEN_MARKUP = 1.15
 const CLAUDE_MODEL = 'claude-haiku-4-5-20251001'
 const MAX_TOKENS   = 500
 
+/* פריט שנכשל חוזר לתור — אבל לא לנצח. בלי תקרה, הודעה אחת שמפילה את
+   המודל (או לקוח שנמחק) נשלחה ל-Anthropic כל דקה, כל היום, על חשבוננו.
+   אחרי MAX_ATTEMPTS הוא נסגר כ-skipped עם השגיאה האחרונה. */
+const MAX_ATTEMPTS     = 5
+const RETRY_BACKOFF_MS = 2 * 60 * 1000   // 2, 4, 6, 8 דקות בין הניסיונות
+
 const ESCALATION_PATTERNS = [
   /כא(ב|ו|י)(ת)?\s*(חד|חזק|נורא|מאוד|הרבה)/i,
   /כואב\s*(מאוד|נורא|חזק|מאד)/i,
@@ -155,7 +161,7 @@ async function callClaude(systemPrompt: string, messages: { role: 'user' | 'assi
   }
 }
 
-async function processItem(item: { id: number; coach_email: string; client_email: string; message_text: string; created_at: string }) {
+async function processItem(item: { id: number; coach_email: string; client_email: string; message_text: string; created_at: string; attempts?: number | null }) {
   try {
     // a. Check if coach replied already
     const { data: coachReply } = await sb.from('messages').select('id')
@@ -280,12 +286,29 @@ async function processItem(item: { id: number; coach_email: string; client_email
 
   } catch (err) {
     console.error(`[autopilot] item ${item.id}:`, err)
-    await sb.from('autopilot_queue').update({ processing: false }).eq('id', item.id)
+    // העמודות attempts / last_error נוספו ב-2026-12-02a_security_additive.sql
+    const attempts  = (item.attempts ?? 0) + 1
+    const lastError = String((err as Error)?.message || err).slice(0, 500)
+    if (attempts >= MAX_ATTEMPTS) {
+      await sb.from('autopilot_queue').update({
+        processing: false, attempts, last_error: lastError,
+        processed_at: new Date().toISOString(), skipped: true,
+      }).eq('id', item.id)
+    } else {
+      await sb.from('autopilot_queue').update({
+        processing: false, attempts, last_error: lastError,
+        process_after: new Date(Date.now() + attempts * RETRY_BACKOFF_MS).toISOString(),
+      }).eq('id', item.id)
+    }
   }
 }
 
 Deno.serve(async (req) => {
-  if (!req.headers.get('Authorization')?.startsWith('Bearer ')) {
+  /* רק המתזמן (pg_cron) עם מפתח השרת — כמו checkin-reminder,
+     renewal-nudge, churn-check ו-studio-punch. הבדיקה הקודמת קיבלה כל
+     "Bearer משהו", כלומר כל אחד יכול היה להריץ את התור ואת הקריאות
+     ל-Anthropic מתי שרצה. */
+  if (req.headers.get('Authorization') !== `Bearer ${SERVICE_KEY}`) {
     return new Response('Unauthorized', { status: 401 })
   }
 

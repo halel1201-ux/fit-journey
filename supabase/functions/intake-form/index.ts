@@ -18,6 +18,29 @@ const RESEND_KEY    = Deno.env.get('RESEND_API_KEY') ?? ''
 const MAIL_FROM     = Deno.env.get('INTAKE_MAIL_FROM') ?? 'Fit Journey <onboarding@resend.dev>'
 const BUCKET = 'client-files'
 
+/* הדלי ציבורי, והקובץ מוגש מהדומיין של Supabase עם ה-Content-Type שקבענו.
+   SVG (או HTML שמתחזה לתמונה) שמועלה לשם הוא דף עם סקריפט בקישור "שלנו".
+   לכן מתקבלים רק פורמטים שאינם יכולים להריץ קוד, והתוכן עצמו נבדק לפי
+   החתימה בבתים הראשונים — לא לפי מה שהדפדפן הצהיר. HEIC/HEIF נשארים כי
+   זה מה שאייפון שולח לפעמים; גם הם אינם מריצים קוד. */
+const PROOF_TYPES: Record<string, string> = {
+  'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+  'image/heic': 'heic', 'image/heif': 'heif', 'application/pdf': 'pdf',
+}
+const MAX_PROOF_BYTES = 8 * 1024 * 1024    // הדפדפן מגביל ל-5MB; כאן תקרה קשיחה
+const MAX_PDF_BYTES   = 15 * 1024 * 1024
+
+function sniff(bin: Uint8Array): string | null {
+  const s = (a: number, b: number) => String.fromCharCode(...bin.slice(a, b))
+  if (bin.length < 12) return null
+  if (bin[0] === 0xff && bin[1] === 0xd8 && bin[2] === 0xff) return 'image/jpeg'
+  if (bin[0] === 0x89 && s(1, 4) === 'PNG') return 'image/png'
+  if (s(0, 4) === 'RIFF' && s(8, 12) === 'WEBP') return 'image/webp'
+  if (s(0, 5) === '%PDF-') return 'application/pdf'
+  if (s(4, 8) === 'ftyp' && /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(s(8, 12))) return 'image/heic'
+  return null
+}
+
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -140,14 +163,23 @@ Deno.serve(async (req) => {
 
     // 1b. צילום אישור התשלום
     let proofUrl = ''
-    if (typeof body.proof_base64 === 'string' && body.proof_base64.length > 100) {
+    if (typeof body.proof_base64 === 'string' && body.proof_base64.length > 100
+        && body.proof_base64.length < MAX_PROOF_BYTES * 1.4) {
       try {
-        const m = body.proof_base64.match(/^data:(image\/[a-z+]+);base64,(.*)$/)
-        if (m) {
-          const ext = m[1].split('/')[1].replace('jpeg', 'jpg')
-          const bin = Uint8Array.from(atob(m[2].replace(/\s/g, '')), (c) => c.charCodeAt(0))
+        const m = body.proof_base64.match(/^data:([a-z]+\/[a-z0-9.+-]+);base64,(.*)$/s)
+        const declared = m ? m[1].toLowerCase() : ''
+        const bin = m && PROOF_TYPES[declared]
+          ? Uint8Array.from(atob(m[2].replace(/\s/g, '')), (c) => c.charCodeAt(0))
+          : null
+        // מה שבפועל בקובץ קובע. הצהרה של image/svg+xml, או תוכן שאינו תואם — לא נשמר.
+        const real = bin ? sniff(bin) : null
+        const sameFamily = real && (real === declared
+          || (real === 'image/jpeg' && declared === 'image/jpg')
+          || (real === 'image/heic' && declared === 'image/heif'))
+        if (bin && real && sameFamily && bin.length <= MAX_PROOF_BYTES) {
+          const ext = PROOF_TYPES[real]
           const p = `intake/proof_${row.id}_${Date.now()}.${ext}`
-          const { error: pErr } = await admin.storage.from(BUCKET).upload(p, bin, { contentType: m[1], upsert: true })
+          const { error: pErr } = await admin.storage.from(BUCKET).upload(p, bin, { contentType: real, upsert: true })
           if (!pErr) {
             proofUrl = admin.storage.from(BUCKET).getPublicUrl(p).data.publicUrl
             await admin.from('intake_forms').update({ payment_proof_url: proofUrl }).eq('id', row.id)
@@ -162,7 +194,10 @@ Deno.serve(async (req) => {
     if (typeof body.pdf_base64 === 'string' && body.pdf_base64.length > 100) {
       try {
         const b64 = body.pdf_base64.replace(/^data:application\/pdf;base64,/, '').replace(/\s/g, '')
+        if (b64.length > MAX_PDF_BYTES * 1.4) throw new Error('ה-PDF גדול מדי')
         const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+        // רק PDF אמיתי — לא כל דבר שנשלח בשדה הזה
+        if (sniff(bin) !== 'application/pdf') throw new Error('הקובץ אינו PDF')
         // Storage דוחה מפתחות שאינם ASCII — לכן שם הקובץ הוא מזהה בלבד
         // (השם המלא של הממלא מופיע בתוך ה-PDF ובמייל).
         const path = `intake/${row.id}_${Date.now()}.pdf`

@@ -4,6 +4,7 @@
  * (workout_logs, food_logs, checkins, coach_notifications PRs) — no new write paths.
  * Caller: any logged-in team member (client or the coach). RLS-safe: aggregation
  * runs server-side with the service key; the browser only receives the summary.
+ * Rows carry name + stats + is_me only — never another member's email (12/2026).
  *
  * Points: workout 10 · nutrition day 5 · weekly check-in 15 · PR 20 · streak day 5
  */
@@ -91,13 +92,17 @@ Deno.serve(async (req) => {
     const stepsBy: Record<string, number> = {}
     ;(stepsRows || []).forEach(s => { stepsBy[s.client_email] = (stepsBy[s.client_email] || 0) + (s.steps || 0) })
 
+    /* המייל של חברי הקבוצה לא יוצא מהשרת: הדשבורד צריך רק שם, נקודות
+       ו"זה אני". קודם כל מתאמן קיבל כאן את כתובות המייל של כל הקבוצה. */
     const rows = team.map(t => {
       const a = agg[t.email] || { workouts: [], volume: 0, nutriDays: new Set(), checkins: 0, prs: 0 }
       const streak = longestStreak(a.workouts)
       const steps = stepsBy[t.email] || 0
       const points = a.workouts.length * 10 + a.nutriDays.size * 5 + a.checkins * 15 + a.prs * 20 + streak * 5 + Math.floor(steps / 1000)
       return {
-        email: t.email, name: t.name || t.email.split('@')[0],
+        is_me: t.email === email,
+        // מי שאין לו שם הוצג עד היום בחלק שלפני ה-@ — גם זה חלק מהמייל
+        name: t.name || (t.email === email ? t.email.split('@')[0] : 'מתאמן/ת'),
         points, workouts: a.workouts.length, nutriDays: a.nutriDays.size,
         checkins: a.checkins, prs: a.prs, streak, steps, volume: Math.round(a.volume),
         titles: [] as string[],
@@ -119,7 +124,8 @@ Deno.serve(async (req) => {
       if (bySteps.steps >= 10000) bySteps.titles.push('🚶 מלך/מלכת הצעדים')
     }
 
-    return json({ month: ym, rows, me: email, coach: coachEmail })
+    // me = המייל של הקורא עצמו בלבד (לתאימות עם דף ישן שעוד במטמון)
+    return json({ month: ym, rows, me: email })
   } catch (e) {
     return json({ error: String((e as Error).message || e) }, 500)
   }

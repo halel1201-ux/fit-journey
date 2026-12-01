@@ -43,27 +43,66 @@ Deno.serve(async (req) => {
     const canManage = isAdmin || role === 'senior' || role === 'studio_owner'
 
     /* A non-admin may only act on a trainee that belongs to them. Without this,
-       any senior coach could set the password of ANY account (admin included). */
+       any senior coach could set the password of ANY account (admin included).
+
+       12/2026: "שייך אליי" נקבע לפי clients.coach_email — ושורת לקוח כל מאמן
+       יכול לפתוח לבד, לכל מייל שעוד אין לו שורה. כלומר בכיר יכול היה
+       "לרשום כמתאמן" את המייל של מאמן אחר (או של הבעלים), ומיד לקבוע לו
+       סיסמה. לכן: חשבון שיש לו שורת מאמן אינו "מתאמן שלי" לעולם, והבעלים
+       אינו שייך לאף אחד. */
     async function ownsTrainee(email: string) {
       if (isAdmin) return true
-      const { data } = await admin.from('clients')
-        .select('coach_email,studio_owner_email').eq('email', email).maybeSingle()
-      if (data && (data.coach_email === user.email || data.studio_owner_email === user.email)) return true
+      const target = String(email || '').trim().toLowerCase()
+      if (!target || target === ADMIN_EMAIL) return false
+      const [{ data: cl }, { data: co }] = await Promise.all([
+        admin.from('clients').select('coach_email,studio_owner_email').eq('email', target).maybeSingle(),
+        admin.from('coaches').select('role').eq('email', target).maybeSingle(),
+      ])
+      if (cl && !co && (cl.coach_email === user.email || cl.studio_owner_email === user.email)) return true
       /* בכיר רשאי גם לקבוע סיסמה לסגן שהוא עצמו מינה. השיוך נבדק מול
          coach_deputies, ולכן אי אפשר לקבוע סיסמה למאמן אקראי — רק
-         למי שמופיע כסגן פעיל תחת המבקש. */
-      const { data: dep } = await admin.from('coach_deputies')
-        .select('id').eq('senior_email', user.email).eq('deputy_email', email).eq('active', true).maybeSingle()
-      return !!dep
+         למי שמופיע כסגן פעיל תחת המבקש.
+         אבל מינוי סגן הוא שורה שהבכיר כותב בעצמו, לכל מייל. לכן הענף
+         הזה רק לסגן "טהור": מאמן רגיל, בלי מתאמנים משלו, שאינו מתאמן
+         של מאמן אחר — וחשבון ההתחברות שלו נפתח *בשביל* המינוי (אחריו,
+         או שעוד לא קיים). חשבון שקיים מלפני המינוי שייך למישהו אחר:
+         בכיר, בעל סטודיו, מאמן עם תיק משלו או חשבון ותיק — רק הבעלים. */
+      if (!co || co.role !== 'regular') return false
+      if (cl && cl.coach_email !== user.email) return false
+      const [{ data: dep }, { count: ownClients }] = await Promise.all([
+        admin.from('coach_deputies').select('created_at')
+          .eq('senior_email', user.email).eq('deputy_email', target).eq('active', true).maybeSingle(),
+        admin.from('clients').select('email', { count: 'exact', head: true }).eq('coach_email', target),
+      ])
+      if (!dep || (ownClients ?? 0) > 0) return false
+      const acct = await findUser(target)
+      return !acct || openedAfter(acct.created_at, dep.created_at)
+    }
+
+    /* החשבון נפתח אחרי השיוך (המינוי / הצירוף לסטודיו), עם מרווח קטן:
+       בזרימה הרגילה החשבון נוצר שניות לפני או אחרי שורת השיוך. חשבון
+       שקדם לשיוך בהרבה — לא נפתח בשבילו. */
+    function openedAfter(accountCreated: string | undefined, linkCreated: string | undefined) {
+      const a = Date.parse(accountCreated || ''), l = Date.parse(linkCreated || '')
+      return Number.isFinite(a) && Number.isFinite(l) && a >= l - 10 * 60 * 1000
     }
 
     const body = await req.json()
     const action = body.action
 
-    // Helper: find an auth user by email
+    /* Helper: find an auth user by email — בכל הדפים, לא רק ב-1,000 הראשונים.
+       שגיאה נזרקת: כישלון בבירור לא ייחשב כ"המייל פנוי". */
     async function findUser(email: string) {
-      const { data } = await admin.auth.admin.listUsers({ perPage: 1000 })
-      return (data?.users || []).find((u: { email?: string }) => u.email === email) || null
+      const target = String(email || '').trim().toLowerCase()
+      for (let page = 1; page <= 50; page++) {
+        const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 })
+        if (error) throw error
+        const users = data?.users || []
+        const hit = users.find((u: { email?: string }) => (u.email || '').toLowerCase() === target)
+        if (hit) return hit
+        if (users.length < 1000) return null
+      }
+      throw new Error('user lookup exceeded page limit')
     }
 
     if (action === 'set_password') {
@@ -83,17 +122,37 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'rename_email') {
-      const { old_email, new_email } = body
+      const old_email = String(body.old_email || '').trim().toLowerCase()
+      const new_email = String(body.new_email || '').trim().toLowerCase()
       if (!old_email || !new_email) return json({ error: 'bad input' }, 400)
-      // Allowed: admin, senior coach, or a user renaming their own email
-      const self = old_email === user.email
-      if (!canManage && !self) return json({ error: 'forbidden' }, 403)
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(new_email)) return json({ error: 'מייל לא תקין' }, 400)
+      /* אין יותר ענף "משנה את המייל של עצמו": הוא החליף את מייל הכניסה של
+         הקורא לכל כתובת שבחר, בלי אימות (email_confirm: true) — כך אפשר
+         היה "לתפוס" כתובת של מתאמן שעוד לא נרשם ולקבל את הנתונים שלו.
+         (coach.html ← פרטים אישיים עוד קורא לזה — והשינוי שם ממילא לא
+         העביר את שורת המאמן, כך שהמאמן היה ננעל מחוץ לפאנל.)
+         מאמן שרוצה לשנות את מייל הכניסה שלו — דרך הבעלים. */
+      const self = old_email === (user.email || '').toLowerCase()
+      if (self && !isAdmin) return json({ error: 'שינוי מייל הכניסה שלך נעשה דרך בעל הפלטפורמה' }, 403)
+      if (!canManage) return json({ error: 'forbidden' }, 403)
       /* set_password כבר נבדק מול ownsTrainee, אבל כאן הבדיקה חסרה —
          ולכן כל מאמן בכיר יכול היה לשנות את המייל של חשבון כלשהו,
          כולל האדמין, ובכך להשתלט עליו. אותו כלל חייב לחול על שתי
          הפעולות: שינוי מייל הוא השתלטות בדיוק כמו קביעת סיסמה. */
-      if (!self && !(await ownsTrainee(old_email))) {
+      if (!(await ownsTrainee(old_email))) {
         return json({ error: 'המתאמן אינו שייך אליך' }, 403)
+      }
+      /* הכתובת החדשה חייבת להיות פנויה: חשבון התחברות קיים, מאמן או
+         מתאמן של מישהו אחר — נדחים. החריג היחיד הוא שורת לקוח שהיא
+         *שלי* בלי חשבון התחברות: זה בדיוק ההחזרה של coach.html/admin.html
+         כשהעברת הנתונים נכשלה ומחזירים את ההתחברות למייל המקורי. */
+      const [taken, { data: coTaken }, { data: clTaken }] = await Promise.all([
+        findUser(new_email),
+        admin.from('coaches').select('email').eq('email', new_email).maybeSingle(),
+        admin.from('clients').select('email').eq('email', new_email).maybeSingle(),
+      ])
+      if (taken || coTaken || (clTaken && !(await ownsTrainee(new_email)))) {
+        return json({ error: 'הכתובת החדשה כבר רשומה במערכת' }, 409)
       }
       const target = await findUser(old_email)
       if (target) {
@@ -112,7 +171,10 @@ Deno.serve(async (req) => {
       if (!email) return json({ error: 'bad input' }, 400)
 
       const self = email === (user.email || '').toLowerCase()
-      if (!self && !canManage) return json({ error: 'forbidden' }, 403)
+      /* היה כאן רק "בכיר או בעל סטודיו" — בלי לבדוק שהחשבון שייך אליו.
+         כלומר כל בכיר יכול היה למחוק כל מתאמן במערכת, עם כל הנתונים.
+         עכשיו אותו כלל כמו בקביעת סיסמה. */
+      if (!self && !(canManage && await ownsTrainee(email))) return json({ error: 'forbidden' }, 403)
 
       // Coaches own client data and billing history — deleting one this way would
       // orphan their trainees, so that stays a manual, deliberate operation.
