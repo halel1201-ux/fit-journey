@@ -778,21 +778,28 @@
   function removeItem(mi,ii) { nutritionPlan[mi].items.splice(ii,1); renderNutritionEditor(); nutriTouched(); }
   /* ⇊ מסנכרן את סכומי התפריט ליעדי המאקרו בכרטיס הלקוח.
      כשהתפריט נבנה — הערכים שלו הם היעד היומי בפועל, ולכן הם נכתבים
-     גם לשדות הכרטיס וגם לבסיס הנתונים (בלי להמתין ל"שמור פרטים"). */
-  async function syncMenuToClientTargets(silent) {
-    if (!activeEmail || !canEdit) return false;
-    const sum = f => planSum(f);
+     גם לשדות הכרטיס וגם לבסיס הנתונים (בלי להמתין ל"שמור פרטים").
+     בלי email/plan: המתאמן שעל המסך והתפריט שבעורך. תפריט של סוכן
+     שסיים אחרי שהמאמן עבר למתאמן אחר נשלח עם המייל והתפריט שלו, ואז
+     שדות הכרטיס שעל המסך — של מתאמן אחר — לא נוגעים. */
+  async function syncMenuToClientTargets(silent, email, plan) {
+    email = email || activeEmail;
+    const onScreen = email === activeEmail;
+    if (!email || !canEdit) return false;
+    const sum = plan ? (f => Math.round(plan.reduce((s, m) => s + mealAvg(m, f), 0))) : (f => planSum(f));
     const t = { target_calories: sum('calories'), target_protein: sum('protein'),
                 target_carbs: sum('carbs'),      target_fat: sum('fat') };
     if (!t.target_calories && !t.target_protein) return false;   // תפריט ריק — לא לאפס יעדים קיימים
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
-    set('e-cal', t.target_calories); set('e-prot', t.target_protein);
-    set('e-carb', t.target_carbs);   set('e-fat', t.target_fat);
-    const { error } = await sb.from('clients').update(t).eq('email', activeEmail);
+    if (onScreen) {
+      set('e-cal', t.target_calories); set('e-prot', t.target_protein);
+      set('e-carb', t.target_carbs);   set('e-fat', t.target_fat);
+    }
+    const { error } = await sb.from('clients').update(t).eq('email', email);
     if (error) { if (!silent) toast('שגיאה בעדכון היעדים: ' + error.message, 'err'); return false; }
-    const c = clients.find(x => x.email === activeEmail);
+    const c = clients.find(x => x.email === email);
     if (c) Object.assign(c, t);
-    refreshNutriTotals();
+    if (onScreen) refreshNutriTotals();
     if (!silent) toast(`יעדי הכרטיס עודכנו לפי התפריט ✓ (${t.target_calories} קל׳)`, 'ok');
     return true;
   }
@@ -825,9 +832,16 @@
      על המסך כשהמאמן הקליד, ואל המתאמן הנכון. */
   let _nutriPending = null;   // { email, plan } — עריכה שטרם נשמרה
 
+  /* תבנית תפריט שהוחלה: היעדים עוברים לסכומים שלה רק כשהתפריט נשמר
+     בפועל, ולא ברגע ההחלה — שם עוד כתוב "עדיין לא נשמר". מחזיק את
+     המייל של המתאמן שהתבנית הוחלה עליו. */
+  let _targetsOnSaveFor = null;
+
   function nutriTouched() {
     refreshNutriTotals();
     if (!activeEmail || !canEdit) return;
+    /* הטעינה של הכרטיס נכשלה: השמירה חסומה ממילא, ואין טעם לתזמן אותה */
+    if (typeof planLoadBlocked === 'function' && planLoadBlocked(activeEmail, true)) return;
     clearTimeout(_nutriSaveTimer);
     _nutriPending = { email: activeEmail, plan: JSON.parse(JSON.stringify(nutritionPlan)) };
     _nutriSaveTimer = setTimeout(flushNutriSave, 1200);
@@ -852,6 +866,9 @@
   async function saveNutritionFor(email, plan, silent) {
     if (silent ? !canEdit : !requireEdit()) return false;
     if (!email) return false;
+    /* הטעינה של הכרטיס נכשלה: מה שבעורך אינו מה ששמור, ושמירה הייתה
+       דורסת אותו. planLoadBlocked קיים בפאנל המאמן בלבד. */
+    if (typeof planLoadBlocked === 'function' && planLoadBlocked(email)) return false;
     /* אצל סגן זו הצעה, לא שמירה. השמירה האוטומטית (silent) מדוכאת
        בכוונה — אחרת כל הקלדה הייתה מייצרת הצעה חדשה ומציפה את הבכיר. */
     if (isDeputyFor(email)) {
@@ -862,7 +879,16 @@
     /* מתאמן עצמאי בעורך שלו: אין לו הרשאת כתיבה לטבלה, והשמירה עוברת
        דרך פעולות בשרת שכותבות רק לשורה של הקורא. */
     if (typeof selfMode !== 'undefined' && selfMode) return selfSaveNutrition(plan, silent);
-    const { error } = await sb.from('nutrition_plans').upsert({client_email:email,plan:plan,day_targets:nutritionDayTargets,updated_at:new Date().toISOString()},{onConflict:'client_email'});
+    /* יעדי סוג היום שבמסך שייכים למתאמן שבמסך. תפריט שנשמר למתאמן אחר
+       (סוכן שסיים אחרי מעבר כרטיס) לא דורס לו את היעדים שלו. */
+    const row = {client_email:email,plan:plan,updated_at:new Date().toISOString()};
+    if (email === activeEmail) row.day_targets = nutritionDayTargets;
+    const { error } = await sb.from('nutrition_plans').upsert(row,{onConflict:'client_email'});
+    /* התפריט מתבנית נשמר עכשיו בפועל — רק כאן היעדים עוברים אליו */
+    if (!error && _targetsOnSaveFor && _targetsOnSaveFor === email) {
+      _targetsOnSaveFor = null;
+      await syncMenuToClientTargets(true, email, plan);
+    }
     if (!silent) error ? toast('שגיאה בשמירה','err') : toast('תפריט נשמר ✓','ok');
     return !error;
   }
