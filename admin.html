@@ -3013,7 +3013,7 @@
               <select id="plan-days" class="ai-textarea" style="min-height:0;padding:7px 9px;font-size:0.82rem;"></select>
             </div>
           </div>
-          <textarea class="ai-textarea" id="ai-prompt" placeholder="תאר את התוכנית: ימי אימון, מטרה, ציוד, רמה, מוקד שרירים...&#10;דוגמה: 4 ימי אימון PUSH/PULL/LEGS/UPPER, חדר כושר מלא, מטרת מסה, רמת ביניים"></textarea>
+          <textarea class="ai-textarea" id="ai-prompt" oninput="syncPlanDaysFromText()" placeholder="תאר את התוכנית: ימי אימון, מטרה, ציוד, רמה, מוקד שרירים...&#10;דוגמה: 4 ימי אימון PUSH/PULL/LEGS/UPPER, חדר כושר מלא, מטרת מסה, רמת ביניים"></textarea>
           <div class="ai-attach-row">
             <input type="file" id="plan-file" accept=".pdf,image/jpeg,image/png,image/webp,image/gif" style="display:none;" onchange="attachPlanFile()"/>
             <button class="btn-attach" id="btn-plan-attach" type="button" onclick="document.getElementById('plan-file').click()">📎 צרף תוכנית / תמונה</button>
@@ -3365,7 +3365,10 @@
     return /PUSH|PULL|UPPER|LOWER|יום א|יום ב|יום ג|יום ד|PPL|A\/B/i.test(prompt) && prompt.length > 80;
   }
 
-  /* ── "מומלץ" לפי מגדר: 4 לגבר, 3 לאישה ── */
+  /* ── "מומלץ" לפי מגדר: 4 לגבר, 3 לאישה ──
+     ברירת המחדל "לפי הבקשה": חלונית שבחרה 4 מעצמה גברה על "5 אימונים"
+     שנכתב בטקסט. מספר שכתוב בטקסט מסמן את עצמו בחלונית. */
+  const _planDaysFromText = t => (typeof planDaysFromText === 'function' ? planDaysFromText(t) : 0);
   function renderPlanDaysOptions() {
     const sel = document.getElementById('plan-days');
     if (!sel) return;
@@ -3373,10 +3376,21 @@
     const female = String(c.gender || '').indexOf('נק') === 0 ||
       ['female', 'f', 'woman', 'אישה'].indexOf(String(c.gender || '').toLowerCase()) >= 0;
     const best = female ? 3 : 4;
-    const keep = sel.value;
-    sel.innerHTML = [2, 3, 4, 5, 6].map(n =>
-      '<option value="' + n + '"' + (String(n) === keep ? ' selected' : (!keep && n === best ? ' selected' : '')) + '>' +
-      n + ' אימונים' + (n === best ? ' — מומלץ' : '') + '</option>').join('');
+    const fromText = _planDaysFromText((document.getElementById('ai-prompt') || {}).value);
+    const keep = sel.value || (fromText ? String(fromText) : '');
+    sel.innerHTML = '<option value="">לפי הבקשה · מומלץ ' + best + '</option>' +
+      [2, 3, 4, 5, 6, 7].map(n =>
+        '<option value="' + n + '"' + (String(n) === keep ? ' selected' : '') + '>' +
+        n + ' אימונים' + (n === best ? ' (מומלץ)' : '') + '</option>').join('');
+  }
+  function syncPlanDaysFromText() {
+    const sel = document.getElementById('plan-days');
+    const n = _planDaysFromText((document.getElementById('ai-prompt') || {}).value);
+    if (sel && n && sel.querySelector('option[value="' + n + '"]')) sel.value = String(n);
+  }
+  function planDaysWanted() {
+    return parseInt((document.getElementById('plan-days') || {}).value, 10) ||
+      _planDaysFromText((document.getElementById('ai-prompt') || {}).value);
   }
 
   const FOCUS_HE = {
@@ -3385,9 +3399,9 @@
   };
   function planPickerLine() {
     const f = (document.getElementById('plan-focus') || {}).value || '';
-    const d = (document.getElementById('plan-days') || {}).value || '';
+    const d = planDaysWanted();
     const parts = [];
-    if (d) parts.push(d + ' אימונים בשבוע');
+    if (d) parts.push(d + ' אימונים בשבוע — חובה: בדיוק ' + d + ' ימי אימון בתוכנית');
     parts.push(f ? 'דגש ' + (FOCUS_HE[f] || f) : 'ללא דגש לקבוצת שריר מסוימת');
     return parts.join(' · ');
   }
@@ -3402,8 +3416,10 @@
     try {
       const defaultTmpl = loadDefaultTemplate();
       const useDefault  = defaultTmpl && !hasCustomStructure(prompt);
+      const daysWanted  = planDaysWanted();
       const templateSection = useDefault
-        ? `\n\n## תבנית ברירת מחדל — חובה לפעול לפיה:\n${defaultTmpl}`
+        ? `\n\n## תבנית ברירת מחדל — חובה לפעול לפיה:\n${defaultTmpl}` +
+          (daysWanted ? `\n(מספר האימונים שנבחר, ${daysWanted}, גובר על מספר הימים בתבנית. אם בתבנית מספר ימים אחר — התאם אותה ל-${daysWanted} ימים.)` : '')
         : '';
       const res = await aiFetch('', {
         method: 'POST',

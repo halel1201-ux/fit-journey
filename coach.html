@@ -5561,7 +5561,7 @@ ${exLines || 'אין'}
               <select id="plan-days" class="ai-textarea" style="min-height:0;padding:7px 9px;font-size:0.82rem;"></select>
             </div>
           </div>
-          <textarea class="ai-textarea" id="ai-prompt" placeholder="תאר את התוכנית: ימי אימון, מטרה, ציוד, רמה, מוקד שרירים...&#10;דוגמה: 3 ימי אימון בשבוע, חדר כושר מלא, מטרת מסה, רמת ביניים, A/B/C split"></textarea>
+          <textarea class="ai-textarea" id="ai-prompt" oninput="syncPlanDaysFromText()" placeholder="תאר את התוכנית: ימי אימון, מטרה, ציוד, רמה, מוקד שרירים...&#10;דוגמה: 3 ימי אימון בשבוע, חדר כושר מלא, מטרת מסה, רמת ביניים, A/B/C split"></textarea>
           <div class="ai-attach-row">
             <input type="file" id="plan-file" accept=".pdf,image/jpeg,image/png,image/webp,image/gif" multiple style="display:none;" onchange="attachPlanFile()"/>
             <button class="btn-attach" id="btn-plan-attach" type="button" onclick="document.getElementById('plan-file').click()">📎 צרף תוכנית / תמונות (עד 5)</button>
@@ -5686,6 +5686,7 @@ ${exLines || 'אין'}
     renderArchiveList();
     renderNutritionEditor();
     syncClipboardButtons();
+    renderPlanDaysOptions();   // בלי זה חלונית "אימונים בשבוע" נשארה ריקה
     /* מתאמן עצמאי: רק שני העורכים. שאר הטעינות שייכות לניהול לקוח. */
     if (selfMode) { _selfTrainSnap = JSON.stringify(trainingPlan); return; }
     loadDefaultTemplate();
@@ -8278,7 +8279,11 @@ ${exLines || 'אין'}
 
   /* ── "מומלץ" לפי מגדר ──
      4 אימונים לגבר, 3 לאישה. הסימון נבנה בכל פתיחת כרטיס כי
-     המגדר משתנה בין מתאמנים. */
+     המגדר משתנה בין מתאמנים.
+     ברירת המחדל היא "לפי הבקשה" ולא המספר המומלץ: חלונית שבחרה 4
+     מעצמה גברה על "5 אימונים" שהמאמן כתב בטקסט. מספר שכתוב בטקסט
+     מסמן את עצמו בחלונית (syncPlanDaysFromText). */
+  const _planDaysFromText = t => (typeof planDaysFromText === 'function' ? planDaysFromText(t) : 0);
   function renderPlanDaysOptions() {
     const sel = document.getElementById('plan-days');
     if (!sel) return;
@@ -8286,10 +8291,22 @@ ${exLines || 'אין'}
     const female = String(c.gender || '').indexOf('נק') === 0 ||
       ['female', 'f', 'woman', 'אישה'].indexOf(String(c.gender || '').toLowerCase()) >= 0;
     const best = female ? 3 : 4;
-    const keep = sel.value;
-    sel.innerHTML = [2, 3, 4, 5, 6].map(n =>
-      '<option value="' + n + '"' + (String(n) === keep ? ' selected' : (!keep && n === best ? ' selected' : '')) + '>' +
-      n + ' אימונים' + (n === best ? ' — מומלץ' : '') + '</option>').join('');
+    const fromText = _planDaysFromText((document.getElementById('ai-prompt') || {}).value);
+    const keep = sel.value || (fromText ? String(fromText) : '');
+    sel.innerHTML = '<option value="">לפי הבקשה · מומלץ ' + best + '</option>' +
+      [2, 3, 4, 5, 6, 7].map(n =>
+        '<option value="' + n + '"' + (String(n) === keep ? ' selected' : '') + '>' +
+        n + ' אימונים' + (n === best ? ' (מומלץ)' : '') + '</option>').join('');
+  }
+  function syncPlanDaysFromText() {
+    const sel = document.getElementById('plan-days');
+    const n = _planDaysFromText((document.getElementById('ai-prompt') || {}).value);
+    if (sel && n && sel.querySelector('option[value="' + n + '"]')) sel.value = String(n);
+  }
+  /* כמה אימונים לבנות: החלונית, ואם היא על "לפי הבקשה" — מה שכתוב בטקסט. 0 = לא צוין */
+  function planDaysWanted() {
+    return parseInt((document.getElementById('plan-days') || {}).value, 10) ||
+      _planDaysFromText((document.getElementById('ai-prompt') || {}).value);
   }
 
   /* הבקשה מהחלוניות נכתבת כשורה מפורשת, כדי שהסוכן לא יצטרך
@@ -8300,9 +8317,9 @@ ${exLines || 'אין'}
   };
   function planPickerLine() {
     const f = (document.getElementById('plan-focus') || {}).value || '';
-    const d = (document.getElementById('plan-days') || {}).value || '';
+    const d = planDaysWanted();
     const parts = [];
-    if (d) parts.push(d + ' אימונים בשבוע');
+    if (d) parts.push(d + ' אימונים בשבוע — חובה: בדיוק ' + d + ' ימי אימון בתוכנית');
     parts.push(f ? 'דגש ' + (FOCUS_HE[f] || f) : 'ללא דגש לקבוצת שריר מסוימת');
     return parts.join(' · ');
   }
@@ -8321,8 +8338,11 @@ ${exLines || 'אין'}
     try {
       const defaultTmpl = loadDefaultTemplate();
       const useDefault  = defaultTmpl && !hasCustomStructure(prompt);
+      /* התבנית נכתבה כ"חובה" ולכן גברה גם על "5 אימונים" מפורש */
+      const daysWanted  = planDaysWanted();
       const templateSection = useDefault
-        ? `\n\n## תבנית ברירת מחדל — חובה לפעול לפיה:\n${defaultTmpl}`
+        ? `\n\n## תבנית ברירת מחדל — חובה לפעול לפיה:\n${defaultTmpl}` +
+          (daysWanted ? `\n(מספר האימונים שנבחר, ${daysWanted}, גובר על מספר הימים בתבנית. אם בתבנית מספר ימים אחר — התאם אותה ל-${daysWanted} ימים.)` : '')
         : '';
       const hasFile = _pendingPlanFiles.length > 0;
       /* חוקי הפאוורליפטינג מחליפים את חוקי ההיפרטרופיה ולא מתווספים
@@ -8368,7 +8388,9 @@ ${exLines || 'אין'}
         name: day.name || day.day || '',
         exercises: (day.exercises || []).map(ex => {
           const rawName = ex.name || '';
-          let libMatch = findLibraryMatch(rawName);
+          /* lib: השם מהמאגר שהסוכן הצמיד לתרגיל — כך גם תרגיל בשם של
+             המאמן, שאינו במאגר, מקבל סרטון. השם עצמו לא משתנה. */
+          let libMatch = findLibraryMatch(rawName) || (ex.lib ? findLibraryMatch(ex.lib) : null);
           // Aggressive fallback: lower threshold to 0.1 for near-misses
           if (!libMatch && rawName && exerciseLibrary.length) {
             const key = rawName.trim().toLowerCase();
@@ -8412,15 +8434,18 @@ ${exLines || 'אין'}
       } else if (selfMode) {
         toast('התוכנית החדשה עוד לא נשמרה — לחץ "שמור" כדי להחליף את הקודמת', 'ok');
       }
+      /* אם הסוכן החזיר מספר ימים אחר ממה שביקשו — אומרים את זה, לא בשקט */
+      const daysNote = daysWanted && plan.length !== daysWanted
+        ? ` · ⚠ ביקשת ${daysWanted} אימונים והתקבלו ${plan.length}` : '';
       if (unmatchedNames.length > 0) {
         const preview = unmatchedNames.slice(0, 3).join(', ') + (unmatchedNames.length > 3 ? ` ועוד ${unmatchedNames.length - 3}` : '');
         statusEl.style.color = '#ffb020';
-        statusEl.textContent = `⚠ ${plan.length} ימים נבנו — ${unmatchedNames.length} תרגיל/ים לא זוהו במאגר (${preview}). בדוק ידנית 🎬`;
+        statusEl.textContent = `⚠ ${plan.length} ימים נבנו — ${unmatchedNames.length} תרגיל/ים לא זוהו במאגר (${preview}). בדוק ידנית 🎬` + daysNote;
         btn.disabled = false; btn.textContent = '✨ צור תוכנית';
         return;
       }
-      statusEl.style.color = '#70dd70';
-      statusEl.textContent = `✓ ${plan.length} ימי אימון נבנו — כל התרגילים זוהו ✓`;
+      statusEl.style.color = daysNote ? '#ffb020' : '#70dd70';
+      statusEl.textContent = `✓ ${plan.length} ימי אימון נבנו — כל התרגילים זוהו ✓` + daysNote;
     } catch (e) {
       statusEl.style.color = '#ff7070';
       statusEl.textContent = e.message + ' — הטוקנים הוחזרו';

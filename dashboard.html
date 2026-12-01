@@ -1596,13 +1596,44 @@
   let _swapEi      = null;
   let _swapGroup   = null; // קבוצה ראשית: "חזה"
   let _swapMuscles = [];   // שרירים ספציפיים: ["חזה עליון","כתף קדמית"]
+  let _swapGuessed = false; // התרגיל לא נמצא במאגר, והקבוצה נוחשה
+
+  /* התרגיל במאגר: קודם הסרטון שהמאמן בחר (demo_ex_id), ורק אז לפי השם.
+     לפי השם בלבד, תרגיל בשם של המאמן לא נמצא אף פעם. */
+  function swapDbExercise(ex) {
+    if (!ex) return null;
+    return (ex.demo_ex_id && exerciseDB.find(e => e.id === ex.demo_ex_id)) || findExercise(ex.name);
+  }
+  /* תרגיל שלא נמצא במאגר: הקבוצה לפי מילים בשם, ואם אין — הקבוצה
+     הנפוצה בשאר התרגילים של האימון. בלי זה רשימת ההחלפה נשארה ריקה. */
+  const SWAP_GROUP_WORDS = [
+    ['ידיים',  /יד קדמית|יד אחורית|ביספס|טרייספס|פטיש|מרפק|curl|tricep|bicep/i],
+    ['כתפיים', /כתף|כתפ|הרחק|פייס פול|ארנולד|shoulder|lateral|delt/i],
+    ['חזה',    /חזה|פרפר|קרוס|bench|chest|fly/i],
+    ['גב',     /גב|חתיר|פולי|מתח|משיכ|פול.?אובר|row|pull|lat/i],
+    ['רגליים', /רגל|סקוואט|לאנג|מכרע|ישבן|גלוט|המסטרינג|ירך|תאומים|מקרב|מרחיק|squat|lunge|glute|leg|calf|hip/i],
+    ['בטן',    /בטן|פלאנק|ליבה|abs|crunch|plank|core/i],
+  ];
+  function guessSwapGroup(ex, ei) {
+    const n = String(ex?.name || '');
+    for (const [g, re] of SWAP_GROUP_WORDS) if (re.test(n)) return g;
+    const count = {};
+    (workoutSession?.exercises || []).forEach((o, i) => {
+      if (i === ei) return;
+      const g = swapDbExercise(o)?.muscle_details?.[0]?.group;
+      if (g) count[g] = (count[g] || 0) + 1;
+    });
+    return Object.keys(count).sort((a, b) => count[b] - count[a])[0] || null;
+  }
 
   function openSwapModal(ei) {
     _swapEi = ei;
     const ex = workoutSession?.exercises?.[ei];
-    const dbEx = ex ? findExercise(ex.name) : null;
+    const dbEx = swapDbExercise(ex);
     _swapGroup   = dbEx?.muscle_details?.[0]?.group || null;
     _swapMuscles = dbEx?.muscle_groups || (dbEx?.muscle_details || []).map(d => d.name);
+    _swapGuessed = !dbEx;
+    if (!dbEx) _swapGroup = guessSwapGroup(ex, ei);
     document.getElementById('swap-search-input').value = '';
     renderSwapList();
     document.getElementById('swap-modal').classList.add('open');
@@ -1645,12 +1676,17 @@
         .filter(({ score }) => score > 0)
         .sort((a, b) => b.score - a.score)
         .map(({ ex }) => ex);
+      /* לא זוהה ואין גם קבוצה — כל המאגר, כדי שתמיד יהיה ממה לבחור */
+      if (!list.length) list = exerciseDB.filter(ex => ex.name.toLowerCase() !== curName);
     }
 
     list = list.slice(0, 50);
     const el = document.getElementById('swap-list');
     if (!list.length) { el.innerHTML = '<div style="padding:20px;text-align:center;color:#444;">לא נמצאו תרגילים</div>'; return; }
-    el.innerHTML = list.map(ex => {
+    const hint = (!q && _swapGuessed)
+      ? `<div style="padding:10px 14px;font-size:0.75rem;color:#888;border-bottom:1px solid rgba(255,255,255,0.05);">התרגיל לא נמצא במאגר${_swapGroup ? ', מוצגים תרגילי ' + esc(_swapGroup) : ''}. אפשר גם לחפש בשם.</div>`
+      : '';
+    el.innerHTML = hint + list.map(ex => {
       const exMuscles = ex.muscle_groups || (ex.muscle_details || []).map(d => d.name);
       const overlap   = muscleOverlap(exMuscles);
       const group     = ex.muscle_details?.[0]?.group || '';
@@ -1665,8 +1701,9 @@
 
   function swapSessionExercise(dbId, newName) {
     if (_swapEi === null || !workoutSession) return;
-    workoutSession.exercises[_swapEi].name = newName;
-    workoutSession.exercises[_swapEi].video_url = '';
+    /* demo_ex_id והדגשים של התרגיל הקודם נשארו, ולכן "הדגמה" הראתה
+       אחרי ההחלפה את הסרטון של התרגיל הישן */
+    Object.assign(workoutSession.exercises[_swapEi], { name: newName, video_url: '', demo_ex_id: dbId, cues: null });
     closeSwapModal();
     renderSession();
     persistWorkout();
