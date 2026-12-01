@@ -12905,15 +12905,19 @@ ${buildFoodListForPrompt()}
 
   async function loadCycleForClient(email) {
     _cycleDraft = null;   // מתאמן חדש — אין טיוטה
+    let data = null;
     try {
-      const { data } = await sb.from('cycles').select('*').eq('client_email', email).maybeSingle();
-      clientCycle = data;
-      if (data?.compounds && Array.isArray(data.compounds) && data.compounds.length > 0) {
-        cycleCompounds = data.compounds.map(cyNormCompound);
-      } else {
-        cycleCompounds = [cyEmptyCompound(), cyEmptyCompound()];
-      }
-    } catch(e) { clientCycle = null; cycleCompounds = [cyEmptyCompound(), cyEmptyCompound()]; }
+      ({ data } = await sb.from('cycles').select('*').eq('client_email', email).maybeSingle());
+    } catch(e) { data = null; }
+    /* הכרטיס הוחלף בזמן הטעינה: הסייקל של המתאמן הקודם לא נכנס לכרטיס
+       החדש, אחרת "שמור סייקל" היה שומר אותו אצל המתאמן הלא נכון */
+    if (email !== activeEmail) return;
+    clientCycle = data;
+    if (data?.compounds && Array.isArray(data.compounds) && data.compounds.length > 0) {
+      cycleCompounds = data.compounds.map(cyNormCompound);
+    } else {
+      cycleCompounds = [cyEmptyCompound(), cyEmptyCompound()];
+    }
     renderCycleEditor();
   }
 
