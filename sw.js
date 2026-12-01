@@ -3,7 +3,7 @@
 // (שני SW-ים נפרדים על "/" גורמים לבעיות הרשמה ל-Push, בעיקר ב-iOS Safari)
 importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
-const CACHE = 'hf-v58'; // bumped: סוכן האימונים — מספר אימונים בשבוע, סרטון לתרגיל בשם של המאמן, החלפת תרגיל שלא במאגר
+const CACHE = 'hf-v59'; // bumped: סייקל לפי ימים + סוכן האימונים (מספר אימונים, סרטון לתרגיל בשם של המאמן, החלפת תרגיל)
 
 // relative paths — work from root AND from a subpath like /fit-journey/
 const STATIC = [
