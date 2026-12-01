@@ -433,8 +433,9 @@
   let discountPercent = 0;
 
   // Pre-select from URL param (?plan=reg1|reg12|prem1)
+  /* פרמטר לא מוכר (למשל קישור ישן ?plan=3) נופל למסלול הבסיסי ולא ליקר ביותר */
   const urlPlan = new URLSearchParams(location.search).get('plan');
-  selectPlan(PLAN_KEYS.includes(urlPlan) ? urlPlan : 'prem1');
+  selectPlan(PLAN_KEYS.includes(urlPlan) ? urlPlan : 'reg1');
 
   function selectPlan(key) {
     selectedPlan = key;
@@ -546,17 +547,38 @@
         `קוד הפניה: ${refCode || 'ללא'}`,
         `סטטוס:    ממתין לאישור`,
         ``,
-        `לאישור: https://fit-journey1.vercel.app/admin.html`
+        `לאישור: https://fitjourney-net.com/admin.html`
       ]
     );
 
-    // 2. יצירת Auth user — מתעלמים מכל שגיאה
-    try { await sb.auth.signUp({ email, password: pass }); } catch(e) { console.log('auth skip:', e?.message); }
+    // 2. יצירת Auth user
+    let authErr = null;
+    try { const r = await sb.auth.signUp({ email, password: pass }); authErr = r.error; }
+    catch(e) { authErr = e; }
 
-    // 3. שמירה ב-DB — מתעלמים מכל שגיאה
+    // 3. שמירה ב-DB
+    /* ההצלחה נקבעת לפי שורת המאמן ולא לפי signUp: מייל שכבר רשום מחזיר שגיאה,
+       אבל עם חיבור קיים השורה עדיין נשמרת. בלי שורה המנהל לא רואה את הבקשה
+       בכלל, ולכן אסור להציג "הפרטים נשמרו". supabase לא זורק על שגיאות אלא
+       מחזיר אותן, כך שה-try/catch הישן לא תפס כלום. */
+    let coachRow = null, dbErr = null;
+    try {
+      const r = await sb.from('coaches')
+        .upsert({ name, email, phone, role: 'pending', referred_by_code: refCode || null }, { onConflict: 'email' })
+        .select('email').maybeSingle();
+      coachRow = r.data; dbErr = r.error;
+    } catch(e) { dbErr = e; }
     btn.disabled = false;
     btn.textContent = isFree ? '✓ השלם ללא תשלום ←' : '✓ שלמתי — שמור את המקום שלי';
-    try { await sb.from('coaches').upsert({ name, email, phone, role: 'pending', referred_by_code: refCode || null }, { onConflict: 'email' }); } catch(e) { console.log('db skip:', e?.message); }
+    if (dbErr || !coachRow) {
+      console.log('coach signup not saved:', authErr?.message, dbErr?.message);
+      const taken = /already (been )?registered|already exists/i.test(authErr?.message || '');
+      showErr('err-2', taken
+        ? 'המייל הזה כבר רשום במערכת, ולכן ההרשמה לא נשמרה. שלח לנו הודעה בוואטסאפ למספר 058-693-1163 ונחבר את החשבון לפאנל המאמנים.'
+        : 'ההרשמה לא נשמרה במערכת. נסה שוב בעוד רגע, ואם זה חוזר, שלח לנו הודעה בוואטסאפ למספר 058-693-1163.');
+      document.getElementById('err-2').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
 
     // WA message
     const waMsg = encodeURIComponent(

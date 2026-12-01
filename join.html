@@ -6,8 +6,8 @@
 <title>מסלול עצמאי — Fit Journey</title>
 <link rel="icon" href="favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;700;800;900&display=swap" rel="stylesheet">
-<script>/* נפתח כקובץ מקומי — קופצים לאתר החי, כמו בשאר הדפים */
-if (location.protocol === 'file:') location.href = 'https://fit-journey1.vercel.app/join.html';</script>
+<script>/* נפתח כקובץ מקומי — קופצים לאתר החי, כמו בשאר הדפים (כולל הפרמטרים, למשל ?code=) */
+if (location.protocol === 'file:') location.replace('https://halel1201-ux.github.io/fit-journey/' + location.pathname.split('/').pop() + location.search);</script>
 <style>
   :root { --orange:#FF6B00; --orange2:#FF8C00; --gold:#FFD700; --muted:#8a8f95;
           --line:rgba(255,255,255,0.1); }
