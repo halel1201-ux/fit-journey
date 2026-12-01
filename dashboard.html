@@ -1383,8 +1383,9 @@
   // local (Israel) calendar day as YYYY-MM-DD — avoids the UTC off-by-one that toISOString() causes after midnight
   function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
-  const ONESIGNAL_APP_ID  = 'fe16a494-b8de-47e9-8a29-de052e048ec8';
-  const ONESIGNAL_REST_KEY = 'os_v2_app_7ylkjffy3zd6tcrj3ycs4beozaggpy5dukfe45efqruamrlljsrgz4rncsssvzvsbpt2df3zts2vdwcl2qg6zowamqntfmprxzppmjq';
+  const ONESIGNAL_APP_ID  = 'fe16a494-b8de-47e9-8a29-de052e048ec8';   // מזהה ציבורי לרישום המכשיר בלבד
+  /* מפתח ה-REST של OneSignal הוסר מכאן: הוא ישב בקוד, בריפו ציבורי, וכל
+     אחד יכול היה לשלוח push לכל מכשיר רשום. שליחה — דרך push-send בשרת. */
 
   function initOneSignal(userEmail) {
     // Native APK (Capacitor): use the OneSignal device SDK — real Android notifications.
@@ -1581,15 +1582,13 @@
     } catch(e) {}
   }
 
-  async function sendPushToPlayer(playerId, title, body) {
-    if (!playerId) return;
-    try {
-      await fetch('https://onesignal.com/api/v1/notifications', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Key ${ONESIGNAL_REST_KEY}` },
-        body: JSON.stringify({ app_id: ONESIGNAL_APP_ID, include_subscription_ids: [playerId], headings: { he: title, en: title }, contents: { he: body, en: body } })
-      });
-    } catch(e) { /* silent */ }
+  /* push למאמן — לפי מייל, דרך push-send. השרת קורא את מזהה המכשיר
+     בעצמו ושולח רק למאמן שלי (clients.coach_email), כך שהדשבורד כבר
+     לא צריך לקרוא את push_tokens של אף אחד אחר. */
+  async function sendPushTo(emails, title, body) {
+    const to = (emails || []).filter(Boolean);
+    if (!to.length) return;
+    try { await sb.functions.invoke('push-send', { body: { to, title, body } }); } catch(e) { /* silent */ }
   }
 
   let currentEmail        = null;
@@ -2296,12 +2295,7 @@
       read: false,
       data: { kind: 'payment_claim', amount, method, note }
     });
-    (async () => {
-      const { data: tok } = await sb.from('push_tokens').select('onesignal_player_id').eq('user_email', coachMail).single();
-      if (tok?.onesignal_player_id) {
-        await sendPushToPlayer(tok.onesignal_player_id, `${clientName} דיווח על תשלום`, `${amount.toLocaleString()} ₪ (${method}) — מחכה לאישור`);
-      }
-    })();
+    sendPushTo([coachMail], `${clientName} דיווח על תשלום`, `${amount.toLocaleString()} ₪ (${method}) — מחכה לאישור`);
   }
 
   /* ── RENEWAL ── */
@@ -4974,16 +4968,13 @@
           ...(pace ? { est_min: pace.est, pace_ok: pace.ok, over_min: pace.over } : {})
         }
       });
-      // OneSignal push to coach
-      (async () => {
-        const { data: tok } = await sb.from('push_tokens').select('onesignal_player_id').eq('user_email', coachMail).single();
-        if (tok?.onesignal_player_id) {
-          const clientName = clientData?.name || currentEmail.split('@')[0];
-          const prTxt = prs.length ? ` 🏆 שיא ב${prs[0].exercise}!` : '';
-          const paceTxt = pace ? (pace.ok ? ' · בזמן ✓' : ` · איטי ב-${pace.over} דק׳`) : '';
-          await sendPushToPlayer(tok.onesignal_player_id, `${clientName} סיים אימון`, `${workoutSession.dayName} — ${Math.floor(elapsed/60)} דקות${paceTxt}${prTxt}`);
-        }
-      })();
+      // push למאמן (בשרת — push-send; fire-and-forget)
+      {
+        const clientName = clientData?.name || currentEmail.split('@')[0];
+        const prTxt = prs.length ? ` 🏆 שיא ב${prs[0].exercise}!` : '';
+        const paceTxt = pace ? (pace.ok ? ' · בזמן ✓' : ` · איטי ב-${pace.over} דק׳`) : '';
+        sendPushTo([coachMail], `${clientName} סיים אימון`, `${workoutSession.dayName} — ${Math.floor(elapsed/60)} דקות${paceTxt}${prTxt}`);
+      }
     }
 
     // Show volume popup
@@ -10190,7 +10181,9 @@ ${foodList || 'אין פריטים'}
       return;
     }
     document.getElementById('league-body').innerHTML = j.rows.map((r, i) => {
-      const isMe = r.email === j.me;
+      /* השרת כבר לא שולח את המייל של חברי הקבוצה — רק is_me. ההשוואה
+         למייל נשארת לגרסה הקודמת של הפונקציה, עד שהחדשה עולה. */
+      const isMe = r.is_me ?? (r.email === j.me);
       const rankIcon = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<span style="color:#666;font-size:0.8rem;font-weight:900;">${i+1}</span>`;
       const medal = r.medal ? ` ${MEDAL_ICON[r.medal]}` : '';
       const titles = (r.titles||[]).map(t => `<span style="font-size:0.62rem;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.3);color:#FFD700;border-radius:10px;padding:1px 7px;">${esc2(t)}</span>`).join(' ');

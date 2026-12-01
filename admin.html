@@ -2595,16 +2595,12 @@
      המאמן מנצל טוקנים בזמן שהמסך פתוח.
      מחזיר true רק כשהיתרה נכתבה, כדי שהקוראים לא יציגו הצלחה על כישלון. */
   async function grantCoachTokens(email, amount, kind = 'purchase', label = 'רכישת טוקנים') {
-    const { data: tok, error: readErr } = await sb.from('coach_tokens').select('balance').eq('coach_email', email).maybeSingle();
-    if (readErr) { console.error('grantCoachTokens read error:', readErr); toast('שגיאה בקריאת היתרה: ' + readErr.message, 'err'); return false; }
-    const cur = tok?.balance || 0;
-    const newBal = cur + amount;
-    const { error } = await sb.from('coach_tokens')
-      .upsert({ coach_email: email, balance: newBal, updated_at: new Date().toISOString() }, { onConflict: 'coach_email' });
+    /* הטעינה בשרת (grant_coach_tokens): "יתרה + סכום" מחושב במסד בפעולה
+       אחת, ולכן לא דורס ניכוי שקרה בינתיים, וגם היומן נרשם שם. */
+    const { data: newBal, error } = await sb.rpc('grant_coach_tokens',
+      { p_coach: email, p_tokens: amount, p_kind: kind, p_label: label });
     if (error) { console.error('grantCoachTokens error:', error); toast('שגיאה: ' + error.message, 'err'); return false; }
     coachTokensCache[email] = newBal;
-    // רישום להיסטוריה (amount שלילי = זיכוי/רכישה)
-    sb.from('token_usage').insert({ coach_email: email, amount: -amount, kind, label, balance_after: newBal }).then(()=>{});
     toast(`✓ נוספו ${amount} טוקנים (סה"כ: ${newBal})`, 'ok');
     renderCoachesTable();
     return true;
@@ -2613,17 +2609,15 @@
   async function setCoachTokensDirect(id, email) {
     const inp = document.getElementById(`tok-inp-${id}`);
     const val = parseInt(inp?.value);
-    if (isNaN(val) || val < 0) { toast('הכנס מספר תקין', 'err'); return; }
-    const prev = coachTokensCache[email] ?? 0;
-    const { error } = await sb.from('coach_tokens')
-      .upsert({ coach_email: email, balance: val, updated_at: new Date().toISOString() }, { onConflict: 'coach_email' });
-    if (error) { console.error('setCoachTokensDirect error:', error); toast('שגיאה: ' + error.message, 'err'); return; }
-    coachTokensCache[email] = val;
-    // רישום להיסטוריה (הפרש מהיתרה הקודמת)
-    sb.from('token_usage').insert({ coach_email: email, amount: (prev - val), kind: 'admin_set', label: 'קביעת יתרה ידנית', balance_after: val }).then(()=>{});
+    if (isNaN(val) || val < 0) { toast('הכנס מספר תקין', 'err'); return false; }
+    // set_coach_tokens: בעלים בלבד; ההפרש ליומן מחושב מול היתרה האמיתית במסד
+    const { data: newBal, error } = await sb.rpc('set_coach_tokens', { p_coach: email, p_balance: val });
+    if (error) { console.error('setCoachTokensDirect error:', error); toast('שגיאה: ' + error.message, 'err'); return false; }
+    coachTokensCache[email] = newBal;
     if (inp) inp.value = '';
-    toast(`✓ יתרה קבועה ל-${val} טוקנים`, 'ok');
+    toast(`✓ יתרה קבועה ל-${newBal} טוקנים`, 'ok');
     renderCoachesTable();
+    return true;
   }
 
   /* פרילנסר אינו מאמן: הטוקנים שלו יושבים על שורת הלקוח ולא

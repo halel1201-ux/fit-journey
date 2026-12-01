@@ -2443,25 +2443,23 @@
       if (confirm(`אין מספיק טוקנים ל-${hours} שעות.\nנדרש: ${tokens.toLocaleString('he-IL')} | נותר: ${coachTokens.toLocaleString('he-IL')}\n\nלרכוש טוקנים?`)) openTokenShop();
       return;
     }
-    // autopilot_until = חותמת זמן מדויקת. הארכה: מוסיפים שעות לתוקף הקיים; טרי: מעכשיו + שעות
-    const base = (autopilotUntil && autopilotHoursLeft() > 0) ? new Date(autopilotUntil) : new Date();
-    base.setTime(base.getTime() + hours * 3600000);
-    const untilStr = base.toISOString();
-    const newBal = coachTokens - tokens;
+    /* החיוב וההפעלה בשרת, בפעולה אחת (buy_autopilot_hours): המחיר מחושב
+       שם, היתרה יורדת רק אם יש מספיק, והתוקף מתארך באותה טרנזקציה.
+       קודם הדפדפן כתב לבד יתרה חדשה ותוקף חדש — כלומר כל מאמן יכול היה
+       לקבוע לעצמו כל יתרה וכל תוקף, ובכישלון באמצע הטוקנים ירדו בלי הפעלה. */
+    const { data: r, error: rErr } = await sb.rpc('buy_autopilot_hours', { p_hours: hours });
+    if (rErr) { toast('שגיאה בחיוב: ' + rErr.message, 'err'); return; }
+    if (!r || !r.ok) {
+      if (r && typeof r.balance === 'number') { coachTokens = r.balance; renderTokenBadge(); }
+      toast(r && r.reason === 'insufficient' ? `אין מספיק טוקנים · יתרה ${coachTokens.toLocaleString('he-IL')}` : 'ההפעלה נכשלה', 'err');
+      return;
+    }
 
-    const { error: tErr } = await sb.from('coach_tokens')
-      .upsert({ coach_email: coachEmail, balance: newBal, updated_at: new Date().toISOString() });
-    if (tErr) { toast('שגיאה בחיוב: ' + tErr.message, 'err'); return; }
-    const { error: cErr } = await sb.from('coaches')
-      .update({ autopilot_active: true, autopilot_until: untilStr, autopilot_plan: hours + 'h' }).eq('email', coachEmail);
-    if (cErr) { toast('שגיאה בהפעלה: ' + cErr.message, 'err'); return; }
-
-    coachTokens = newBal;
+    coachTokens = r.balance;
     autopilotActive = true;
-    autopilotUntil = untilStr;
+    autopilotUntil = r.until;
     renderTokenBadge();
     renderAutopilotBtn();
-    sb.from('token_usage').insert({ coach_email: coachEmail, amount: tokens, kind: 'subscription', label: `מנוי מאמן אוטומטי — ${hours} שעות`, balance_after: newBal }).then(()=>{});
     closeAutopilotShop();
     toast(`🤖 מאמן אוטומטי הופעל ל-${hours} שעות — יענה ללקוחות תוך חצי דקה`, 'ok');
   }
@@ -2495,6 +2493,11 @@
     if (tshopBal) tshopBal.textContent = coachTokens.toLocaleString('he-IL');
   }
 
+  /* הניכוי בשרת (spend_tokens), כמו אצל העצמאי: היתרה יורדת רק אם יש
+     מספיק, ונרשמת שורה ביומן — גם להיסטוריה וגם כדי שאפשר יהיה להחזיר
+     בדיוק את הניכוי הזה אם הבנייה נכשלה. קודם הדפדפן כתב יתרה מוחלטת
+     (upsert) — כלומר כל מאמן יכול היה לתת לעצמו כל יתרה. */
+  let _coachSpend = null;   // { id, amount } — הניכוי האחרון, להחזר בכישלון
   async function deductTokens(amount, label, kind = 'plan') {
     if (selfMode) return selfSpendTokens(amount, label, kind);
     if (coachTokens < amount) {
@@ -2502,14 +2505,17 @@
         openTokenShop();
       return false;
     }
-    const newBal = coachTokens - amount;
-    const { error } = await sb.from('coach_tokens')
-      .upsert({ coach_email: coachEmail, balance: newBal, updated_at: new Date().toISOString() });
+    const { data, error } = await sb.rpc('spend_tokens', { p_amount: amount, p_label: label, p_kind: kind });
     if (error) { alert('שגיאה בעדכון טוקנים: ' + error.message); return false; }
-    coachTokens = newBal;
+    if (!data || !data.ok) {
+      if (data && typeof data.balance === 'number') { coachTokens = data.balance; renderTokenBadge(); }
+      if (confirm(`אין מספיק טוקנים לבניית ${label}.\nנדרש: ${amount} | נותר: ${coachTokens}\n\nלחץ אישור לרכישת טוקנים`))
+        openTokenShop();
+      return false;
+    }
+    coachTokens = data.balance;
+    _coachSpend = data.spend_id ? { id: data.spend_id, amount } : null;
     renderTokenBadge();
-    // רישום להיסטוריית שימוש (לא חוסם — אם נכשל, החיוב עדיין תקף)
-    sb.from('token_usage').insert({ coach_email: coachEmail, amount, kind, label, balance_after: newBal }).then(()=>{});
     return true;
   }
 
@@ -2526,7 +2532,8 @@
   const TU_KIND_LABEL = {
     plan: '🏋️ תוכנית אימון', nutrition: '🥗 תפריט תזונה',
     autopilot: '🤖 מאמן אוטומטי', purchase: '💰 רכישה',
-    admin_grant: '🎁 מענק', admin_set: '⚙️ קביעת יתרה', subscription: '📅 מנוי מאמן אוטומטי'
+    admin_grant: '🎁 מענק', admin_set: '⚙️ קביעת יתרה', subscription: '📅 מנוי מאמן אוטומטי',
+    refund: '↩️ החזר על בנייה שנכשלה'
   };
   async function openTokenHistory() {
     document.getElementById('token-history-modal').style.display = 'flex';
@@ -2644,8 +2651,10 @@
   function _withFile(text, blocks) { return (blocks && blocks.length) ? [...blocks, { type:'text', text }] : text; }
   // ──────────────────────────────────────────────────────────────────────
 
-  const ONESIGNAL_APP_ID   = 'fe16a494-b8de-47e9-8a29-de052e048ec8';
-  const ONESIGNAL_REST_KEY = 'os_v2_app_7ylkjffy3zd6tcrj3ycs4beozaggpy5dukfe45efqruamrlljsrgz4rncsssvzvsbpt2df3zts2vdwcl2qg6zowamqntfmprxzppmjq';
+  const ONESIGNAL_APP_ID   = 'fe16a494-b8de-47e9-8a29-de052e048ec8';   // מזהה ציבורי לרישום המכשיר בלבד
+  /* מפתח ה-REST של OneSignal לא נמצא כאן יותר: הוא ישב בקוד הזה, בריפו
+     ציבורי, וכל מי שפתח את קוד המקור יכול היה לשלוח push לכל מכשיר רשום.
+     השליחה עוברת דרך הפונקציה push-send בשרת — ראו sendPush למטה. */
 
   function initOneSignal(userEmail) {
     // Native APK (Capacitor): use the OneSignal device SDK — real Android notifications.
@@ -2695,14 +2704,16 @@
     });
   }
 
-  async function sendPush(subscriptionIds, title, body) {
-    if (!subscriptionIds?.length) return;
+  /* push למתאמנים — לפי מייל, דרך push-send. השרת קורא בעצמו את מזהה
+     המכשיר, ושולח רק למי שבאמת מתאמן שלי או הוצמד אליי כסגן (השאר
+     נספרים כ-denied ופשוט לא מקבלים). הדפדפן כבר לא קורא push_tokens
+     של אחרים. נכשל בשקט, כמו קודם: ההודעה עצמה כבר נשמרה בצ'אט. */
+  async function sendPush(emails, title, body) {
+    const to = [...new Set((emails || []).filter(Boolean))];
+    if (!to.length) return;
     try {
-      await fetch('https://onesignal.com/api/v1/notifications', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Key ${ONESIGNAL_REST_KEY}` },
-        body: JSON.stringify({ app_id: ONESIGNAL_APP_ID, include_subscription_ids: subscriptionIds, headings: { he: title, en: title }, contents: { he: body, en: body } })
-      });
+      const { error } = await sb.functions.invoke('push-send', { body: { to, title, body } });
+      if (error) console.warn('sendPush:', error.message || error);
     } catch(e) { console.warn('sendPush:', e); }
   }
 
@@ -2745,9 +2756,7 @@
 
     // נסה גם Push לכל מי שאישר התראות
     try {
-      const { data: tokens } = await sb.from('push_tokens').select('onesignal_player_id').in('user_email', clientEmails);
-      const ids = (tokens || []).map(t => t.onesignal_player_id).filter(Boolean);
-      if (ids.length) await sendPush(ids, `המאמן ${coachName}`, msg);
+      await sendPush(clientEmails, `המאמן ${coachName}`, msg);
     } catch(e) {}
 
     btn.disabled = false; btn.textContent = '📣 שלח לכולם';
@@ -2799,16 +2808,12 @@
 
     if (overdue.length || dueRecurring.length) {
       const emails = clients.map(c => c.email);
-      const { data: toks } = emails.length
-        ? await sb.from('push_tokens').select('onesignal_player_id').in('user_email', emails)
-        : { data: [] };
-      const ids = (toks || []).map(t => t.onesignal_player_id).filter(Boolean);
       for (const m of overdue) {
-        if (ids.length) await sendPush(ids, `המאמן ${coachName}`, m.message);
+        if (emails.length) await sendPush(emails, `המאמן ${coachName}`, m.message);
         await sb.from('scheduled_messages').update({ sent: true }).eq('id', m.id);
       }
       for (const m of dueRecurring) {
-        if (ids.length) await sendPush(ids, `המאמן ${coachName}`, m.message);
+        if (emails.length) await sendPush(emails, `המאמן ${coachName}`, m.message);
         await sb.from('scheduled_messages').update({ last_sent_date: today }).eq('id', m.id);
       }
       loadScheduledMessages();
@@ -4480,8 +4485,7 @@
     });
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
     try {
-      const { data: tok } = await sb.from('push_tokens').select('onesignal_player_id').eq('user_email', email).maybeSingle();
-      if (tok?.onesignal_player_id) await sendPush([tok.onesignal_player_id], '💬 הודעה חדשה מהמאמן', text.slice(0, 80));
+      await sendPush([email], '💬 הודעה חדשה מהמאמן', text.slice(0, 80));
     } catch (e) { /* silent */ }
     await churnSetStatus(email, 'sent');
     closeChurnModal();
@@ -5238,8 +5242,7 @@ ${exLines || 'אין'}
       content: '📊 דוח התקדמות מהמאמן:\n\n' + text,
     });
     try {
-      const { data: tok } = await sb.from('push_tokens').select('onesignal_player_id').eq('user_email', email).maybeSingle();
-      if (tok?.onesignal_player_id) await sendPush([tok.onesignal_player_id], '📊 דוח התקדמות חדש', 'המאמן שלח לך סיכום התקדמות');
+      await sendPush([email], '📊 דוח התקדמות חדש', 'המאמן שלח לך סיכום התקדמות');
     } catch (e) {}
     _lastReportSent = new Date().toISOString();
     closeAiReport();
@@ -9866,14 +9869,17 @@ ${buildFoodListForPrompt()}`;
 
   /* החזרת טוקנים כשהבנייה נכשלה. הניכוי נעשה לפני הקריאה, ולכן בלי
      זה כישלון של המודל היה עולה למאמן כאילו קיבל תוצאה. */
+  /* החזר = ביטול של ניכוי מסוים שלי, פעם אחת, בחלון קצר (refund_tokens).
+     "להוסיף סכום ליתרה" מהדפדפן היה מכונת טוקנים: קוראים לו בלולאה. */
   async function refundTokens(amount, label) {
     if (!amount) return;
     if (selfMode) return selfRefundTokens(amount, label);
-    const newBal = coachTokens + amount;
-    const { error } = await sb.from('coach_tokens')
-      .upsert({ coach_email: coachEmail, balance: newBal, updated_at: new Date().toISOString() });
-    if (error) return;
-    coachTokens = newBal;
+    const s = _coachSpend; _coachSpend = null;
+    const fail = () => toast(label + ' לא נוצר — הטוקנים לא הוחזרו אוטומטית, פנה אלינו ונסדר', 'err');
+    if (!s || s.amount !== amount) return fail();
+    const { data, error } = await sb.rpc('refund_tokens', { p_spend_id: s.id });
+    if (error || !data || !data.ok) return fail();
+    coachTokens = data.balance;
     renderTokenBadge();
     toast(`${amount} טוקנים הוחזרו — ${label} לא נוצר`, 'ok');
   }
@@ -14221,11 +14227,7 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
     }
     // שלח push למתאמן הספציפי
     try {
-      const { data: tok } = await sb.from('push_tokens').select('onesignal_player_id').eq('user_email', email).maybeSingle();
-      if (tok?.onesignal_player_id) {
-        const clientName = clients.find(c=>c.email===email)?.name || email.split('@')[0];
-        await sendPush([tok.onesignal_player_id], '💬 הודעה חדשה מהמאמן', text ? text.slice(0, 80) : '📎 קובץ');
-      }
+      await sendPush([email], '💬 הודעה חדשה מהמאמן', text ? text.slice(0, 80) : '📎 קובץ');
     } catch(e) { /* silent */ }
   }
 
@@ -14514,8 +14516,7 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
       toast('נשלח ל-' + (clients.find(c=>c.email===targetEmail)?.name||targetEmail.split('@')[0]), 'ok');
       // push למתאמן הספציפי
       try {
-        const { data: tok } = await sb.from('push_tokens').select('onesignal_player_id').eq('user_email', targetEmail).maybeSingle();
-        if (tok?.onesignal_player_id) await sendPush([tok.onesignal_player_id], '💬 הודעה חדשה מהמאמן', text ? text.slice(0,80) : '📎 קובץ');
+        await sendPush([targetEmail], '💬 הודעה חדשה מהמאמן', text ? text.slice(0,80) : '📎 קובץ');
       } catch(e) {}
       return;
     }
@@ -14536,11 +14537,7 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
     // push לכל המתאמנים
     try {
       const emails = clients.map(c => c.email);
-      if (emails.length) {
-        const { data: toks } = await sb.from('push_tokens').select('onesignal_player_id').in('user_email', emails);
-        const ids = (toks || []).map(t => t.onesignal_player_id).filter(Boolean);
-        if (ids.length) await sendPush(ids, `👥 ${coachName}`, text ? text.slice(0,80) : '📎 קובץ');
-      }
+      if (emails.length) await sendPush(emails, `👥 ${coachName}`, text ? text.slice(0,80) : '📎 קובץ');
     } catch(e) {}
   }
 
