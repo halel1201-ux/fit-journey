@@ -3189,7 +3189,7 @@
     const af = findFood(foodName);
     item.alternatives.push({ food_id: af ? af.id : 0, name: foodName });
     item._altOpen = true;
-    renderNutritionEditor();
+    renderNutritionEditor(); nutriTouched();
     const qty = item.calories ? formatChipQty(foodName, item.calories) : '';
     toast('✓ ' + foodName + (qty ? ' (' + qty + ')' : '') + ' נוסף לחלופות', 'ok');
   }
@@ -3886,8 +3886,13 @@
   }
   function setupGlobalMsgRealtime() {
     if (globalMsgRealtime) return; // once
+    /* סגן: השיחות של המתאמנים שהונגשו לו רשומות על הבכיר, ולכן סינון על
+       המייל שלו לבד לא הביא מהן אף הודעה — הבאדג' נשאר ריק. כמו
+       loadUnreadCounts: כל השרשורים שלי. מאמן רגיל נשאר עם אותו סינון. */
+    const tc = myThreadCoaches();
+    const filter = tc.length > 1 ? `coach_email=in.(${tc.join(',')})` : `coach_email=eq.${coachEmail}`;
     globalMsgRealtime = sb.channel('coach-all-msgs')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `coach_email=eq.${coachEmail}` }, payload => {
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter }, payload => {
         const m = payload.new;
         if (!m || m.sender_email !== m.client_email) return; // רק הודעות מהמתאמן
         if (m.client_email === activeEmail) { markChatSeen(activeEmail); return; }
@@ -4297,7 +4302,10 @@
     } else {
       if (nutritionPlan.length && !confirm('להחליף את התפריט הנוכחי בתבנית? (עדיין לא נשמר)')) return;
       nutritionPlan = plan; renderNutritionEditor();
-      syncMenuToClientTargets(true);
+      /* היעדים נכתבו כאן ישר למסד, בזמן שהמסך אמר "עדיין לא נשמר" — ומאמן
+         שוויתר על התבנית השאיר למתאמן יעדים של תפריט שלא קיים. עכשיו הם
+         עוברים לסכומי התבנית רק כשהתפריט נשמר (saveNutritionFor). */
+      _targetsOnSaveFor = activeEmail;
       document.querySelector('#nutrition-editor')?.scrollIntoView({ behavior: 'smooth' });
     }
     document.getElementById('tpl-overlay').style.display = 'none';
@@ -4824,7 +4832,7 @@
   function releaseOpenCard() { _cardHistoryPushed = false; }
 
   window.addEventListener('beforeunload', e => {
-    const editing = typeof hasUnsavedNutrition === 'function' && hasUnsavedNutrition();
+    const editing = (typeof hasUnsavedNutrition === 'function' && hasUnsavedNutrition()) || hasUnsavedTraining();
     if (!activeEmail && !editing) return;
     e.preventDefault();
     e.returnValue = '';        // נדרש בדפדפנים ישנים
@@ -4834,7 +4842,7 @@
   window.addEventListener('popstate', () => {
     if (!activeEmail) return;
     _cardHistoryPushed = false;
-    const editing = typeof hasUnsavedNutrition === 'function' && hasUnsavedNutrition();
+    const editing = (typeof hasUnsavedNutrition === 'function' && hasUnsavedNutrition()) || hasUnsavedTraining();
     const msg = editing
       ? 'יש עריכה שטרם נשמרה. לצאת מכרטיס המתאמן?'
       : 'לצאת מכרטיס המתאמן?';
@@ -4848,16 +4856,53 @@
   const OPEN_CLIENT_KEY = 'fj_open_client';
   function rememberOpenClient(email) { try { email ? localStorage.setItem(OPEN_CLIENT_KEY, email) : localStorage.removeItem(OPEN_CLIENT_KEY); } catch (e) {} }
 
+  /* כל פתיחת כרטיס מקבלת מספר. טעינה שהסתיימה אחרי שנפתח בינתיים כרטיס
+     אחר צוירה על הכרטיס החדש — והתוכנית של מתאמן אחד הוצגה, ונשמרה,
+     אצל מתאמן אחר. טעינה שהמספר שלה כבר אינו האחרון — לא מציירת. */
+  let _cardSeq = 0;
+
+  /* כשל בטעינת התוכנית או התפריט אינו "אין תוכנית". העורכים נפתחו ריקים,
+     והעריכה הבאה (או "שמור") דרסה את מה ששמור. עד טעינה מוצלחת השמירה
+     חסומה — כמו במצב עצמאי (selfLoadFailed). */
+  let planLoadFailedFor = null;   // המייל שהטעינה שלו נכשלה
+  function planLoadBlocked(email, quiet) {
+    if (!planLoadFailedFor || planLoadFailedFor !== email) return false;
+    if (!quiet) toast('הטעינה לא הושלמה — השמירה חסומה עד "נסה שוב" בראש הכרטיס', 'err');
+    return true;
+  }
+  function showPlanLoadBanner() {
+    const main = document.getElementById('main-area');
+    if (!main) return;
+    const b = document.createElement('div');
+    b.style.cssText = 'margin-bottom:12px;padding:9px 14px;border-radius:10px;font-size:0.8rem;font-weight:700;' +
+      'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;' +
+      'background:rgba(248,113,113,0.08);border:1px solid rgba(248,113,113,0.35);color:#fca5a5;';
+    b.innerHTML = '<span>⚠️ הטעינה לא הושלמה — התוכנית והתפריט השמורים לא נפגעו, אבל עד טעינה מוצלחת השמירה כאן חסומה.</span>' +
+      '<button class="btn-sm btn-outline" onclick="selectClient(activeEmail)" style="border-color:rgba(248,113,113,0.5);color:#fca5a5;">נסה שוב</button>';
+    main.prepend(b);
+  }
+
+  /* התפריט נשמר מעצמו, האימון רק בלחיצה על "שמור". מעבר למתאמן אחר או
+     יציאה מהכרטיס איבדו עריכה באימון בלי אזהרה. התוכנית כפי שנטענה או
+     נשמרה נשמרת כאן להשוואה (כמו _selfTrainSnap במצב עצמאי). */
+  let _trainSnap = null;
+  function hasUnsavedTraining() {
+    return !selfMode && !!activeEmail && _trainSnap !== null && JSON.stringify(trainingPlan) !== _trainSnap;
+  }
+
   async function selectClient(email) {
+    if (hasUnsavedTraining() &&
+        !confirm('יש שינויים בתוכנית האימונים שעוד לא נשמרו — הם יאבדו. להמשיך?')) return;
+    _trainSnap = null;            // ההחלטה התקבלה — מה שעל המסך כבר לא "עריכה שתאבד"
+    const seq = ++_cardSeq;
     /* עריכה שטרם נשמרה שייכת למתאמן הקודם. שומרים אותה לפני שמחליפים
        את activeEmail, אחרת היא הולכת לאיבוד או נכתבת על החדש. */
     if (typeof flushNutriSave === 'function' && activeEmail && activeEmail !== email) {
       try { await flushNutriSave(); } catch (e) { }
     }
+    if (seq !== _cardSeq) return;          // בינתיים נפתח כרטיס אחר
     activeEmail = email;
-    setTimeout(applyDeputyView, 0);   // אחרי שהכרטיס נבנה
-    loadClientSplit(email);   // לא ממתינים — הכרטיס כבר מצויר
-    loadPayments(email);      // לוח התשלומים — גם הוא לא מעכב את הכרטיס
+    _targetsOnSaveFor = null;     // תבנית שלא נשמרה שייכת לכרטיס הקודם
     rememberOpenClient(email);
     guardOpenCard();   // "חזור" יסגור את הכרטיס במקום לצאת מהאתר
     currentPackage = null;
@@ -4868,13 +4913,30 @@
     const client = clients.find(c => c.email === email);
     // the plan renderers match exercises against the library, so make sure the
     // background load has finished — it runs concurrently with these queries
-    const [{ data: tr }, { data: nu }, { data: pkg }, { data: debtTxns }] = await Promise.all([
-      sb.from('training_plans').select('plan').eq('client_email', email).single(),
-      sb.from('nutrition_plans').select('plan,archive,day_targets').eq('client_email', email).single(),
-      sb.from('client_packages').select('*').eq('client_email', email).eq('coach_email', coachEmail).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-      sb.from('client_debt_transactions').select('*').eq('client_email', email).eq('coach_email', coachEmail).order('txn_date', { ascending: false }).order('created_at', { ascending: false }),
-      ensureLibs(),
-    ]);
+    /* בזמן הטעינה על המסך עדיין הכרטיס הקודם, אבל activeEmail כבר של
+       החדש: עריכה, "שמור" או "שמור פרטים" בו היו נכתבים על המתאמן החדש.
+       עד שהחדש נבנה הכרטיס שעל המסך לא מגיב. הקריאה האחרונה משחררת. */
+    const mainEl = document.getElementById('main-area');
+    if (mainEl) mainEl.inert = true;
+    /* maybeSingle ולא single: אצל single מתאמן בלי תוכנית החזיר שגיאה,
+       ואז אי אפשר היה להבדיל בינו לבין טעינה שנכשלה באמת. */
+    let loaded;
+    try {
+      loaded = await Promise.all([
+        sb.from('training_plans').select('plan').eq('client_email', email).maybeSingle(),
+        sb.from('nutrition_plans').select('plan,archive,day_targets').eq('client_email', email).maybeSingle(),
+        sb.from('client_packages').select('*').eq('client_email', email).eq('coach_email', coachEmail).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+        sb.from('client_debt_transactions').select('*').eq('client_email', email).eq('coach_email', coachEmail).order('txn_date', { ascending: false }).order('created_at', { ascending: false }),
+        ensureLibs(),
+      ]);
+    } finally {
+      if (seq === _cardSeq && mainEl) mainEl.inert = false;
+    }
+    /* נפתח בינתיים כרטיס אחר (או שהכרטיס נסגר) — הטעינה הזו כבר לא שלו */
+    if (seq !== _cardSeq || activeEmail !== email) return;
+    const [trRes, nuRes, { data: pkg }, { data: debtTxns }] = loaded;
+    planLoadFailedFor = (trRes.error || nuRes.error) ? email : null;
+    const tr = trRes.data, nu = nuRes.data;
     clientDebtTxns = debtTxns || [];
     const rawPlanData = tr?.plan;
     const activeDays  = Array.isArray(rawPlanData) ? rawPlanData : (rawPlanData?.active || []);
@@ -4893,12 +4955,13 @@
        הייתה שום דרך להחזיר אותו. */
     nutritionArchive = Array.isArray(nu?.archive) ? nu.archive : [];
     nutritionDayTargets = nu?.day_targets || null;
-    renderNutriArchive();
     currentPackage = pkg || null;
     // מסתיר את הלובי בזמן צפייה במתאמן
     const lobby = document.getElementById('lobby-view');
     if (lobby) lobby.style.display = 'none';
     renderMain(client);
+    _trainSnap = JSON.stringify(trainingPlan);   // אחרי הציור — העורך מנרמל את הסטים
+    if (planLoadFailedFor === email) toast('הטעינה לא הושלמה — אפשר לנסות שוב מהכפתור בראש הכרטיס', 'err');
     loadClientReceipts(email);
     loadHealthDeclStatus(email);
     loadLastReport(email);
@@ -4973,6 +5036,8 @@
   function closeQuickGen() { document.getElementById('quickgen-modal').style.display = 'none'; }
 
   async function runQuickGen() {
+    if (planLoadBlocked(activeEmail)) return;
+    const forEmail = activeEmail;
     const goal = document.getElementById('qg-goal').value;
     const days = document.getElementById('qg-days').value;
     const constraints = document.getElementById('qg-notes').value.trim();
@@ -4999,9 +5064,14 @@
       await Promise.allSettled([generatePlanWithAI(), generateNutritionWithAI()]);
     } finally { clearInterval(tick); }
 
+    btn.disabled = false; btn.textContent = '⚡ בנה תוכנית מלאה';
+    /* הכרטיס הוחלף באמצע: כל סוכן כבר טיפל בתוצאה שלו מול מי שהיא נבנתה
+       עבורו. ההשוואה למטה הייתה רואה את התוכנית של המתאמן החדש כ"נבנתה",
+       ו"שמור" היה נכתב עליו — לכן כאן עוצרים. */
+    if (activeEmail !== forEmail) { statusEl.textContent = ''; closeQuickGen(); return; }
+
     const trainOk = JSON.stringify(trainingPlan) !== beforeTrain && (trainingPlan || []).length;
     const nutriOk = JSON.stringify(nutritionPlan) !== beforeNutri && (nutritionPlan || []).length;
-    btn.disabled = false; btn.textContent = '⚡ בנה תוכנית מלאה';
 
     if (!trainOk && !nutriOk) { statusEl.style.color = '#ff7070'; statusEl.textContent = 'הבנייה נכשלה — נסה שוב'; return; }
 
@@ -5010,9 +5080,9 @@
     statusEl.textContent = `✓ מוכן תוך ${secs} שניות (${trainOk ? 'אימון ✓' : 'אימון ✗'} · ${nutriOk ? 'תפריט ✓' : 'תפריט ✗'})`;
 
     if (confirm(`התוכניות נבנו תוך ${secs} שניות!\n\nלשמור ולשלוח למתאמן עכשיו?\n(אפשר גם לערוך קודם בעורכים ולשמור ידנית)`)) {
-      if (trainOk) await saveTraining(true);
-      if (nutriOk) await saveNutrition();
-      toast('⚡ תוכנית מלאה נשמרה ונשלחה למתאמן', 'ok');
+      const tSaved = trainOk ? await saveTraining(true) : true;
+      const nSaved = nutriOk ? await saveNutrition() : true;
+      toast(tSaved && nSaved ? '⚡ תוכנית מלאה נשמרה ונשלחה למתאמן' : 'חלק מהשמירה נכשל — מה שבעורכים עוד לא נשמר', tSaved && nSaved ? 'ok' : 'err');
       closeQuickGen();
       document.querySelector('#training-editor')?.scrollIntoView({ behavior: 'smooth' });
     } else {
@@ -5117,7 +5187,7 @@
 ${exLines || 'אין'}
 נפח אימון כולל לפי תאריך: ${volLine || 'אין'}
 משקל גוף: ${weightLine || 'אין'}
-צ'ק-אינים (1-5): ${ckLine || 'אין'}
+צ'ק-אינים (1-10): ${ckLine || 'אין'}
 כתוב את הדוח.` }],
       }) });
       const data = await resp.json();
@@ -5141,8 +5211,10 @@ ${exLines || 'אין'}
     const email = activeEmail; const text = window._lastAiReport;
     if (!email || !text) return;
     await sb.from('client_ai_reports').insert({ coach_email: coachEmail, client_email: email, content: text });
+    /* threadCoach: אצל סגן coachEmail הוא המייל שלו, וההודעה נחתה בשרשור
+       שהמתאמן לא קורא. השרשור רשום על המאמן של המתאמן. */
     await sb.from('messages').insert({
-      coach_email: coachEmail, client_email: email, sender_email: coachEmail,
+      coach_email: threadCoach(email), client_email: email, sender_email: coachEmail,
       content: '📊 דוח התקדמות מהמאמן:\n\n' + text,
     });
     try {
@@ -5158,6 +5230,7 @@ ${exLines || 'אין'}
   async function loadLastReport(email) {
     try {
       const { data } = await sb.from('client_ai_reports').select('sent_at').eq('client_email', email).order('sent_at', { ascending: false }).limit(1).maybeSingle();
+      if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
       _lastReportSent = data?.sent_at || null;
     } catch (e) { _lastReportSent = null; }
     const chip = document.getElementById('report-cadence-chip');
@@ -5175,7 +5248,7 @@ ${exLines || 'אין'}
   /* ── HEALTH DECLARATION status (חתימה דיגיטלית) ── */
   let _lastSignedDoc = null;
   async function addInjury() {
-    if (!requireEdit()) return;
+    if (!requireEdit() || blockDeputyEdit(activeEmail)) return;
     const note = prompt('תיאור הפציעה (למשל: כאב בכתף שמאל):');
     if (!note || !note.trim()) return;
     const c = clients.find(x => x.email === activeEmail); if (!c) return;
@@ -5185,7 +5258,7 @@ ${exLines || 'אין'}
     c.injuries = injuries; renderMain(c); toast('פציעה נוספה', 'ok');
   }
   async function removeInjury(idx) {
-    if (!requireEdit()) return;
+    if (!requireEdit() || blockDeputyEdit(activeEmail)) return;
     const c = clients.find(x => x.email === activeEmail); if (!c) return;
     const injuries = (c.injuries || []).filter((_, i) => i !== idx);
     await sb.from('clients').update({ injuries }).eq('email', activeEmail);
@@ -5197,6 +5270,7 @@ ${exLines || 'אין'}
     if (!chip) return;
     try {
       const { data } = await sb.from('signed_documents').select('*').eq('client_email', email).eq('doc_type', 'health_declaration').order('signed_at', { ascending: false }).limit(1);
+      if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
       const doc = data?.[0] || null;
       _lastSignedDoc = doc;
       if (doc) {
@@ -5227,7 +5301,7 @@ ${exLines || 'אין'}
   /* ❄️ הקפאת מנוי — עוצר את השעון של תקופת הליווי ומאריך את תאריך הסיום באותה כמות ימים.
      בזמן ההקפאה הלקוח לא יכול לשבץ שיעורי סטודיו והקרון לא מנקב כרטיסייה. */
   async function freezeClient() {
-    if (!requireEdit()) return;
+    if (!requireEdit() || blockDeputyEdit(activeEmail)) return;
     const daysStr = prompt('הקפאת מנוי — לכמה ימים להקפיא?\nתאריך סיום הליווי יידחה אוטומטית באותה כמות ימים.', '14');
     if (daysStr === null) return;
     const days = parseInt(daysStr, 10);
@@ -5240,7 +5314,9 @@ ${exLines || 'אין'}
     }
     // frozen_until = today + days ; push coaching_end forward by the same amount (period preserved)
     const until = new Date(); until.setDate(until.getDate() + days);
-    const untilStr = until.toISOString().slice(0, 10);
+    /* תאריך מקומי כמו todayStr, לא toISOString: אחרי חצות שעון ישראל
+       ה-UTC עוד ביום הקודם, וההקפאה נקבעה יום אחד קצרה מדי. */
+    const untilStr = until.getFullYear() + '-' + String(until.getMonth() + 1).padStart(2, '0') + '-' + String(until.getDate()).padStart(2, '0');
     const patch = { frozen_until: untilStr };
     if (cl?.coaching_end) {
       const base = new Date(cl.coaching_end + 'T12:00:00'); base.setDate(base.getDate() + days);
@@ -5248,13 +5324,13 @@ ${exLines || 'אין'}
     }
     const { error } = await sb.from('clients').update(patch).eq('email', activeEmail);
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
-    await sb.from('messages').insert({ coach_email: coachEmail, client_email: activeEmail, sender_email: coachEmail,
+    await sb.from('messages').insert({ coach_email: threadCoach(activeEmail), client_email: activeEmail, sender_email: coachEmail,
       content: `❄️ המנוי שלך הוקפא ל-${days} ימים (עד ${until.toLocaleDateString('he-IL')}). תקופת הליווי הוארכה בהתאם — נתראה בחזרה! 💪` });
     await loadClients();
     toast(`המנוי הוקפא ל-${days} ימים ❄️`, 'ok');
   }
   async function unfreezeClient() {
-    if (!requireEdit()) return;
+    if (!requireEdit() || blockDeputyEdit(activeEmail)) return;
     const { data: cl } = await sb.from('clients').select('coaching_end,frozen_until').eq('email', activeEmail).maybeSingle();
     if (!cl?.frozen_until || cl.frozen_until < todayStr()) { // already thawed
       await sb.from('clients').update({ frozen_until: null }).eq('email', activeEmail); await loadClients(); return;
@@ -5268,7 +5344,7 @@ ${exLines || 'אין'}
     }
     const { error } = await sb.from('clients').update(patch).eq('email', activeEmail);
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
-    await sb.from('messages').insert({ coach_email: coachEmail, client_email: activeEmail, sender_email: coachEmail,
+    await sb.from('messages').insert({ coach_email: threadCoach(activeEmail), client_email: activeEmail, sender_email: coachEmail,
       content: '☀️ המנוי הופשר — חזרנו לפעילות מלאה! מוכנים להמשיך 💪' });
     await loadClients();
     toast('המנוי הופשר ☀️', 'ok');
@@ -5277,7 +5353,7 @@ ${exLines || 'אין'}
   async function sendDeclReminder(email) {
     if (!requireEdit()) return;
     const { error } = await sb.from('messages').insert({
-      coach_email: coachEmail, client_email: email, sender_email: coachEmail,
+      coach_email: threadCoach(email), client_email: email, sender_email: coachEmail,   // השרשור שהמתאמן קורא
       content: '📝 תזכורת: נשאר לך לחתום על הצהרת הבריאות באפליקציה — נכנסים לדף הבית ולוחצים "לחתימה". לוקח דקה 🙏',
     });
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
@@ -5701,6 +5777,14 @@ ${exLines || 'אין'}
     if (window.FJMeet) FJMeet.renderCoach(client.email);   // 📅 פגישות
     loadCardioForClient(client.email);   // ❤️ אירובי + יומן שנה
     _mergeUndo = null;                   // ביטול איחוד תקף למתאמן הנוכחי בלבד
+    /* ארכיון התפריטים, לוח התשלומים, החלוקה וסיכום החבילה יושבים בתוך
+       הכרטיס שנבנה כאן. קודם הם צוירו לפני שהוא נבנה — לתוך הכרטיס
+       הקודם או לשום מקום — והכרטיס החדש נולד בלעדיהם. כך גם מצב הסגן. */
+    renderNutriArchive();
+    loadClientSplit(client.email);
+    loadPayments(client.email);
+    applyDeputyView();
+    if (planLoadFailedFor === client.email) showPlanLoadBanner();
   }
 
   /* ══ ❤️ אירובי ויומן שנה ══
@@ -5721,6 +5805,7 @@ ${exLines || 'אין'}
         sb.from('workout_logs').select('log_date,day_name')
           .eq('client_email', email).gte('log_date', from).lte('log_date', to),
       ]);
+      if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
       _cardioRows = cardio.data || [];
       _cardioLogs = logs.data || [];
     } catch (e) { _cardioRows = []; _cardioLogs = []; }
@@ -5728,7 +5813,7 @@ ${exLines || 'אין'}
   }
 
   async function saveCardioTarget() {
-    if (!requireEdit()) return;
+    if (!requireEdit() || blockDeputyEdit(activeEmail)) return;
     const raw = document.getElementById('cardio-target-inp')?.value;
     const val = raw === '' ? null : Math.max(0, Math.min(300, parseInt(raw) || 0));
     const { error } = await sb.from('clients')
@@ -6426,7 +6511,7 @@ ${exLines || 'אין'}
   async function saveClientAcq() {
     const sel = document.getElementById('cc-acq');
     if (!_ccEmail) return;
-    if (!requireEdit()) { const c0 = clients.find(x => x.email === _ccEmail); sel.value = c0?.acq_source || ''; return; }
+    if (!requireEdit() || blockDeputyEdit(_ccEmail)) { const c0 = clients.find(x => x.email === _ccEmail); sel.value = c0?.acq_source || ''; return; }
     const val = sel.value || null;
     sel.disabled = true;
     const { error } = await sb.from('clients').update({ acq_source: val }).eq('email', _ccEmail);
@@ -6455,12 +6540,23 @@ ${exLines || 'אין'}
     if (btn) { btn.disabled = true; btn.textContent = 'מוחק...'; }
 
     try {
-      /* מחק תוכניות אימון ותזונה — דרך service role כדי לעקוף RLS */
+      /* הלקוח קודם, ורק אחריו התוכניות. בסדר ההפוך, מחיקה שהמסד סינן
+         בשקט (אפס שורות — לקוח של מאמן אחר, או בלי הרשאה) השאירה מתאמן
+         בלי תוכנית ובלי תפריט, והמסך הודיע "נמחק בהצלחה". */
+      const delClient = () => sb.from('clients').delete()
+        .eq('email', email).eq('coach_email', coachEmail).select('email');
+      let { data: gone, error } = await delClient();
+      /* מפתח זר בלי CASCADE (23503): המסד כבר התיר את מחיקת הלקוח עצמו,
+         והתוכניות הן שמעכבות אותה — רק אז הן נמחקות ראשונות, כמו פעם. */
+      if (error && error.code === '23503') {
+        await sb.from('training_plans').delete().eq('client_email', email);
+        await sb.from('nutrition_plans').delete().eq('client_email', email);
+        ({ data: gone, error } = await delClient());
+      }
+      if (error) throw error;
+      if (!gone || !gone.length) throw new Error('הלקוח לא נמחק (אין הרשאה למחוק אותו) — שום נתון לא נמחק');
       await sb.from('training_plans').delete().eq('client_email', email);
       await sb.from('nutrition_plans').delete().eq('client_email', email);
-      /* מחק את הלקוח עצמו — רק אם שייך למאמן הנוכחי */
-      const { error } = await sb.from('clients').delete().eq('email', email).eq('coach_email', coachEmail);
-      if (error) throw error;
       closeClientCard();
       if (activeEmail === email) {
         activeEmail = null;
@@ -6477,8 +6573,13 @@ ${exLines || 'אין'}
 
   /* ── 📅 subscription dates: end auto-computes from start + plan type ── */
   const PLAN_MONTHS = { 'ליווי חודשי': 1, 'ליווי 3 חודשים': 3, 'ליווי 4 חודשים': 4, 'ליווי חצי שנה': 6, 'ליווי שנתי': 12 };
+  /* 31/01 ועוד חודש הוא 28/02 ולא 03/03: setMonth גלגל את הימים העודפים
+     לחודש שאחריו. היום נחתך לאורך חודש היעד. */
   const _addMonths = (dateStr, months) => {
-    const d = new Date(dateStr + 'T12:00:00'); d.setMonth(d.getMonth() + months);
+    const d = new Date(dateStr + 'T12:00:00');
+    const day = d.getDate();
+    d.setDate(1); d.setMonth(d.getMonth() + months);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   };
   function syncClientEnd() {
@@ -6499,7 +6600,7 @@ ${exLines || 'אין'}
 
   /* ── SAVE PROFILE ── */
   async function saveProfile() {
-    if (!requireEdit()) return;
+    if (!requireEdit() || blockDeputyEdit(activeEmail)) return;
     const name   = document.getElementById('e-name').value.trim();
     const phone  = document.getElementById('e-phone').value.trim();
     const newEmail = document.getElementById('e-email')?.value.trim().toLowerCase() || activeEmail;
@@ -6542,7 +6643,9 @@ ${exLines || 'אין'}
       }
       activeEmail = newEmail;
     }
-    const updatePayload = { name, phone, coaching_start: start, coaching_end: end, plan_type: plan,
+    /* תאריך ריק נשלח כ-'' ו-Postgres דחה את כל השמירה ("invalid input
+       syntax for type date") — ריק הוא NULL. */
+    const updatePayload = { name, phone, coaching_start: start || null, coaching_end: end || null, plan_type: plan,
                 target_calories: cal, target_protein: prot, target_carbs: carb, target_fat: fat,
                 target_water: water, current_weight: weight, gender,
                 goal: goal || null, peak_week_start: pwStart || null, stage_date: stageDate || null };
@@ -6655,6 +6758,7 @@ ${exLines || 'אין'}
     const { data, error } = await sb.from('receipts')
       .select('*').eq('client_email', email).eq('coach_email', coachEmail)
       .order('receipt_date', { ascending: false }).order('id', { ascending: false });
+    if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
     clientReceiptsList = data || [];
     renderReceiptsList();
   }
@@ -6986,7 +7090,9 @@ ${exLines || 'אין'}
 
   async function loadPeakWeekPlan() {
     if (!activeEmail) return;
-    const { data } = await sb.from('peak_week_plans').select('*').eq('client_email', activeEmail).maybeSingle();
+    const email = activeEmail;
+    const { data } = await sb.from('peak_week_plans').select('*').eq('client_email', email).maybeSingle();
+    if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
     const pwStart   = document.getElementById('e-pw-start')?.value || null;
     const stageDate = document.getElementById('e-stage')?.value    || null;
     const existing  = data?.days?.length === 7 ? data.days : null;
@@ -7545,9 +7651,13 @@ ${exLines || 'אין'}
 
   let _ppRunning = false;
   async function runPhotoPlan(skipMeasurements) {
-    if (!requireEdit() || _ppRunning) return;
+    if (!requireEdit() || _ppRunning || planLoadBlocked(activeEmail)) return;
+    /* התמונות, האלבום והתוכנית שייכים למי שהחלון נפתח עליו. הקוד קרא
+       את activeEmail אחרי ההמתנה לשרת, ומעבר כרטיס באמצע העלה תמונות
+       ותוכנית אל מתאמן אחר. */
+    const email = activeEmail;
     const st = document.getElementById('pp-status');
-    const c = clients.find(x => x.email === activeEmail);
+    const c = clients.find(x => x.email === email);
     const gender = c?.gender || 'male';
     // gather photos
     const files = [];
@@ -7573,7 +7683,7 @@ ${exLines || 'אין'}
       const resp = await fetch(`${URL_}/functions/v1/photo-plan`, {
         method: 'POST',
         headers: { 'Content-Type':'application/json', 'apikey': KEY, 'Authorization': `Bearer ${session?.access_token || ''}` },
-        body: JSON.stringify({ client_email: activeEmail, gender, goal: c?.goal || 'recomp', days, measurements: m, images }),
+        body: JSON.stringify({ client_email: email, gender, goal: c?.goal || 'recomp', days, measurements: m, images }),
       });
       const out = await resp.json();
       if (out.error) { st.style.color='#ff7070'; st.textContent = out.error; _ppRunning = false; return; }
@@ -7584,12 +7694,21 @@ ${exLines || 'אין'}
         const ts = Date.now();
         for (let i = 0; i < files.length; i++) {
           const ext = (files[i].type.split('/')[1] || 'jpg').replace('jpeg','jpg');
-          const path = `${activeEmail}/${ts}_${i}.${ext}`;
+          const path = `${email}/${ts}_${i}.${ext}`;
           const { error: upErr } = await sb.storage.from('body-photos').upload(path, files[i], { upsert: true, contentType: files[i].type });
           if (!upErr) paths.push(path);
         }
-        await sb.from('body_photos').insert({ client_email: activeEmail, coach_email: coachEmail, photo_paths: paths, measurements: m, weak_points: out.weak_points || [] });
+        await sb.from('body_photos').insert({ client_email: email, coach_email: coachEmail, photo_paths: paths, measurements: m, weak_points: out.weak_points || [] });
       } catch (e) { /* album save is non-critical */ }
+
+      /* הכרטיס הוחלף בזמן הבנייה: התוכנית לא נכנסת לעורך של מתאמן אחר.
+         הטוקנים יורדים רק אחרי החלה (למטה), ולכן כאן לא מחויב דבר. */
+      if (activeEmail !== email) {
+        _ppRunning = false;
+        closePhotoPlanModal();
+        toast(`התוכנית לפי התמונות ל${c?.name || email} הגיעה אחרי המעבר למתאמן אחר — לא הוחלה ולא חויבה (התמונות נשמרו באלבום)`, 'err');
+        return;
+      }
 
       // apply the plan to the editor (already in the right format)
       trainingPlan = out.plan.map(day => ({
@@ -7867,6 +7986,7 @@ ${exLines || 'אין'}
   async function loadCoachExNoteKeys(email) {
     try {
       const { data } = await sb.from('exercise_notes').select('exercise_key').eq('client_email', email);
+      if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
       _coachExNoteKeys = new Set((data || []).map(r => r.exercise_key));
     } catch (e) { _coachExNoteKeys = new Set(); }
     renderTrainingEditor();
@@ -8325,7 +8445,8 @@ ${exLines || 'אין'}
   }
 
   async function generatePlanWithAI() {
-    if (!requireEdit()) return;
+    if (!requireEdit() || planLoadBlocked(activeEmail)) return;
+    const forEmail = activeEmail;   // הבנייה שייכת למי שהכרטיס שלו פתוח עכשיו
     const prompt = document.getElementById('ai-prompt').value.trim();
     const statusEl = document.getElementById('ai-status');
     const btn = document.getElementById('ai-gen-btn');
@@ -8380,6 +8501,18 @@ ${exLines || 'אין'}
       const text = data.content[0].text.trim();
       const plan = parseAiJson(text, 'תוכנית אימון');
       if (!Array.isArray(plan) || !plan.length) throw new Error('תוכנית ריקה');
+      /* המאמן עבר למתאמן אחר בזמן הבנייה. התוכנית הייתה נכנסת לעורך שלו,
+         ו"שמור" אחד היה נותן לו את התוכנית של מתאמן אחר. אצל מאמן היא
+         ממילא לא נשמרת בלי לחיצה — ולכן היא לא מוחלת, והטוקנים חוזרים. */
+      if (activeEmail !== forEmail) {
+        const who = (clients.find(x => x.email === forEmail) || {}).name || forEmail;
+        const before = coachTokens;
+        await refundTokens(TOKEN_COST_PLAN, 'התוכנית');
+        toast(`התוכנית ל${who} הגיעה אחרי המעבר למתאמן אחר ולא הוחלה` +
+          (coachTokens !== before ? ' · הטוקנים הוחזרו' : ''), 'err');
+        btn.disabled = false; btn.textContent = '✨ צור תוכנית';
+        return;
+      }
       /* סופר-סטים שנכתבו בהערה מתורגמים לחיבור אמיתי לפני שהתוכנית נבנית */
       const _linked = linkSupersetsFromNotes(plan);
       let unmatchedNames = [];
@@ -8471,14 +8604,21 @@ ${exLines || 'אין'}
   }
   async function saveTraining(silent) {
     if (!requireEdit()) return;
+    if (planLoadBlocked(activeEmail)) return false;   // עורך ריק אחרי טעינה שנכשלה — לא דורסים
     const planData = { active: enrichPlanForSave(trainingPlan), archive: trainingArchive };
+    /* מה שנשמר עכשיו הוא הבסיס לאזהרת "לא נשמר" (hasUnsavedTraining) */
+    const email = activeEmail, snap = JSON.stringify(trainingPlan);
     /* סגן אינו כותב לתוכנית אלא מגיש הצעה. הבדיקה כאן היא נוחות
        בלבד — ההרשאה עצמה נאכפת במסד, שאינו מתיר לו UPDATE כלל. */
-    if (isDeputyFor(activeEmail))
-      return proposeChange('training_plan', planData,
+    if (isDeputyFor(activeEmail)) {
+      const sent = await proposeChange('training_plan', planData,
         `${(planData.active || []).length} ימי אימון`, silent);
+      if (sent && activeEmail === email) _trainSnap = snap;
+      return sent;
+    }
     if (selfMode) return selfSaveTraining(planData.active, silent);
     const { error } = await sb.from('training_plans').upsert({client_email:activeEmail,plan:planData,updated_at:new Date().toISOString()},{onConflict:'client_email'});
+    if (!error && activeEmail === email) _trainSnap = snap;
     if (silent) return !error;
     error ? toast('שגיאה בשמירה','err') : toast('תוכנית נשמרה ✓','ok');
     return !error;
@@ -8662,7 +8802,7 @@ ${exLines || 'אין'}
     const copy = JSON.parse(JSON.stringify(mealClipboard));
     copy.meal = (copy.meal || '') + ' (עותק)';
     nutritionPlan.push(copy);
-    renderNutritionEditor();
+    renderNutritionEditor(); nutriTouched();
     toast('ארוחה הודבקה ✓', 'ok');
   }
   function copyNutriDay() {
@@ -8676,7 +8816,7 @@ ${exLines || 'אין'}
     if (!nutritionDayClipboard) return;
     const copies = JSON.parse(JSON.stringify(nutritionDayClipboard));
     copies.forEach(m => { m.meal = (m.meal || '') + ' (עותק)'; nutritionPlan.push(m); });
-    renderNutritionEditor();
+    renderNutritionEditor(); nutriTouched();
     toast(`יום הודבק ✓ (${copies.length} ארוחות)`, 'ok');
   }
 
@@ -9486,7 +9626,8 @@ ${buildFoodListForPrompt()}`;
   }
 
   async function generateNutritionWithAI() {
-    if (!requireEdit()) return;
+    if (!requireEdit() || planLoadBlocked(activeEmail)) return;
+    const forEmail = activeEmail;   // התפריט שייך למי שהכרטיס שלו פתוח עכשיו
     const prompt   = document.getElementById('nutri-ai-prompt').value.trim();
     /* אופציות מלאות מכפילות בערך את אורך התשובה. לכן זו בחירה של
        המאמן ולא ברירת מחדל, והתקרה עולה רק כשהיא נדרשת — אחרת
@@ -9496,6 +9637,9 @@ ${buildFoodListForPrompt()}`;
     const btn      = document.getElementById('nutri-ai-btn');
     if (!prompt) { statusEl.style.color='#ff7070'; statusEl.textContent='יש לתאר את המטרה קודם'; return; }
     if (!await deductTokens(TOKEN_COST_NUTRI, 'תפריט תזונה', 'nutrition')) return;
+    /* המשקל והיעדים נקראים מהכרטיס שעל המסך — אם הוא התחלף בזמן החיוב,
+       התפריט היה נבנה לפי הנתונים של מתאמן אחר */
+    if (activeEmail !== forEmail) { await refundTokens(TOKEN_COST_NUTRI, 'התפריט'); return; }
     const clientWeight = parseFloat(document.getElementById('e-weight').value) || null;
     const targetCal    = parseInt(document.getElementById('e-cal').value)    || null;
     const targetProt   = parseInt(document.getElementById('e-prot').value)   || null;
@@ -9679,15 +9823,43 @@ ${buildFoodListForPrompt()}
       }
       const vr = normalizeAgentVariants(plan);
 
+      /* המאמן עבר למתאמן אחר בזמן הבנייה. saveNutrition ו-syncMenuToClientTargets
+         קוראים את activeEmail ברגע הריצה, ולכן התפריט והיעדים נכתבו על
+         המתאמן שנפתח בינתיים. הבנייה שומרת ממילא בשקט — אז התפריט נשמר
+         (או מוצע, אצל סגן) למי שהוא נבנה עבורו, ולא נכנס לעורך שעל המסך. */
+      if (activeEmail !== forEmail) {
+        const who = (clients.find(x => x.email === forEmail) || {}).name || forEmail;
+        const dep = isDeputyFor(forEmail);
+        let ok;
+        if (dep) ok = await proposeChange('nutrition_plan', plan, `${plan.length} ארוחות`, true, forEmail);
+        else {
+          ok = await saveNutritionFor(forEmail, plan, true);
+          if (ok) await syncMenuToClientTargets(true, forEmail, plan);
+        }
+        if (!ok) await refundTokens(TOKEN_COST_NUTRI, 'התפריט');
+        toast(ok ? `התפריט ל${who} ${dep ? 'נשלח לאישור המאמן הבכיר' : 'נשמר'} — לא נפתח כאן, כי הכרטיס הוחלף בינתיים`
+                 : `התפריט ל${who} הגיע אחרי המעבר למתאמן אחר ולא נשמר`, ok ? 'ok' : 'err');
+        btn.disabled = false; btn.textContent = '✨ בנה תפריט';
+        return;
+      }
+
       nutritionPlan = plan;
       renderNutritionEditor();
       statusEl.style.color = chk.bad.length ? '#e0b040' : '#70dd70';
       statusEl.textContent = `✓ ${plan.length} ארוחות · ${alt.added} חלופות${vr.kept ? ` · ${vr.kept} אופציות` : ''}${fixNote}${varNote}${dropNote}` +
         (chk.bad.length ? ` — שים לב: ${chk.bad.map(b=>`${b.label} ${b.got}/${b.target}`).join(', ')}` : '');
-      // הערכים שנבנו הופכים ליעדי המאקרו של הלקוח
-      await saveNutrition(true);
-      await syncMenuToClientTargets(true);
-      toast(`התפריט והיעדים נשמרו ✓`, 'ok');
+      /* סגן: אין לו כתיבה לתפריט וליעדים, והשמירה השקטה דילגה עליו בלי
+         מילה — והמסך הודיע "נשמרו" על כלום. אצלו התפריט נשלח כהצעה. */
+      if (isDeputyFor(activeEmail)) {
+        const sent = await proposeChange('nutrition_plan', plan, `${plan.length} ארוחות`, true);
+        toast(sent ? 'התפריט נשלח לאישור המאמן הבכיר ✓' : 'התפריט נבנה אבל לא נשלח לאישור — אפשר לשלוח ב"שמור תפריט"', sent ? 'ok' : 'err');
+      } else {
+        // הערכים שנבנו הופכים ליעדי המאקרו של הלקוח
+        const saved = await saveNutrition(true);
+        const synced = saved && await syncMenuToClientTargets(true);
+        toast(!saved ? 'התפריט נבנה אבל לא נשמר — אפשר לשמור ב"שמור תפריט"'
+          : synced ? `התפריט והיעדים נשמרו ✓` : 'התפריט נשמר ✓ · היעדים לא עודכנו', saved ? 'ok' : 'err');
+      }
     } catch(e) {
       statusEl.style.color = '#ff7070';
       statusEl.textContent = e.message + ' — הטוקנים הוחזרו';
@@ -10189,7 +10361,7 @@ ${buildFoodListForPrompt()}
         nutritionPlan[mi].items[ii].protein=f.protein; nutritionPlan[mi].items[ii].carbs=f.carbs;
         nutritionPlan[mi].items[ii].fat=f.fat;
         if(!nutritionPlan[mi].items[ii].quantity) nutritionPlan[mi].items[ii].quantity='100 גרם';
-        hideFoodSuggCoach(); renderNutritionEditor();
+        hideFoodSuggCoach(); renderNutritionEditor(); nutriTouched();
       };
       item.onmouseover=()=>item.style.background='rgba(255,107,0,0.1)';
       item.onmouseout=()=>item.style.background='';
@@ -10210,11 +10382,11 @@ ${buildFoodListForPrompt()}
     if (!item.alternatives.some(a => a.name === foodName))
       item.alternatives.push({ food_id: foodId, name: foodName });
     hideAltSuggCoach();
-    renderNutritionEditor();
+    renderNutritionEditor(); nutriTouched();
   }
   function removeAlt(mi, ii, ai) {
     nutritionPlan[mi].items[ii].alternatives.splice(ai, 1);
-    renderNutritionEditor();
+    renderNutritionEditor(); nutriTouched();
   }
 
   // מחליף פריט בארוחה עם חלופה — ממלא כמות אוטומטית לפי קלוריות שקולות
@@ -10232,7 +10404,7 @@ ${buildFoodListForPrompt()}
     item.carbs    = Math.round(af.carbs    * r * 10) / 10;
     item.fat      = Math.round(af.fat      * r * 10) / 10;
     item._altOpen = false;
-    renderNutritionEditor();
+    renderNutritionEditor(); nutriTouched();
     toast(`✓ הוחלף ב-${af.name} (${eqG}g)`, 'ok');
   }
 
@@ -10434,6 +10606,16 @@ ${buildFoodListForPrompt()}
     return myAssignedClients.includes(clientEmail) && !!c && c.coach_email !== coachEmail;
   }
 
+  /* לסגן אין UPDATE על clients: המסד מסנן את העדכון לאפס שורות בלי
+     שגיאה, והמסך דיווח "נשמר" על שינוי שלא קרה. לשינויים בפרטי המתאמן
+     אין מסלול הצעה (decideChange מכיר רק תוכנית ותפריט), ולכן הם נחסמים
+     כאן עם הסבר במקום להעמיד פנים. */
+  function blockDeputyEdit(email) {
+    if (!isDeputyFor(email)) return false;
+    toast('את זה משנה רק המאמן הראשי. בתוכנית ובתפריט אפשר להציע שינוי לאישורו', 'err');
+    return true;
+  }
+
   /* ── מה סגן רואה ──
      סגן מלווה מקצועית: תוכנית, תפריט, כרטיס לקוח והתקדמות. הצד
      הכספי — חובות, חבילות, קבלות והכנסות — מוסתר ממנו.
@@ -10535,12 +10717,15 @@ ${buildFoodListForPrompt()}
   }
 
   /* ── הגשת הצעה (סגן) ── */
-  async function proposeChange(kind, payload, summary, silent) {
-    const c = clients.find(x => x.email === activeEmail);
+  /* email: בלי — המתאמן שעל המסך. סוכן שסיים אחרי מעבר כרטיס מגיש את
+     ההצעה בשם מי שהיא נבנתה עבורו, ולא בשם מי שפתוח עכשיו. */
+  async function proposeChange(kind, payload, summary, silent, email) {
+    email = email || activeEmail;
+    const c = clients.find(x => x.email === email);
     if (!c) return false;
     const { error } = await sb.from('pending_changes').insert({
-      senior_email: c.coach_email, deputy_email: coachEmail, client_email: activeEmail,
-      kind, payload, summary: `${summary} · ${c.name || activeEmail}`, status: 'pending',
+      senior_email: c.coach_email, deputy_email: coachEmail, client_email: email,
+      kind, payload, summary: `${summary} · ${c.name || email}`, status: 'pending',
     });
     if (error) { if (!silent) toast('שגיאה בשליחה: ' + error.message, 'err'); return false; }
     if (!silent) toast('ההצעה נשלחה לאישור המאמן הבכיר ✓', 'ok');
@@ -10735,6 +10920,7 @@ ${buildFoodListForPrompt()}
       await sb.rpc('build_payment_schedule', { p_client: email });
       const { data } = await sb.from('client_payments').select('*')
         .eq('client_email', email).order('seq');
+      if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
       clientPayments = data || [];
     } catch (e) { /* הטבלה אולי טרם הוגדרה — הכרטיס לא נופל */ }
     renderPayments();
@@ -10815,6 +11001,7 @@ ${buildFoodListForPrompt()}
     try {
       const { data } = await sb.from('coaching_splits').select('*')
         .eq('client_email', email).maybeSingle();
+      if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
       clientSplit = data || null;
     } catch (e) { /* הטבלה אולי טרם הוגדרה — לא מפילים את הכרטיס */ }
     renderSplitCard();
@@ -11057,7 +11244,7 @@ ${buildFoodListForPrompt()}
      היום נשמר מיד ולא דרך "שמור" של הטופס, כמו בחירת הסגן — הגדרה
      של תזכורת אינה חלק מפרטי הלקוח, ושמירה שלה לא צריכה לחכות. */
   async function setCheckinDay(val, sel) {
-    if (!requireEdit()) return;
+    if (!requireEdit() || blockDeputyEdit(activeEmail)) return;
     const day = val === '' ? null : parseInt(val, 10);
     const { error } = await sb.from('clients').update({ checkin_day: day }).eq('email', activeEmail);
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
@@ -11605,7 +11792,7 @@ ${buildFoodListForPrompt()}
   }
 
   async function resetTrainingCycle(email) {
-    if (!requireEdit()) return;
+    if (!requireEdit() || blockDeputyEdit(email)) return;
     if (!confirm('להתחיל מחזור אימון חדש? ספירת השבועות תתאפס ל-1 (בצע לאחר שבוע דילאוד).')) return;
     const { error } = await sb.from('clients').update({ training_cycle_start: todayStr() }).eq('email', email);
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
@@ -11690,7 +11877,7 @@ ${buildFoodListForPrompt()}
   async function loadClientLogs(email) {
     const el=document.getElementById('client-logs-wrap'); if(!el) return;
     const { data } = await sb.from('workout_logs').select('*').eq('client_email',email).order('log_date',{ascending:false}).limit(60);
-    if(!el) return;
+    if(!el || email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה — היומנים (והמיזוג) אינם שלו
     const cl = clients.find(c=>c.email===email) || {};
     _progLogs = data || [];   // הגרף עובד על אותם יומנים
     _mergePick = [];          // מעבר בין מתאמנים מאפס את הבחירה
@@ -12913,6 +13100,7 @@ ${buildFoodListForPrompt()}
       const { data } = await sb.from('progress_entries')
         .select('*').eq('client_email',email)
         .order('date',{ ascending:false }).limit(90);
+      if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
       clientProgressEntries = data || [];
     } catch(e) { clientProgressEntries = []; }
     renderProgressEditor();
@@ -13077,7 +13265,9 @@ ${buildFoodListForPrompt()}
       .upsert(payload,{ onConflict:'client_email,date' }).select().single();
     if(error){ toast('שגיאה: '+error.message,'err'); return; }
 
-    if(w){
+    /* לסגן אין UPDATE על clients — העדכון סונן לאפס שורות, והמשקל בכרטיס
+       "התעדכן" רק על המסך שלו. הרשומה עצמה נשמרה, ולכן רק השורה הזו מדולגת. */
+    if(w && !isDeputyFor(email)){
       await sb.from('clients').update({ current_weight:w }).eq('email',email);
       const ci=clients.findIndex(c=>c.email===email);
       if(ci>=0) clients[ci].current_weight=w;
@@ -13280,7 +13470,7 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
     const { data, error } = await sb.from('progress_entries')
       .update({ body_fat_pct:val }).eq('id',id).select().single();
     if(error){ toast('שגיאה: '+error.message,'err'); return; }
-    const idx=clientProgressEntries.findIndex(e=>e.id===id);
+    const idx=clientProgressEntries.findIndex(e=>String(e.id)===String(id));   // המזהה מגיע מה-onclick כמחרוזת
     if(idx>=0) clientProgressEntries[idx]=data;
     renderProgressEditor();
     toast('% שומן נשמר ✓','ok');
@@ -13368,21 +13558,26 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
 
   async function loadMessagesForClient(email) {
     try {
+      /* 100 האחרונות ולא 100 הראשונות: עם סדר עולה ו-limit, בשיחה ארוכה
+         הוצגה רק תחילתה, וכל מה שנכתב אחר כך פשוט לא הופיע. */
       const { data } = await sb.from('messages')
         .select('*')
         .eq('coach_email', threadCoach(email))
         .eq('client_email', email)
-        .order('created_at', { ascending: true })
+        .order('created_at', { ascending: false })
         .limit(100);
-      coachMessages = data || [];
+      if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
+      coachMessages = (data || []).reverse();
     } catch(e) { coachMessages = []; }
     renderCoachChat();
     // Realtime
     if (coachChatRealtime) coachChatRealtime.unsubscribe();
+    /* השרשור רשום על threadCoach ולא על המחובר. אצל סגן הסינון על המייל
+       שלו לא הביא אף הודעה חיה — רק רענון הראה מה המתאמן כתב. */
     coachChatRealtime = sb.channel('coach-chat-' + email)
       .on('postgres_changes', {
         event: 'INSERT', schema: 'public', table: 'messages',
-        filter: `coach_email=eq.${coachEmail}`
+        filter: `coach_email=eq.${threadCoach(email)}`
       }, payload => {
         if (payload.new.client_email === activeEmail &&
             !coachMessages.find(m => m.id === payload.new.id)) {
@@ -13578,6 +13773,7 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
       const { data } = await sb.from('checkins')
         .select('*').eq('client_email', email)
         .order('week_date', { ascending: false }).limit(8);
+      if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
       renderCheckinsEditor(data || []);
     } catch(e) { renderCheckinsEditor([]); }
   }
@@ -13742,10 +13938,11 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
 
   async function loadCoachGroupMessages() {
     try {
+      /* 150 האחרונות, לא הראשונות — אחרת קבוצה ותיקה נתקעה בהודעות הישנות */
       const { data } = await sb.from('group_messages')
         .select('*').eq('coach_email', groupCoach())
-        .order('created_at', { ascending: true }).limit(150);
-      coachGroupMessages = data || [];
+        .order('created_at', { ascending: false }).limit(150);
+      coachGroupMessages = (data || []).reverse();
     } catch(e) { coachGroupMessages = []; }
     renderCoachGroupMsgs();
     /* המנוי נבנה פעם אחת. קודם הוא נבנה מחדש בכל קריאה, ומרגע שיש סקר
@@ -13842,9 +14039,9 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
       : 'all';
 
     if (targetEmail !== 'all') {
-      // שלח הודעה פרטית למתאמן ספציפי
+      // שלח הודעה פרטית למתאמן ספציפי — לשרשור שהוא קורא (אצל סגן: של הבכיר)
       const { data: newMsg, error } = await sb.from('messages').insert({
-        coach_email:  coachEmail,
+        coach_email:  threadCoach(targetEmail),
         client_email: targetEmail,
         sender_email: coachEmail,
         content:      text || null,
@@ -14063,6 +14260,7 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
       const { data } = await sb.from('body_measurements')
         .select('*').eq('client_email', email)
         .order('date', { ascending: false });
+      if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
       clientMeasurements = data || [];
     } catch(e) { clientMeasurements = []; }
     renderMeasurementsEditor();
@@ -14198,7 +14396,11 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
     const overlay = document.getElementById('meas-modal-overlay');
     if (!overlay) return;
     const cols = getMeasCols();
-    const existing = id ? clientMeasurements.find(e => e.id === id) : null;
+    /* המזהה מגיע מה-onclick כמחרוזת. השוואה קפדנית מול מזהה מספרי לא
+       מצאה כלום: החלון נפתח ריק, והעדכון דרס את המדידה באפסים ובתאריך
+       של היום. השוואה כמחרוזות, ובלי מדידה — לא פותחים עריכה בכלל. */
+    const existing = id ? clientMeasurements.find(e => String(e.id) === String(id)) : null;
+    if (id && !existing) { measEditId = null; toast('המדידה לא נמצאה ברשימה — לא נפתחה לעריכה', 'err'); return; }
     const today = todayStr();
     const dateVal = existing?.date || today;
 
@@ -14259,7 +14461,7 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
         ({ data, error } = await sb.from('body_measurements').upsert(payload, { onConflict: 'client_email,date' }).select().single());
       }
       if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
-      const idx = clientMeasurements.findIndex(e => e.id === (measEditId || data.id));
+      const idx = clientMeasurements.findIndex(e => String(e.id) === String(measEditId || data.id));
       if (idx >= 0) clientMeasurements[idx] = data;
       else { clientMeasurements.unshift(data); clientMeasurements.sort((a,b) => b.date.localeCompare(a.date)); }
       closeMeasModal();
@@ -14273,7 +14475,7 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
     try {
       const { error } = await sb.from('body_measurements').delete().eq('id', id);
       if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
-      clientMeasurements = clientMeasurements.filter(e => e.id !== id);
+      clientMeasurements = clientMeasurements.filter(e => String(e.id) !== String(id));
       renderMeasurementsEditor();
       toast('מדידה נמחקה', 'ok');
     } catch(e) { toast('שגיאה במחיקה', 'err'); }
