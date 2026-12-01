@@ -8828,6 +8828,55 @@ ${foodList || 'אין פריטים'}
     return days < 0 ? null : Math.floor(days / 7) + 1;
   }
 
+  /* חלוקה לימים (12/2026): לכל חומר יחידה וכמות לכל יום, ראשון (0) עד
+     שבת (6), באותו סדר של Date.getDay(). חומר שנשמר לפני כן נשאר עם מינון
+     וזריקות בשבוע, ומוצג כך בשורה אחת עד שהמאמן מחלק אותו לימים. */
+  const CY_DAYS      = ['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'];
+  const CY_DAY_NAMES = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+  const cyDays  = c => CY_DAYS.map((_, d) => String((Array.isArray(c.days) ? c.days[d] : '') ?? '').trim());
+  const cyIsNum = v => /^\d+([.,]\d+)?$|^\d{1,3}(,\d{3})+$/.test(String(v).trim());
+
+  /* טבלת השבוע: שורה לכל חומר, עמודה לכל יום. todayIdx מדגיש את היום (-1 = בלי) */
+  function cycleWeekTable(cps, todayIdx) {
+    const cell = 'padding:8px 1px;text-align:center;font-weight:800;word-break:break-word;';
+    return `<div style="overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:0.8rem;min-width:300px;table-layout:fixed;">
+        <thead><tr style="color:var(--muted);font-size:0.68rem;font-weight:700;">
+          <th style="text-align:right;padding:0 0 7px;width:28%;">חומר</th>
+          ${CY_DAYS.map((d, i) => `<th title="${CY_DAY_NAMES[i]}" style="text-align:center;padding:0 0 7px;${i === todayIdx ? 'color:var(--gold);' : ''}">${d}</th>`).join('')}
+        </tr></thead>
+        <tbody>${cps.map(c => {
+          const days = cyDays(c);
+          const split = days.some(Boolean);
+          const inj = c.inj_per_week ? (String(c.inj_per_week) === '1' ? 'זריקה אחת בשבוע' : c.inj_per_week + ' זריקות בשבוע') : '';
+          const legacy = [c.dose, inj].filter(Boolean).map(x => '<bdi>' + esc(String(x)) + '</bdi>').join(' · ');
+          return `<tr style="border-top:1px solid rgba(255,255,255,0.06);">
+            <td style="padding:8px 0;font-weight:700;color:var(--white);line-height:1.3;word-break:break-word;">${esc(c.name || '')}${split && c.unit ? `<div style="font-size:0.66rem;font-weight:600;color:#6e7479;">${esc(c.unit)}</div>` : ''}</td>
+            ${split
+              ? days.map((v, i) => `<td style="${cell}${i === todayIdx ? 'background:rgba(255,215,0,0.08);' : ''}color:${v ? 'var(--gold)' : '#3a3f43'};">${v ? esc(v) : '·'}</td>`).join('')
+              : `<td colspan="7" style="${cell}color:var(--gold);">${legacy || '—'}</td>`}
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>`;
+  }
+
+  /* מה לוקחים היום — רק כשלפחות חומר אחד חולק לימים */
+  function cyTodayCard(cps) {
+    const split = cps.filter(c => cyDays(c).some(Boolean));
+    if (!split.length) return '';
+    const t = new Date().getDay();
+    const items = split.map(c => ({ c, v: cyDays(c)[t] })).filter(x => x.v);
+    return `<div style="margin-bottom:12px;padding:10px 12px;background:rgba(255,215,0,0.06);border:1px solid rgba(255,215,0,0.22);border-radius:10px;">
+      <div style="font-size:0.7rem;font-weight:700;color:var(--muted);margin-bottom:6px;">היום · יום ${CY_DAY_NAMES[t]}</div>
+      ${items.length
+        ? items.map(x => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:0.88rem;padding:2px 0;">
+            <span style="font-weight:700;color:var(--white);">${esc(x.c.name || '')}</span>
+            <span style="font-weight:800;color:var(--gold);">${esc(x.v)}${cyIsNum(x.v) && x.c.unit ? ' ' + esc(x.c.unit) : ''}</span>
+          </div>`).join('')
+        : '<div style="font-size:0.85rem;color:#aaa;">היום אין חומרים בתוכנית</div>'}
+    </div>`;
+  }
+
   function renderCycle() {
     const sec = document.getElementById('cycle-section');
     if (!cycleData || !sec) { if(sec) sec.style.display='none'; return; }
@@ -8850,30 +8899,18 @@ ${foodList || 'אין פריטים'}
           new Date(cycleData.start_date + 'T12:00:00').toLocaleDateString('he-IL') + '</span></span>')
       : '';
 
-    /* טבלת התרכובות — אותם שדות שהמאמן מילא, קריאה בלבד.
-       עמודת הזריקות היא מה שהמתאמן צריך בפועל כדי לבצע. */
+    /* החומרים — מה שהמאמן מילא, קריאה בלבד: מה לוקחים היום, ומתחת כל השבוע.
+       זריקות בשבוע נספרות רק בחומרים שעוד לא חולקו לימים. */
     const cps = Array.isArray(cycleData.compounds) ? cycleData.compounds.filter(c => c && (c.name || '').trim()) : [];
-    const totalInj = cps.reduce((n, c) => n + (parseInt(c.inj_per_week, 10) || 0), 0);
+    const totalInj = cps.filter(c => !cyDays(c).some(Boolean)).reduce((n, c) => n + (parseInt(c.inj_per_week, 10) || 0), 0);
     document.getElementById('cycle-compounds-wrap').innerHTML = cps.length ? `
       <div style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.08);">
         <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:9px;">
           <div style="font-size:0.7rem;font-weight:700;color:var(--muted);">הפרוטוקול שלי</div>
           ${totalInj ? `<div style="font-size:0.72rem;font-weight:800;color:#ffb27a;">💉 ${totalInj} זריקות בשבוע</div>` : ''}
         </div>
-        <div style="overflow-x:auto;">
-        <table style="width:100%;border-collapse:collapse;font-size:0.85rem;min-width:280px;">
-          <thead><tr style="color:var(--muted);font-size:0.7rem;font-weight:700;">
-            <th style="text-align:right;padding:0 0 7px;">חומר</th>
-            <th style="text-align:center;padding:0 0 7px;width:26%;">מינון</th>
-            <th style="text-align:center;padding:0 0 7px;width:26%;">זריקות/שבוע</th>
-          </tr></thead>
-          <tbody>${cps.map(c => `
-            <tr style="border-top:1px solid rgba(255,255,255,0.06);">
-              <td style="padding:8px 0;font-weight:700;color:var(--white);">${esc(c.name || '')}</td>
-              <td style="padding:8px 0;text-align:center;color:var(--gold);font-weight:800;">${esc(c.dose || '—')}</td>
-              <td style="padding:8px 0;text-align:center;color:#ffb27a;font-weight:800;">${esc(String(c.inj_per_week || '—'))}</td>
-            </tr>`).join('')}</tbody>
-        </table></div>
+        ${cyTodayCard(cps)}
+        ${cycleWeekTable(cps, new Date().getDay())}
       </div>` : '';
 
     const notes = (cycleData.details || '').trim();
@@ -8923,22 +8960,13 @@ ${foodList || 'אין פריטים'}
         bg: 'rgba(255,255,255,0.06)', border: 'rgba(255,255,255,0.15)' };
       const goal = CYCLE_GOAL_LABELS[h.goal] || h.goal || '';
       const cps = Array.isArray(h.compounds) ? h.compounds.filter(c => c && (c.name || '').trim()) : [];
-      const inj = cps.reduce((n, c) => n + (parseInt(c.inj_per_week, 10) || 0), 0);
+      const inj = cps.filter(c => !cyDays(c).some(Boolean)).reduce((n, c) => n + (parseInt(c.inj_per_week, 10) || 0), 0);
       const notes = (h.details || '').trim();
       const body = (cps.length || notes) ? `
         <details style="margin-top:9px;">
           <summary style="cursor:pointer;font-size:0.76rem;font-weight:700;color:var(--muted);">
             הפרוטוקול${cps.length ? ' · ' + cps.length + ' חומרים' : ''}${inj ? ' · 💉 ' + inj + '/שבוע' : ''}</summary>
-          ${cps.length ? `<table style="width:100%;border-collapse:collapse;font-size:0.82rem;margin-top:7px;">
-            <thead><tr style="color:var(--muted);font-size:0.68rem;">
-              <th style="text-align:right;padding:0 0 5px;">חומר</th>
-              <th style="text-align:center;padding:0 0 5px;width:26%;">מינון</th>
-              <th style="text-align:center;padding:0 0 5px;width:26%;">זריקות/שבוע</th></tr></thead>
-            <tbody>${cps.map(c => `<tr style="border-top:1px solid rgba(255,255,255,0.06);">
-              <td style="padding:6px 0;font-weight:700;color:var(--white);">${esc(c.name || '')}</td>
-              <td style="padding:6px 0;text-align:center;color:var(--gold);font-weight:800;">${esc(c.dose || '—')}</td>
-              <td style="padding:6px 0;text-align:center;color:#ffb27a;font-weight:800;">${esc(String(c.inj_per_week || '—'))}</td>
-            </tr>`).join('')}</tbody></table>` : ''}
+          ${cps.length ? `<div style="margin-top:7px;">${cycleWeekTable(cps, -1)}</div>` : ''}
           ${notes ? `<div style="font-size:0.8rem;color:#ccc;line-height:1.65;white-space:pre-wrap;margin-top:8px;">📝 ${esc(notes)}</div>` : ''}
         </details>` : '';
       return `<div class="cycle-card" style="margin-bottom:10px;">

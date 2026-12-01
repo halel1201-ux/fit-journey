@@ -12621,10 +12621,57 @@ ${buildFoodListForPrompt()}
   ══════════════════════════════════════════════════════ */
   let clientCycle = null;
   let _cycleDraft = null;   // עריכה שטרם נשמרה (סטטוס/מטרה/תאריך/פרטים)
-  let cycleCompounds = [
-    { name:'', dose:'', inj_per_week:'' },
-    { name:'', dose:'', inj_per_week:'' }
-  ];
+
+  /* חלוקה לימים: לכל חומר יחידה אחת וכמות לכל יום, ראשון (0) עד שבת (6),
+     באותו סדר של Date.getDay(). תא ריק = לא לוקחים באותו יום.
+     מינון וזריקות בשבוע מלפני החלוקה נשארים בחומר עד שממלאים לו ימים. */
+  const CY_DAYS      = ['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'];
+  const CY_DAY_NAMES = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+  const CY_UNITS     = ['מ״ג','מ״ל','יחידות','מק״ג','כדורים'];
+  const cyEmptyCompound = () => ({ name:'', unit:'מ״ג', days:['','','','','','',''] });
+  let cycleCompounds = [cyEmptyCompound(), cyEmptyCompound()];
+
+  function cyGuessUnit(dose) {
+    const d = String(dose || '').toLowerCase();
+    if (/iu|יחיד/.test(d))        return 'יחידות';
+    if (/mcg|מק["״]?ג/.test(d))  return 'מק״ג';
+    if (/ml|מ["״]?ל/.test(d))     return 'מ״ל';
+    if (/כדור|טבלי/.test(d))      return 'כדורים';
+    return 'מ״ג';
+  }
+  function cyNormCompound(c) {
+    c = c || {};
+    const days = CY_DAYS.map((_, d) => String((Array.isArray(c.days) ? c.days[d] : '') ?? '').trim());
+    return { ...c, name: c.name || '', unit: c.unit || cyGuessUnit(c.dose), days };
+  }
+  /* "250" / "0.5" / "0,5" / "1,000" → מספר. כל דבר אחר ("2 בוקר") → null */
+  function cyNum(v) {
+    let s = String(v ?? '').trim();
+    s = /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
+    return /^\d+(\.\d+)?$/.test(s) ? parseFloat(s) : null;
+  }
+  function cyTotalText(c) {
+    const filled = (c.days || []).map(v => String(v ?? '').trim()).filter(Boolean);
+    if (!filled.length) {
+      const inj = c.inj_per_week ? (String(c.inj_per_week) === '1' ? 'זריקה אחת בשבוע' : c.inj_per_week + ' זריקות בשבוע') : '';
+      const old = [c.dose, inj].filter(Boolean).map(x => '<bdi>' + esc(String(x)) + '</bdi>').join(' · ');
+      return old ? 'רשום מלפני החלוקה לימים: ' + old : '';
+    }
+    const nums = filled.map(cyNum);
+    const daysTxt = filled.length === 1 ? 'יום אחד בשבוע' : filled.length + ' ימים בשבוע';
+    if (nums.some(n => n === null)) return daysTxt;
+    const total = Math.round(nums.reduce((a, b) => a + b, 0) * 100) / 100;
+    return 'סה״כ בשבוע: <b style="color:var(--white);">' + total + ' ' + esc(c.unit || '') + '</b> · ' + daysTxt;
+  }
+  function updateCompoundTotal(i) {
+    const el = document.getElementById(`cpd-total-${i}`);
+    if (!el) return;
+    el.innerHTML = cyTotalText({
+      ...(cycleCompounds[i] || {}),
+      unit: document.getElementById(`cpd-unit-${i}`)?.value,
+      days: CY_DAYS.map((_, d) => document.getElementById(`cpd-d${d}-${i}`)?.value || ''),
+    });
+  }
 
   const STATUS_OPTS = [
     { val:'natural',   label:'טבעי',      color:'#4ade80' },
@@ -12650,11 +12697,11 @@ ${buildFoodListForPrompt()}
       const { data } = await sb.from('cycles').select('*').eq('client_email', email).maybeSingle();
       clientCycle = data;
       if (data?.compounds && Array.isArray(data.compounds) && data.compounds.length > 0) {
-        cycleCompounds = data.compounds;
+        cycleCompounds = data.compounds.map(cyNormCompound);
       } else {
-        cycleCompounds = [{ name:'', dose:'', inj_per_week:'' }, { name:'', dose:'', inj_per_week:'' }];
+        cycleCompounds = [cyEmptyCompound(), cyEmptyCompound()];
       }
-    } catch(e) { clientCycle = null; cycleCompounds = [{ name:'', dose:'', inj_per_week:'' }, { name:'', dose:'', inj_per_week:'' }]; }
+    } catch(e) { clientCycle = null; cycleCompounds = [cyEmptyCompound(), cyEmptyCompound()]; }
     renderCycleEditor();
   }
 
@@ -12699,50 +12746,39 @@ ${buildFoodListForPrompt()}
         </div>
       </div>
       <div class="f-group" style="margin-bottom:16px;">
-        <label>פרוטוקול / פרטים (גלויים למאמן בלבד)</label>
+        <label>הערות על הסייקל (גם המתאמן רואה אותן)</label>
         <textarea style="width:100%;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:var(--white);font-family:'Heebo',sans-serif;font-size:0.86rem;resize:vertical;min-height:62px;outline:none;transition:border-color 0.2s;line-height:1.6;" id="cy-details" placeholder="הערות כלליות על הסייקל...">${esc(cy?.details||'')}</textarea>
       </div>
 
-      <!-- COMPOUNDS TABLE — נסתר עבור "טבעי" -->
+      <!-- חומרים לפי ימים — נסתר עבור "טבעי" -->
       <div id="cy-compounds-wrap" style="margin-bottom:16px;${selStatus==='natural'?'display:none;':''}">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-          <label style="font-size:0.8rem;font-weight:700;color:var(--muted);">טבלת חומרים</label>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+          <label style="font-size:0.8rem;font-weight:700;color:var(--muted);">חומרים לפי ימים</label>
           <button class="add-link" onclick="addCompoundRow()">＋ הוסף חומר</button>
         </div>
-        <div style="overflow-x:auto;">
-          <table style="width:100%;border-collapse:collapse;min-width:340px;">
-            <thead>
-              <tr style="font-size:0.72rem;font-weight:700;color:var(--muted);">
-                <th style="text-align:right;padding:5px 8px 8px;border-bottom:1px solid rgba(255,255,255,0.08);">שם החומר</th>
-                <th style="text-align:center;padding:5px 8px 8px;border-bottom:1px solid rgba(255,255,255,0.08);width:28%;">מינון</th>
-                <th style="text-align:center;padding:5px 8px 8px;border-bottom:1px solid rgba(255,255,255,0.08);width:22%;">זריקות/שבוע</th>
-                <th style="width:30px;border-bottom:1px solid rgba(255,255,255,0.08);"></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${cycleCompounds.map((c,i)=>`
-              <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
-                <td style="padding:4px 4px;">
-                  <input type="text" id="cpd-name-${i}" value="${esc(c.name)}" placeholder="טסטוסטרון E..."
-                    style="width:100%;padding:7px 9px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);border-radius:6px;color:var(--white);font-family:'Heebo',sans-serif;font-size:0.83rem;outline:none;" />
-                </td>
-                <td style="padding:4px 4px;">
-                  <input type="text" id="cpd-dose-${i}" value="${esc(c.dose)}" placeholder="250mg"
-                    style="width:100%;padding:7px 9px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);border-radius:6px;color:var(--white);font-family:'Heebo',sans-serif;font-size:0.83rem;outline:none;text-align:center;" />
-                </td>
-                <td style="padding:4px 4px;">
-                  <input type="number" id="cpd-inj-${i}" value="${esc(String(c.inj_per_week))}" placeholder="2" min="1" max="14"
-                    style="width:100%;padding:7px 9px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);border-radius:6px;color:var(--white);font-family:'Heebo',sans-serif;font-size:0.83rem;outline:none;text-align:center;" />
-                </td>
-                <td style="padding:4px 4px;text-align:center;">
-                  ${cycleCompounds.length > 1
-                    ? `<button onclick="removeCompoundRow(${i})" style="background:none;border:none;color:#555;cursor:pointer;font-size:1.05rem;padding:2px 5px;line-height:1;transition:color 0.15s;" onmouseover="this.style.color='#ff7070'" onmouseout="this.style.color='#555'" title="הסר">✕</button>`
-                    : ''}
-                </td>
-              </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>
+        <div style="font-size:0.72rem;color:#666;margin-bottom:10px;">כמה מכל חומר בכל יום, מראשון עד שבת. יום ריק = לא לוקחים.</div>
+        ${cycleCompounds.map((c,i)=>`
+        <div style="padding:10px;margin-bottom:8px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);border-radius:10px;">
+          <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
+            <input type="text" id="cpd-name-${i}" value="${esc(c.name)}" placeholder="שם החומר"
+              style="flex:1;min-width:0;padding:7px 9px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);border-radius:6px;color:var(--white);font-family:'Heebo',sans-serif;font-size:0.83rem;outline:none;" />
+            <select id="cpd-unit-${i}" onchange="updateCompoundTotal(${i})" title="יחידה"
+              style="flex:none;padding:7px 6px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);border-radius:6px;color:var(--white);font-family:'Heebo',sans-serif;font-size:0.8rem;outline:none;">
+              ${[...new Set([...CY_UNITS, c.unit].filter(Boolean))].map(u=>`<option${u===c.unit?' selected':''}>${esc(u)}</option>`).join('')}
+            </select>
+            ${cycleCompounds.length > 1
+              ? `<button onclick="removeCompoundRow(${i})" style="flex:none;background:none;border:none;color:#555;cursor:pointer;font-size:1.05rem;padding:2px 5px;line-height:1;transition:color 0.15s;" onmouseover="this.style.color='#ff7070'" onmouseout="this.style.color='#555'" title="הסר">✕</button>`
+              : ''}
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;">
+            ${CY_DAYS.map((d,di)=>`
+            <label title="${CY_DAY_NAMES[di]}" style="display:flex;flex-direction:column;align-items:center;gap:3px;font-size:0.68rem;font-weight:700;color:var(--muted);">${d}
+              <input type="text" id="cpd-d${di}-${i}" value="${esc(c.days[di])}" aria-label="${CY_DAY_NAMES[di]}" oninput="updateCompoundTotal(${i})"
+                style="width:100%;padding:7px 2px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);border-radius:6px;color:var(--white);font-family:'Heebo',sans-serif;font-size:0.8rem;outline:none;text-align:center;" />
+            </label>`).join('')}
+          </div>
+          <div id="cpd-total-${i}" style="margin-top:6px;font-size:0.72rem;color:var(--muted);">${cyTotalText(c)}</div>
+        </div>`).join('')}
       </div>
 
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -12756,10 +12792,17 @@ ${buildFoodListForPrompt()}
     const list = [];
     let i = 0;
     while (document.getElementById(`cpd-name-${i}`)) {
-      const name         = (document.getElementById(`cpd-name-${i}`).value || '').trim();
-      const dose         = (document.getElementById(`cpd-dose-${i}`)?.value || '').trim();
-      const inj_per_week = (document.getElementById(`cpd-inj-${i}`)?.value  || '').trim();
-      list.push({ name, dose, inj_per_week });
+      const name = (document.getElementById(`cpd-name-${i}`).value || '').trim();
+      const unit = document.getElementById(`cpd-unit-${i}`)?.value || 'מ״ג';
+      const days = CY_DAYS.map((_, d) => (document.getElementById(`cpd-d${d}-${i}`)?.value || '').trim());
+      const c = { name, unit, days };
+      /* מינון וזריקות מלפני החלוקה — נשמרים רק עד שממלאים לחומר ימים */
+      const prev = cycleCompounds[i] || {};
+      if (!days.some(Boolean)) {
+        if (prev.dose) c.dose = prev.dose;
+        if (prev.inj_per_week) c.inj_per_week = prev.inj_per_week;
+      }
+      list.push(c);
       i++;
     }
     return list;
@@ -12768,7 +12811,7 @@ ${buildFoodListForPrompt()}
   function addCompoundRow() {
     captureCycleDraft();          // שומר את הבחירות הנוכחיות לפני רינדור מחדש
     cycleCompounds = getCompoundsFromDOM();
-    cycleCompounds.push({ name:'', dose:'', inj_per_week:'' });
+    cycleCompounds.push(cyEmptyCompound());
     renderCycleEditor();
   }
 
@@ -12776,7 +12819,7 @@ ${buildFoodListForPrompt()}
     captureCycleDraft();
     cycleCompounds = getCompoundsFromDOM();
     cycleCompounds.splice(idx, 1);
-    if (cycleCompounds.length === 0) cycleCompounds = [{ name:'', dose:'', inj_per_week:'' }];
+    if (cycleCompounds.length === 0) cycleCompounds = [cyEmptyCompound()];
     renderCycleEditor();
   }
 
@@ -12787,7 +12830,7 @@ ${buildFoodListForPrompt()}
     const goal   = document.getElementById('cy-goal').value;
     const details= document.getElementById('cy-details').value.trim();
     const sdate  = document.getElementById('cy-start').value || todayStr();
-    const compounds = getCompoundsFromDOM().filter(c => c.name || c.dose || c.inj_per_week);
+    const compounds = getCompoundsFromDOM().filter(c => c.name || c.days.some(Boolean) || c.dose || c.inj_per_week);
 
     // Archive if status/goal changed
     if (clientCycle && (clientCycle.status!==status||clientCycle.goal!==goal)) {
@@ -12811,7 +12854,7 @@ ${buildFoodListForPrompt()}
     if (error) { toast('שגיאה: '+error.message,'err'); return; }
     clientCycle = data;
     _cycleDraft = null;   // נשמר — הטיוטה כבר לא רלוונטית
-    cycleCompounds = compounds.length > 0 ? compounds : [{ name:'', dose:'', inj_per_week:'' }];
+    cycleCompounds = compounds.length > 0 ? compounds : [cyEmptyCompound()];
     renderCycleEditor();
     toast('סייקל נשמר ✓','ok');
   }
@@ -12829,7 +12872,7 @@ ${buildFoodListForPrompt()}
     await sb.from('cycles').delete().eq('client_email',activeEmail);
     clientCycle = null;
     _cycleDraft = null;
-    cycleCompounds = [{ name:'', dose:'', inj_per_week:'' }, { name:'', dose:'', inj_per_week:'' }];
+    cycleCompounds = [cyEmptyCompound(), cyEmptyCompound()];
     renderCycleEditor();
     toast('סייקל הועבר להיסטוריה ✓','ok');
   }
