@@ -2930,9 +2930,13 @@
 
   <script>
     if ('serviceWorker' in navigator) {
+      /* טוענים מחדש רק כשגרסה חדשה מחליפה גרסה שכבר שלטה בדף. בביקור ראשון
+         אין controller, ו-clients.claim() ב-sw.js מפעיל controllerchange,
+         כך שמבקר חדש ראה את דף הנחיתה נטען פעמיים. */
+      const _swHadController = !!navigator.serviceWorker.controller;
       let _swReloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (_swReloaded) return; _swReloaded = true; location.reload();
+        if (!_swHadController || _swReloaded) return; _swReloaded = true; location.reload();
       });
       navigator.serviceWorker.register('sw.js').then(reg => reg.update()).catch(e => console.warn('SW:', e));
     }

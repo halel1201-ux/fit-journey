@@ -1494,7 +1494,7 @@
             </div>
             <div style="display:flex;gap:8px;flex-shrink:0;">
               <button class="btn-sm btn-orange" onclick="approvePendingCoach('${c.id}')">✓ אשר</button>
-              <button class="btn-sm btn-red" onclick="rejectCoach('${c.id}','${esc(c.name)}')">✕ דחה</button>
+              <button class="btn-sm btn-red" onclick="rejectCoach('${c.id}')">✕ דחה</button>
             </div>
           </div>`).join('')}
       </div>`;
@@ -1511,7 +1511,15 @@
     renderCoachesTable();
   }
 
-  async function rejectCoach(id, name) {
+  /* רק המזהה עובר ב-onclick, והשם נשלף מהרשימה. esc לא מטפל בגרש,
+     ושם כמו ג'ון סגר את המחרוזת באמצע, כך שהכפתור פשוט לא הגיב. */
+  function coachNameById(id) {
+    const c = coachesList.find(x => x.id == id);
+    return c ? (c.name || c.email) : '';
+  }
+
+  async function rejectCoach(id) {
+    const name = coachNameById(id);
     if (!confirm(`למחוק את ${name} לגמרי מהמערכת?`)) return;
     await sb.from('coaches').delete().eq('id', id);
     coachesList = coachesList.filter(c => c.id !== id);
@@ -1857,7 +1865,7 @@
               style="width:100px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.78rem;padding:4px 8px;outline:none;"
               onclick="event.stopPropagation()"/>
             <button class="btn-sm btn-outline" style="font-size:0.7rem;padding:4px 9px;" onclick="event.stopPropagation();setCoachTokensDirect('${c.id}','${c.email}')">קבע</button>
-            <button class="btn-sm btn-outline" style="font-size:0.7rem;padding:4px 9px;" onclick="event.stopPropagation();openCoachTokenHistory('${c.email}','${esc(c.name||c.email)}')">🧾 היסטוריה</button>
+            <button class="btn-sm btn-outline" style="font-size:0.7rem;padding:4px 9px;" onclick="event.stopPropagation();openCoachTokenHistory('${c.email}')">🧾 היסטוריה</button>
           </div>
           ${(() => {
             const isPrem = c.premium_until && c.premium_until >= todayStr();
@@ -1981,7 +1989,7 @@
             <div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">${c.email} · ${count} מתאמנים</div>
           </div>
           <span style="color:var(--orange);font-size:0.75rem;">${open ? '▲' : '▼'}</span>
-          <button class="btn-sm btn-red" onclick="event.stopPropagation();deleteCoach('${c.id}','${esc(c.name)}')">מחק</button>
+          <button class="btn-sm btn-red" onclick="event.stopPropagation();deleteCoach('${c.id}')">מחק</button>
         </div>
         ${expandedHtml}
       </div>`;
@@ -2050,7 +2058,8 @@
     toast(`${name} נוסף כמאמן ✓`, 'ok');
   }
 
-  async function deleteCoach(id, name) {
+  async function deleteCoach(id) {
+    const name = coachNameById(id);   // לא דרך onclick, בגלל שמות עם גרש
     if (!confirm(`למחוק את ${name}? המתאמנים שלו לא יימחקו.`)) return;
     await sb.from('coaches').delete().eq('id', id);
     await loadCoaches();
@@ -2067,9 +2076,11 @@
     const { error } = await sb.from('coaches').update({ premium_until: until }).eq('id', id);
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
     if (c) c.premium_until = until;
-    await grantCoachTokens(email, 2500);  // premium bundles +2,500 tokens
+    const tokOk = await grantCoachTokens(email, 2500);  // premium bundles +2,500 tokens
     renderCoachesTable();
-    toast('פרימיום הופעל · +2,500 טוקנים ✓', 'ok');
+    // הודעת ההצלחה הייתה דורסת את שגיאת הטוקנים, והמנהל ראה "+2,500 ✓" על כישלון
+    if (tokOk) toast('פרימיום הופעל · +2,500 טוקנים ✓', 'ok');
+    else toast('הפרימיום הופעל, אבל 2,500 הטוקנים לא נוספו. הוסף אותם ידנית', 'err');
   }
   async function revokePremium(id) {
     if (!confirm('לבטל פרימיום למאמן?')) return;
@@ -2130,9 +2141,11 @@
       await sb.from('studios').upsert({ owner_email: c.email, name: c.name || 'הסטודיו', client_capacity: 50, coach_capacity: 1 }, { onConflict: 'owner_email' });
       // ensure 2500 tokens baseline
       const { data: tok } = await sb.from('coach_tokens').select('balance').eq('coach_email', c.email).maybeSingle();
-      if (!tok || (tok.balance || 0) < 2500) await grantCoachTokens(c.email, 2500 - (tok?.balance || 0));
+      let tokOk = true;
+      if (!tok || (tok.balance || 0) < 2500) tokOk = await grantCoachTokens(c.email, 2500 - (tok?.balance || 0));
       Object.assign(c, payload);
-      toast('הפך לבעל סטודיו · סטודיו + רישיון + 2,500 טוקנים הופעלו ✓', 'ok');
+      if (tokOk) toast('הפך לבעל סטודיו · סטודיו + רישיון + 2,500 טוקנים הופעלו ✓', 'ok');
+      else toast('הפך לבעל סטודיו עם סטודיו ורישיון, אבל הטוקנים לא נוספו. הוסף אותם ידנית', 'err');
     } else { if (c) c.role = role; toast('דרגה עודכנה ✓', 'ok'); }
     if (role !== 'pending') await rewardCoachReferral(c);  // 🤝 activation = referrer earns tokens
     renderCoachesTable();
@@ -2150,10 +2163,11 @@
     const c = coachesList.find(c => c.id === id);
     if (c) { c.role = 'senior'; c.license_start = today; c.license_end = licEnd; }
     // הענקת טוקנים חודשיים אוטומטית
-    await grantCoachTokens(c.email, months * 1000);
+    const tokOk = await grantCoachTokens(c.email, months * 1000);
     await rewardCoachReferral(c);  // 🤝 activation = referrer earns tokens
     renderCoachesTable();
-    toast(`✓ אושר! גישה עד ${licEnd} · נוספו ${months*1000} טוקנים`, 'ok');
+    if (tokOk) toast(`✓ אושר! גישה עד ${licEnd} · נוספו ${months*1000} טוקנים`, 'ok');
+    else toast(`אושר עם גישה עד ${licEnd}, אבל ${months*1000} הטוקנים לא נוספו. הוסף אותם ידנית`, 'err');
   }
 
   function setCoachLicense(id, months) {
@@ -2513,7 +2527,9 @@
     autopilot: '🤖 מאמן אוטומטי', purchase: '💰 רכישה',
     admin_grant: '🎁 מענק', admin_set: '⚙️ קביעת יתרה', subscription: '📅 מנוי מאמן אוטומטי'
   };
-  async function openCoachTokenHistory(email, name) {
+  async function openCoachTokenHistory(email) {
+    const co = coachesList.find(x => x.email === email);   // השם לא עובר ב-onclick, בגלל שמות עם גרש
+    const name = co ? co.name : '';
     document.getElementById('coach-token-history-modal').classList.add('open');
     document.getElementById('cth-coach-name').textContent = name || email;
     const body = document.getElementById('cth-body');
@@ -2557,17 +2573,25 @@
     toast(`🤝 ${referrer.name || referrer.email.split('@')[0]} קיבל ${COACH_REFERRAL_REWARD} טוקנים על ההפניה`, 'ok');
   }
 
+  /* היתרה נקראת מהמסד ממש לפני הכתיבה, ולא מ-coachTokensCache.
+     המטמון נטען רק במסך המאמנים, ולכן אישור ממסך הבקשות חישב 0 + כמות
+     ודרס יתרה קיימת (2,400 הפכו ל-1,000). גם במסך המאמנים הוא מתיישן:
+     המאמן מנצל טוקנים בזמן שהמסך פתוח.
+     מחזיר true רק כשהיתרה נכתבה, כדי שהקוראים לא יציגו הצלחה על כישלון. */
   async function grantCoachTokens(email, amount, kind = 'purchase', label = 'רכישת טוקנים') {
-    const cur = coachTokensCache[email] ?? 0;
+    const { data: tok, error: readErr } = await sb.from('coach_tokens').select('balance').eq('coach_email', email).maybeSingle();
+    if (readErr) { console.error('grantCoachTokens read error:', readErr); toast('שגיאה בקריאת היתרה: ' + readErr.message, 'err'); return false; }
+    const cur = tok?.balance || 0;
     const newBal = cur + amount;
     const { error } = await sb.from('coach_tokens')
       .upsert({ coach_email: email, balance: newBal, updated_at: new Date().toISOString() }, { onConflict: 'coach_email' });
-    if (error) { console.error('grantCoachTokens error:', error); toast('שגיאה: ' + error.message, 'err'); return; }
+    if (error) { console.error('grantCoachTokens error:', error); toast('שגיאה: ' + error.message, 'err'); return false; }
     coachTokensCache[email] = newBal;
     // רישום להיסטוריה (amount שלילי = זיכוי/רכישה)
     sb.from('token_usage').insert({ coach_email: email, amount: -amount, kind, label, balance_after: newBal }).then(()=>{});
     toast(`✓ נוספו ${amount} טוקנים (סה"כ: ${newBal})`, 'ok');
     renderCoachesTable();
+    return true;
   }
 
   async function setCoachTokensDirect(id, email) {
@@ -2587,15 +2611,36 @@
   }
 
   /* פרילנסר אינו מאמן: הטוקנים שלו יושבים על שורת הלקוח ולא
-     בארנק המאמנים, ולכן הטעינה עוברת דרך RPC אחר. */
-  async function approveTokenRequest(reqId, email, tokens, isFreelancer) {
+     בארנק המאמנים, ולכן הטעינה עוברת דרך RPC אחר.
+     הבקשה נתפסת במסד לפני הטעינה: היא עוברת ל-approved רק אם היא עדיין
+     pending. כך לחיצה כפולה, טאב נוסף או רשימה ישנה לא טוענים פעמיים.
+     טעינה שנכשלה מחזירה את הבקשה לממתינות, ואפשר לנסות שוב. */
+  async function approveTokenRequest(reqId, email, tokens, isFreelancer, btn) {
+    if (btn) { if (btn.disabled) return; btn.disabled = true; btn.textContent = 'מאשר...'; }
+    const release = () => { if (btn) { btn.disabled = false; btn.textContent = '✓ אשר'; } };
+    const { data: claimed, error: claimErr } = await sb.from('token_requests')
+      .update({ status: 'approved' }).eq('id', reqId).eq('status', 'pending').select('id');
+    if (claimErr) { toast('נכשל: ' + claimErr.message, 'err'); release(); return; }
+    if (!claimed || !claimed.length) {
+      toast('הבקשה כבר טופלה, לא נוספו טוקנים', 'err');
+      tokenRequestsCache = tokenRequestsCache.filter(r => r.id !== reqId);
+      renderTokenRequestsSection();
+      return;
+    }
+    let ok;
     if (isFreelancer) {
       const { error } = await sb.rpc('grant_client_tokens', { p_client: email, p_tokens: tokens });
-      if (error) { toast('נכשל: ' + error.message, 'err'); return; }
+      if (error) toast('נכשל: ' + error.message, 'err');
+      ok = !error;
     } else {
-      await grantCoachTokens(email, tokens);
+      ok = await grantCoachTokens(email, tokens);
     }
-    await sb.from('token_requests').update({ status: 'approved' }).eq('id', reqId);
+    if (!ok) {
+      const { error: backErr } = await sb.from('token_requests').update({ status: 'pending' }).eq('id', reqId);
+      if (backErr) toast('הטוקנים לא נוספו, והבקשה נשארה מסומנת כמאושרת. הוסף את הטוקנים ידנית', 'err');
+      release();
+      return;
+    }
     tokenRequestsCache = tokenRequestsCache.filter(r => r.id !== reqId);
     renderTokenRequestsSection();
     if (isFreelancer) loadFreelancers();
@@ -2625,7 +2670,7 @@
           <div style="font-size:0.72rem;color:var(--muted);">${r.tokens.toLocaleString()} טוקנים · ${r.price} ₪ · ${new Date(r.created_at).toLocaleDateString('he-IL')}</div>
         </div>
         <div style="display:flex;gap:6px;">
-          <button class="btn-sm btn-orange" style="font-size:0.72rem;" onclick="approveTokenRequest(${r.id},'${r.coach_email}',${r.tokens},${isFlRequest(r)})">✓ אשר</button>
+          <button class="btn-sm btn-orange" style="font-size:0.72rem;" onclick="approveTokenRequest(${r.id},'${r.coach_email}',${r.tokens},${isFlRequest(r)},this)">✓ אשר</button>
           <button class="btn-sm btn-red"    style="font-size:0.72rem;" onclick="rejectTokenRequest(${r.id})">✕ דחה</button>
         </div>
       </div>`).join('');
@@ -3778,8 +3823,12 @@ ${hasFile ? '' : `4. התאם כמויות וערכים מדויקים למשק�
     if (dup) return fail(`${dup.name || email} כבר קיים במערכת.`);
 
     // Insert client record — הלקוח מתחבר דרך Magic Link בלבד
-    const insertData = { email, name, coaching_start: start, coaching_end: end, plan_type: plan };
-    if (addClientForCoach) insertData.coach_email = addClientForCoach;
+    /* בלי מאמן נבחר (כפתור "+ הוסף" בסרגל) הלקוח שייך למנהל, כמו בכל מסלול
+       יצירה אחר: פאנל המאמן, request_freelancer ו-redeem_promo. coach_email ריק
+       השאיר מתאמן יתום: הוא לא הופיע בפאנל המאמן של המנהל, והצ'אט, השקילות
+       וההתראות שלו לא הגיעו לאף מאמן. אפשר עדיין להחליף מאמן בכרטיס הלקוח. */
+    const insertData = { email, name, coaching_start: start, coaching_end: end, plan_type: plan,
+                         coach_email: addClientForCoach || ADMIN };
     const { data: created, error: insErr } = await sb.from('clients')
       .insert(insertData).select('email').maybeSingle();
     if (insErr)   return fail(dbErrHe(insErr));
