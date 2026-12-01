@@ -1911,7 +1911,10 @@
     document.getElementById('tabbar').style.display = 'flex';
     initOneSignal(email);
     checkNotifBanner();
-    loadExerciseDB();
+    /* המאגר נטען בלי להמתין לו, כדי לא לעכב את הציור הראשון. אבל תוכנית
+       שצוירה לפניו הראתה "אחר" בכל עמודות הנפח השבועי — ולכן כשהוא מגיע
+       מציירים אותה שוב, הפעם עם קבוצות השריר. */
+    loadExerciseDB().then(() => { if (trainingPlanLocal.length) renderTraining(trainingPlanLocal); });
 
     /* קוד והודעה על המסך: 401 הוא הזדהות, 42501 הרשאה, 57014 עומס.
        בלי זה כל אבחון דרש קונסול. */
@@ -1985,16 +1988,16 @@
     document.getElementById('client-name').textContent = client.name;
 
     // Timer
-    const end   = new Date(client.coaching_end);
-    const start = new Date(client.coaching_start);
-    const now   = new Date();
-    const days  = Math.ceil((end - now) / 86400000);
+    /* תאריכי הליווי הם תאריך בלי שעה — נקראים כתאריך מקומי (ראו coachingDaysLeft) */
+    const end   = new Date(client.coaching_end + 'T12:00:00');
+    const start = new Date(client.coaching_start + 'T12:00:00');
+    const days  = coachingDaysLeft(client.coaching_end);
     const numEl = document.getElementById('timer-num');
     numEl.textContent = days > 0 ? days : '0';
-    const totalDays = Math.max(1, Math.ceil((end - start) / 86400000));
+    const totalDays = Math.max(1, Math.round((end - start) / 86400000));
     const pct = Math.min(100, Math.max(0, (Math.max(0, days) / totalDays) * 100));
     document.getElementById('hero-ring').style.setProperty('--pct', pct);
-    if (days <= 0) {
+    if (days < 0) {
       numEl.classList.add('expired');
       document.getElementById('timer-label').textContent = 'הליווי הסתיים';
       // הוסף כפתור חידוש בתוך כרטיס הטיימר
@@ -2012,6 +2015,8 @@
       setTimeout(lockExpiredContent, 400);
     } else if (days <= 7) {
       numEl.style.cssText += ';background:linear-gradient(135deg,#ff4444,#ff8800);-webkit-background-clip:text;background-clip:text;';
+      /* 0 ביום הסיום הוא "היום האחרון", לא "נגמר" — אומרים את זה במילים */
+      if (days === 0) document.getElementById('timer-label').textContent = 'היום האחרון של הליווי';
     }
     document.getElementById('timer-dates').textContent =
       'מ-' + fmt(start) + ' עד ' + fmt(end);
@@ -2083,6 +2088,16 @@
 
   function fmt(d) {
     return d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+  /* ימים עד סוף הליווי. coaching_end הוא תאריך בלי שעה, ו-new Date('YYYY-MM-DD')
+     קורא אותו כחצות UTC — 02:00 או 03:00 בבוקר בישראל. לכן ביום האחרון
+     המתאמן כבר ראה "הליווי הסתיים", חידוש ונעילה, בזמן שהמאמן והשרת
+     רואים אותו פעיל (coaching_end >= היום). כאן הוא נקרא כתאריך מקומי,
+     ויום הסיום עצמו פעיל: 0 = היום האחרון, מתחת ל-0 = הסתיים. */
+  function coachingDaysLeft(end) {
+    return Math.round((new Date(String(end).slice(0, 10) + 'T12:00:00') -
+                       new Date(todayStr() + 'T12:00:00')) / 86400000);
   }
 
   /* ── מצב כספי / חוב (ledger) ── */
@@ -2263,27 +2278,31 @@
           <div class="renewal-price">${p.price} ₪</div>
           <div class="renewal-period">${p.label}</div>
           ${p.desc ? `<div class="renewal-desc">${esc(p.desc)}</div>` : ''}
-          <button class="btn-renewal" onclick="selectRenewalPlan(${p.months}, ${p.price}, '${coachEmail}', '${phone}', '${bitLink.replace(/'/g,'')}', this)">💳 בחר מסלול</button>
+          <button class="btn-renewal" onclick="selectRenewalPlan(${p.months}, ${p.price}, '${coachEmail}', '${phone}', '${bitLink.replace(/'/g,'')}', this, '${p.label}')">💳 בחר מסלול</button>
         </div>`).join('');
     document.getElementById('renewal-cards').innerHTML =
       allCards || '<div class="empty" style="padding:20px 0;">המאמן עדיין לא הגדיר מסלולים — צור קשר ישירות.</div>';
     document.getElementById('renewal-section').style.display = 'block';
   }
 
-  async function selectRenewalPlan(months, price, coachEmail, phone, bitLink, btn) {
+  async function selectRenewalPlan(months, price, coachEmail, phone, bitLink, btn, label) {
     btn.disabled = true; btn.textContent = 'מעבד...';
     const clientName = clientData?.name || currentEmail.split('@')[0];
     await sb.from('coach_sales').insert({
       coach_email: coachEmail, client_email: currentEmail, client_name: clientName,
       plan_months: months, plan_price: price, status: 'lead'
     });
+    /* הטבלה מכירה רק 1/3/6, והמאמן יכול להגדיר מסלול נוסף בכל אורך —
+       ואז ההודעה יצאה "לחדש מנוי לundefined". התווית מגיעה מהכרטיס,
+       אותה תווית שהמתאמן ראה כשבחר. */
     const labels = { 1: 'חודש אחד', 3: '3 חודשים', 6: '6 חודשים' };
+    const planLabel = label || labels[months] || (months + ' חודשים');
     if (bitLink && bitLink.startsWith('http')) {
       // פתח קישור ביט לתשלום ישיר
       window.open(bitLink, '_blank');
     } else {
       // fallback — WhatsApp
-      const msg = encodeURIComponent(`שלום, אני ${clientName} ומעוניין לחדש מנוי ל${labels[months]} (${price} ₪). אשמח לתיאום 🙏`);
+      const msg = encodeURIComponent(`שלום, אני ${clientName} ומעוניין לחדש מנוי ל${planLabel} (${price} ₪). אשמח לתיאום 🙏`);
       window.open(`https://wa.me/${phone}?text=${msg}`, '_blank');
     }
     btn.textContent = '✓ נשלח';
@@ -2629,6 +2648,19 @@
     const day = trainingPlanLocal[di];
     if (!day) return;
     const dayName = day.name || day.day || '';
+    /* אימון שמוזער, או שהאפליקציה נסגרה באמצעו, שמור במכשיר — והתחלה של
+       אימון אחר דרסה אותו בשקט, עם כל הסטים שמולאו בו. קודם שואלים:
+       להמשיך אותו, או למחוק ולהתחיל את החדש. */
+    const saved = getSavedWorkout();
+    if (saved) {
+      const filled = saved.exercises.reduce((a, ex) => a + (ex.sets || []).filter(s => s.completed || s.weight || s.reps).length, 0);
+      if (confirm('יש אימון פעיל שלא נשלח: ' + (saved.dayName || '') + ' (' + filled + ' סטים מולאו).\n\nלהמשיך אותו?')) {
+        resumeWorkout();
+        return;
+      }
+      if (!confirm('להתחיל את ' + dayName + ' במקום?\n\nהאימון הקודם יימחק, וכל מה שמילאת בו יאבד.')) return;
+      clearActiveWorkout();
+    }
     const suggestions = calcProgressionSuggestions(dayName);
     const _dl = deloadState();
     const prevReps = lastSessionReps(dayName);
@@ -2700,13 +2732,16 @@
     document.getElementById('session-day').textContent = day.name || day.day || '';
 
     /* מתאמן שרואה פתאום משקלים נמוכים בלי הסבר מסיק אחד משניים:
-       המערכת נשברה, או שהוא נחלש. שניהם פוגעים בעקביות. */
+       המערכת נשברה, או שהוא נחלש. שניהם פוגעים בעקביות.
+       מזהה משלו: deload-banner הוא באנר העייפות של העמוד, שתמיד קיים —
+       ולכן הבאנר הזה מעולם לא נוצר בתוך האימון, ובמקום זה דרס את באנר
+       העייפות או הסתיר אותו. */
     {
-      let b = document.getElementById('deload-banner');
+      let b = document.getElementById('session-deload-banner');
       if (!b) {
         const body = document.getElementById('session-body');
         b = document.createElement('div');
-        b.id = 'deload-banner';
+        b.id = 'session-deload-banner';
         body.parentNode.insertBefore(b, body);
       }
       if (!_dl) {
@@ -4430,7 +4465,9 @@
     set.completed = !set.completed;
     const row = document.getElementById(`sr-${ei}-${si}`);
     if (row) {
-      row.className = `s-row${set.completed ? ' done' : ''}`;
+      /* toggle ולא בנייה מחדש של className — אחרת המחלקה timed נמחקה,
+         והשורה של סט על זמן קפצה לפריסת העמודות הרגילה ברגע הסימון */
+      row.classList.toggle('done', set.completed);
       row.querySelector('.btn-done-set').textContent = set.completed ? '✓' : '○';
     }
     if (set.completed) {
@@ -4628,6 +4665,14 @@
     if (document.visibilityState === 'hidden') flushWorkout();
     if (document.visibilityState === 'visible') refreshChatMessages();
     if (document.visibilityState === 'visible' && _cardio) renderCardio();
+    /* חזרה לאפליקציה ביום חדש — מה שעל המסך שייך לאתמול (ראו rolloverDay).
+       גם ההרגלים: לחיצה עליהם הייתה שומרת את הסימונים של אתמול להיום. */
+    if (document.visibilityState === 'visible' && clientData && rolloverDay()) {
+      renderLauncher();
+      renderKeepingScope('today-card', renderTodayCard);
+      renderKeepingScope('habits-card', renderHabitsCard);
+      if (document.getElementById('tab-nutrition')?.classList.contains('active')) openNutrition();
+    }
     if (document.visibilityState === 'visible' && workoutSession?.restEndsAt && workoutSession.restRemaining > 0) {
       workoutSession.restRemaining = Math.max(0, Math.round((workoutSession.restEndsAt - Date.now()) / 1000));
       updateRestBanner();
@@ -4653,6 +4698,8 @@
     const key = _awKey();
     if (!key || !workoutSession) return;
     try {
+      /* הזמן הפעיל עד עכשיו נשמר עם האימון — ממנו ממשיכים (resumeWorkout) */
+      workoutSession.activeMs = Date.now() - workoutSession.startTime;
       const { timerInterval, restInterval, ...clean } = workoutSession;
       localStorage.setItem(key, JSON.stringify(clean));
     } catch (e) {}
@@ -4673,6 +4720,10 @@
     }
     document.getElementById('workout-session').classList.remove('open');
     document.body.style.overflow = '';
+    /* הכפתור ננעל בלחיצה על "סיים ושלח" (finishWorkout). אם השמירה נקטעה —
+       רשת שנתקעה ומזעור באמצע — האימון הבא לא יתחיל עם כפתור נעול. */
+    const fb = document.getElementById('btn-finish');
+    if (fb) { fb.disabled = false; fb.textContent = '✓ סיים ושלח'; }
   }
 
   // X — ממזער: שומר את האימון ומאפשר להמשיך אותו
@@ -4733,6 +4784,11 @@
     const saved = getSavedWorkout();
     if (!saved) { removeResumeBanner(); return; }
     workoutSession = saved;
+    /* שעת ההתחלה המקורית ספרה גם את הזמן שהאימון היה ממוזער או שהאפליקציה
+       הייתה סגורה: אימון שהמשיך אחרי שעתיים דווח למאמן כ-130 דקות ו"איטי".
+       ממשיכים מהזמן הפעיל שנשמר — ההתחלה זזה קדימה בדיוק בזמן שעבר בחוץ,
+       והשעון, משך האימון וההתראה למאמן נשארים נכונים. */
+    if (saved.activeMs >= 0) workoutSession.startTime = Date.now() - saved.activeMs;
     workoutSession.timerInterval = null;
     workoutSession.restInterval = null;
     workoutSession.restRemaining = 0;
@@ -4746,8 +4802,11 @@
   }
 
   async function finishWorkout() {
-    if (!workoutSession) return;
+    /* לחיצה כפולה שמרה את האימון פעמיים: הכפתור ננעל רק אחרי שליפת
+       ההיסטוריה, והלחיצה השנייה נכנסה בזמן ההמתנה. עכשיו הוא ננעל לפני
+       כל המתנה, והנעילה היא גם השומר בכניסה. */
     const btn = document.getElementById('btn-finish');
+    if (!workoutSession || btn.disabled) return;
     const elapsed = Math.floor((Date.now() - workoutSession.startTime) / 1000);
     const pace = workoutPace(workoutSession.estMin, Math.floor(elapsed / 60));
     const exercises = workoutSession.exercises
@@ -4760,6 +4819,7 @@
       .filter(ex => ex.sets.length > 0);
 
     if (!exercises.length) { alert('יש לסיים לפחות סט אחד לפני שמירה'); return; }
+    btn.disabled = true; btn.textContent = 'שומר...';
 
     // Fetch historical logs BEFORE saving for PR + volume comparison
     const { data: histLogs } = await sb.from('workout_logs')
@@ -4777,7 +4837,6 @@
       ? prevLog.total_volume
       : calcVolume(prevLog?.exercises);
 
-    btn.disabled = true; btn.textContent = 'שומר...';
     const { error } = await sb.from('workout_logs').insert({
       client_email: currentEmail,
       log_date: todayStr(),
@@ -4863,12 +4922,7 @@
 
     recLogs = null;
     closeSession();
-    const { data: logs } = await sb.from('workout_logs').select('*')
-      .eq('client_email', currentEmail)
-      .order('log_date', { ascending: false })
-      .order('created_at', { ascending: false })
-      .limit(30);
-    renderHistory(logs || []);
+    await reloadWorkoutLogs();
   }
 
   /* 💥 PR CELEBRATION — full-screen confetti + share card for a new personal record */
@@ -5184,7 +5238,7 @@
         `<div style="margin-top:2px;font-size:0.95rem;font-weight:900;color:#bae6fd;">עד ${untilTxt}</div></div>` +
         `<button onclick="clientUnfreeze()" style="background:linear-gradient(135deg,#38bdf8,#0ea5e9);color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(56,189,248,0.45);white-space:nowrap;">☀️ הפשר ליווי</button>`;
     } else {
-      const days = clientData?.coaching_end ? Math.max(0, Math.ceil((new Date(clientData.coaching_end) - new Date()) / 86400000)) : null;
+      const days = clientData?.coaching_end ? Math.max(0, coachingDaysLeft(clientData.coaching_end)) : null;
       renew.style.background  = 'linear-gradient(135deg,rgba(255,107,0,0.16),rgba(255,215,0,0.06))';
       renew.style.borderColor = 'rgba(255,140,0,0.5)';
       renew.style.boxShadow   = '0 4px 18px rgba(0,0,0,0.3)';
@@ -5445,12 +5499,41 @@
   async function deleteLog(id) {
     if (!confirm('למחוק תיעוד זה?')) return;
     await sb.from('workout_logs').delete().eq('id', id);
-    const { data: logs } = await sb.from('workout_logs').select('*')
+    await reloadWorkoutLogs();
+  }
+
+  /* workoutLogs מזין את "היום שלי", הסיכום השבועי, הרצף, באנר העייפות,
+     בחירת סוג היום בתזונה והצעות ההתקדמות לאימון הבא. אחרי סיום אימון
+     ואחרי מחיקה רק ההיסטוריה צוירה מחדש, וכל השאר המשיכו מהרשימה הישנה —
+     האימון שנשמר "לא קרה" עד רענון של הדף. */
+  async function reloadWorkoutLogs() {
+    const { data: logs, error } = await sb.from('workout_logs').select('*')
       .eq('client_email', currentEmail)
       .order('log_date', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(30);
-    renderHistory(logs || []);
+    if (error) return;               // נפילת רשת — עדיף רשימה ישנה מרשימה ריקה
+    workoutLogs = logs || [];
+    /* סוג היום בתזונה נבחר אוטומטית לפי "התאמנת היום". בחירה מפורשת של
+       המתאמן נשארת; בחירה אוטומטית תיקבע מחדש, עם ההודעה על המעבר. */
+    if (!fjDayRead('pick')) nutriDayType = null;
+    renderHistory(workoutLogs);
+    renderKeepingScope('deload-banner', renderDeloadBanner);
+    renderKeepingScope('today-card', renderTodayCard);
+    renderKeepingScope('week-summary-card', renderWeekSummary);
+  }
+
+  /* ציור של מקטע בלשונית האימונים קובע לו display. בתצוגה ממוקדת (כמו
+     "התוכנית שלי", ממנה מתחילים אימון) זה חשף מקטעים שהיא מסתירה.
+     מה שהציור קבע נשמר ליציאה מהתצוגה (clearWorkoutScope), והמקטע
+     נשאר מוסתר עד אז. */
+  async function renderKeepingScope(id, render) {
+    try { await render(); } catch (e) { return; }
+    if (!_workoutScope || _workoutScope.includes(id)) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.prevDisplay = el.style.display || '';
+    el.style.display = 'none';
   }
 
   function esc(s) {
@@ -5630,7 +5713,30 @@ ${foodList || 'אין פריטים'}
   }
 
   /* ── NUTRITION ── */
+  /* ── מעבר יום כשהאפליקציה נשארת פתוחה ──
+     יומן האוכל, המים והצעדים נטענים לפי היום שבו נטענו. אפליקציה שנשארה
+     פתוחה בלילה הציגה בבוקר את מה שנאכל ונשתה אתמול כאילו היום — ושמירת
+     צעדים כתבה את הסכום של אתמול לשורה של היום. בכל חזרה לאפליקציה ובכל
+     ציור של התזונה בודקים אם התאריך המקומי התחלף; אם כן מאפסים את מה
+     ששייך ליום הקודם וטוענים מחדש. */
+  let _logsDay = todayStr();
+  function rolloverDay() {
+    const t = todayStr();
+    if (t === _logsDay) return false;
+    _logsDay = t;
+    foodLogs = null;         // ייטען מחדש בכניסה הבאה לתזונה
+    nutriDayType = null;     // סוג היום נבחר לכל יום מחדש
+    openMealIdx = null;
+    /* מתאפסים מיד ולא רק כשהטעינה חוזרת: "בטל כוס" היה מוחק בינתיים את
+       הכוס האחרונה של אתמול, ושמירת צעדים הייתה כותבת את הסכום של אתמול */
+    waterLogs = []; _stepsToday = 0;
+    loadWaterData();
+    loadStepsToday();
+    return true;
+  }
+
   async function openNutrition() {
+    rolloverDay();
     if (foodItems === null || foodLogs === null || recipes === null) {
       document.getElementById('nutri-body').innerHTML = '<div class="empty">טוען...</div>';
       const today = todayStr();
@@ -5644,6 +5750,7 @@ ${foodList || 'אין פריטים'}
       if (recRes.data !== null) recipes   = recRes.data || [];
     }
     renderNutriBody();
+    loadStreakHistory();   // ברקע — לרצף שבתמונת הסיכום היומי
   }
 
   /* בחירת אופציית ארוחה. שמירה בזיכרון בלבד — הבחירה תקפה להיום,
@@ -5767,6 +5874,8 @@ ${foodList || 'אין פריטים'}
 
   function renderNutriBody() {
     const body = document.getElementById('nutri-body');
+    /* עבר יום מאז שהיומן נטען — טוענים את של היום ומציירים משם */
+    if (rolloverDay()) { openNutrition(); return; }
 
     /* למתאמן אחד המאמן בונה תפריט מלא, לאחר רק יעדי מאקרו, ולפעמים
        את שניהם. לכן מציגים בדיוק את מה שקיים: שניהם → מסך בחירה,
@@ -6136,18 +6245,26 @@ ${foodList || 'אין פריטים'}
      יום נספר רק אם *כל* הארוחות שתוכננו לאותו יום סומנו. ספירה של
      "סימן משהו" הייתה הופכת את הרצף לחסר משמעות.
      היום הנוכחי אינו שובר את הרצף אם עדיין לא הושלם — הוא פשוט לא
-     נספר, אחרת בבוקר כל מתאמן היה רואה רצף 0. */
+     נספר, אחרת בבוקר כל מתאמן היה רואה רצף 0.
+     "תוכננו" לפי סוג היום: בתפריט עם ימי אימון ומנוחה אף יום לא כולל
+     את כל הארוחות, ולכן הדרישה לכולן לא התקיימה אף פעם. יום שלם = כל
+     הארוחות של אחד מסוגי הימים, כולל המשותפות. הימים הקודמים מגיעים
+     מ-_streakHist — ב-foodLogs יש רק את היום, והרצף לא עבר את 1. */
   function nutriStreakDays() {
-    const planned = (nutritionPlanLocal || []).map(m => m.meal).filter(Boolean);
-    if (!planned.length) return 0;
+    const meals = (nutritionPlanLocal || []).filter(m => m && m.meal);
+    if (!meals.length) return 0;
+    const types = [...new Set(meals.map(m => m.day_type).filter(t => t && t !== 'any'))];
+    const plans = (types.length ? types : ['any']).map(t =>
+      meals.filter(m => !m.day_type || m.day_type === 'any' || m.day_type === t).map(m => m.meal));
     const byDay = {};
-    (foodLogs || []).forEach(l => {
+    const hist = _streakHist.day === todayStr() ? _streakHist.rows : [];
+    hist.concat(foodLogs || []).forEach(l => {
       if (!l.meal_type || !l.meal_type.startsWith(PLAN_PREFIX)) return;
       const d = (l.log_date || '').slice(0, 10);
       if (!d) return;
       (byDay[d] = byDay[d] || new Set()).add(l.meal_type.slice(PLAN_PREFIX.length));
     });
-    const complete = d => { const s = byDay[d]; return !!s && planned.every(m => s.has(m)); };
+    const complete = d => { const s = byDay[d]; return !!s && plans.some(p => p.every(m => s.has(m))); };
     const iso = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') +
                       '-' + String(dt.getDate()).padStart(2, '0');
     const cur = new Date();
@@ -6161,7 +6278,31 @@ ${foodList || 'אין פריטים'}
     return n;
   }
 
+  /* היסטוריית הסימונים לרצף: שאילתה קטנה אחת ביום — תאריך ושם ארוחה בלבד.
+     נטענת ברקע בכניסה לתזונה ולא בלחיצה על השיתוף, כי iOS פותח חלון
+     שיתוף רק סמוך ללחיצה, והמתנה לרשת לפניו הייתה מפילה אותו. היום עצמו
+     תמיד מ-foodLogs, שמתעדכן עם כל סימון. */
+  let _streakHist = { day: '', rows: [] };
+  async function loadStreakHistory() {
+    const today = todayStr();
+    if (_streakHist.day === today || !(nutritionPlanLocal || []).length) return;
+    const s = new Date(); s.setDate(s.getDate() - 60);
+    const since = s.getFullYear() + '-' + String(s.getMonth() + 1).padStart(2, '0') + '-' + String(s.getDate()).padStart(2, '0');
+    const { data, error } = await sb.from('food_logs').select('log_date,meal_type')
+      .eq('client_email', currentEmail).gte('log_date', since).lt('log_date', today)
+      .like('meal_type', PLAN_PREFIX + '%')
+      .order('log_date', { ascending: false }).limit(1000);
+    if (!error) _streakHist = { day: today, rows: data || [] };
+  }
+
   async function openNutriShare() {
+    /* _sum הוא const מקומי של renderNutriBody ואינו נראה כאן — הלחיצה על
+       האריח זרקה ReferenceError ושום תמונה לא נוצרה. אותו סיכום בדיוק,
+       מאותם אריחים שעל המסך. */
+    const _sum = (k, onlyEaten) => _mealShown.reduce((a, x) => {
+      const card = _mealCards[x];
+      return card && (!onlyEaten || card.isLogged) ? a + (card.tot[k] || 0) : a;
+    }, 0);
     const tgt = clientData || {};
     const d = {
       cal:  _sum('cal', true), calTarget:  Number(tgt.target_calories) || _sum('cal', false),
@@ -6416,11 +6557,17 @@ ${foodList || 'אין פריטים'}
     renderNutriBody();
   }
 
+  /* לחיצה כפולה על "אכלתי את זה" רשמה את הארוחה פעמיים, והסיכום היומי
+     הוכפל: הכפתור נשאר פעיל כל זמן שההוספה בדרך. ארוחה שכבר נרשמה היום
+     גם היא לא נרשמת שוב — הכפתור שלה הוא "בטל סימון". */
+  let _mealLogBusy = false;
   async function logMeal(mi) {
+    if (_mealLogBusy) return;
     const meal = nutritionPlanLocal[mi];
     if (!meal) return;
     const today = todayStr();
     const mealKey = PLAN_PREFIX + meal.meal;
+    if ((foodLogs || []).some(l => l.meal_type === mealKey)) return;
     /* עד כאן נרשמו תמיד המזונות של אפשרות 1, גם כשהמתאמן בחר אחרת —
        המסך הראה אפשרות 3 והיומן קיבל את אפשרות 1, עם מאקרו שונה
        לגמרי. נרשמת האפשרות שנבחרה בפועל.
@@ -6442,7 +6589,9 @@ ${foodList || 'אין פריטים'}
       };
     }).filter(i=>i.food_name);
     if (!inserts.length) return;
+    _mealLogBusy = true;
     const { data, error } = await sb.from('food_logs').insert(inserts).select();
+    _mealLogBusy = false;
     if (error) { console.error(error); return; }
     foodLogs = [...(foodLogs||[]), ...(data||[])];
     renderNutriBody();
@@ -6787,6 +6936,12 @@ ${foodList || 'אין פריטים'}
     if (recLogs !== null) { renderRecBody(); return; }
     document.getElementById('rec-body').innerHTML = '<div class="empty">טוען נתונים...</div>';
     const today = todayStr();
+    /* צעדים: כל שאר האפליקציה והליגה עובדים מ-daily_steps, והלשונית הזו
+       לבדה כתבה וקראה steps_logs — מה שנרשם כאן לא נספר בליגה, ומה שנספר
+       בליגה לא הופיע כאן. עכשיו קוראים את שתיהן: daily_steps קובעת,
+       ו-steps_logs משלימה רק מי שאין לו שורה בה (רישומים מלפני התיקון).
+       השאילתה יוצאת כבר עכשיו, במקביל לטעינה שמתחת. */
+    const dailyStepsReq = sb.from('daily_steps').select('client_email,steps').eq('date', today).then(r => r);
     const [{ data: logs }, { data: clients }, { data: steps }, { data: allExs }] = await Promise.all([
       sb.from('workout_logs').select('client_email,log_date,exercises'),
       sb.from('clients').select('email,name,coach_email'),
@@ -6794,7 +6949,8 @@ ${foodList || 'אין פריטים'}
       sb.from('exercises').select('name,muscle_group,compound').order('muscle_group').order('name')
     ]);
     recLogs  = logs || [];
-    recSteps = steps || [];
+    const { data: dSteps } = await dailyStepsReq;
+    recSteps = (dSteps || []).concat((steps || []).filter(o => !(dSteps || []).some(s => s.client_email === o.client_email)));
     recClients = {}; recClientCoach = {};
     (clients || []).forEach(c => {
       recClients[c.email] = c.name || c.email.split('@')[0];
@@ -6969,14 +7125,18 @@ ${foodList || 'אין פריטים'}
     const today = todayStr();
     const btn = document.querySelector('.btn-save-steps');
     btn.disabled = true; btn.textContent = 'שומר...';
-    const { error } = await sb.from('steps_logs').upsert(
-      { client_email: currentEmail, steps: val, log_date: today },
-      { onConflict: 'client_email,log_date' }
+    /* אותה שורה יומית שמד הצעדים, הבריאות וההזנה הידנית כותבים אליה —
+       ומשם הליגה סופרת (ראו openRecords) */
+    const { error } = await sb.from('daily_steps').upsert(
+      { client_email: currentEmail, date: today, steps: val, source: 'manual', updated_at: new Date().toISOString() },
+      { onConflict: 'client_email,date' }
     );
     btn.disabled = false; btn.textContent = 'שמור';
     if (error) return;
     const idx = recSteps.findIndex(s=>s.client_email===currentEmail);
     if (idx>=0) recSteps[idx].steps=val; else recSteps.push({client_email:currentEmail,steps:val});
+    _stepsToday = val; _pedoCount = 0;   // מונה הצעדים במסך הבית מציג את אותו מספר
+    renderSteps();
     renderRecBody();
   }
 
@@ -7926,13 +8086,17 @@ ${foodList || 'אין פריטים'}
   }
 
   /* ── Load private messages ── */
+  /* 100 ההודעות *האחרונות*, לא הראשונות. מיון עולה עם limit החזיר את
+     100 הראשונות אי פעם: מתאמן ותיק ראה שיחה מלפני חודשים, והודעה חדשה
+     שהגיעה ב-Realtime נעלמה ברענון הבא. מביאים בסדר יורד והופכים, כדי
+     שהרשימה תישאר כרונולוגית — ההוספות בזמן אמת והבאדג' נשענים על זה. */
   async function loadMessages() {
     if (!clientData?.coach_email) return;
     try {
       const { data } = await sb.from('messages')
         .select('*').eq('coach_email', clientData.coach_email).eq('client_email', currentEmail)
-        .order('created_at', { ascending: true }).limit(100);
-      chatMessages = data || [];
+        .order('created_at', { ascending: false }).limit(100);
+      chatMessages = (data || []).reverse();
     } catch(e) { chatMessages = []; }
     // Load group messages too
     await loadGroupMessages();
@@ -7963,8 +8127,8 @@ ${foodList || 'אין פריטים'}
     try {
       const { data } = await sb.from('group_messages')
         .select('*').eq('coach_email', clientData.coach_email)
-        .order('created_at', { ascending: true }).limit(100);
-      groupMessages = data || [];
+        .order('created_at', { ascending: false }).limit(100);   // האחרונות — ראו loadMessages
+      groupMessages = (data || []).reverse();
     } catch(e) { groupMessages = []; }
     if (groupRealtimeSub) groupRealtimeSub.unsubscribe();
     groupRealtimeSub = sb.channel('grp-' + clientData.coach_email)
@@ -8000,13 +8164,14 @@ ${foodList || 'אין פריטים'}
       const [prv, grp] = await Promise.all([
         sb.from('messages').select('*')
           .eq('coach_email', clientData.coach_email).eq('client_email', currentEmail)
-          .order('created_at', { ascending: true }).limit(100),
+          .order('created_at', { ascending: false }).limit(100),
         sb.from('group_messages').select('*')
           .eq('coach_email', clientData.coach_email)
-          .order('created_at', { ascending: true }).limit(100),
+          .order('created_at', { ascending: false }).limit(100),
       ]);
-      if (prv.data) chatMessages  = prv.data;
-      if (grp.data) groupMessages = grp.data;
+      /* האחרונות בסדר יורד, ומהופכות לכרונולוגי — ראו loadMessages */
+      if (prv.data) chatMessages  = prv.data.reverse();
+      if (grp.data) groupMessages = grp.data.reverse();
       if (document.getElementById('chat-overlay')?.classList.contains('open')) renderOverlayMsgs();
       updateFabBadge();
     } catch (e) { /* נפילת רשת — הסקר הבא ינסה שוב */ }
@@ -8466,7 +8631,7 @@ ${foodList || 'אין פריטים'}
     if (!clientData?.coach_email) return;
     document.getElementById('checkin-section').style.display = 'block';
     try {
-      const monday = getMonday(new Date()).toISOString().split('T')[0];
+      const monday = checkinWeekKey();
       const { data } = await sb.from('checkins')
         .select('*').eq('client_email', currentEmail).eq('week_date', monday).maybeSingle();
       checkinData = data;
@@ -8487,6 +8652,14 @@ ${foodList || 'אין פריטים'}
     const diff = copy.getDate() - day + (day === 0 ? -6 : 1);
     copy.setDate(diff);
     return copy;
+  }
+  /* מפתח השבוע של הצ'ק-אין, YYYY-MM-DD של יום שני המקומי. היה
+     toISOString — כלומר UTC — ומכיוון ש-getMonday שומר את שעת השעון,
+     צ'ק-אין בין חצות ל-02:00/03:00 קיבל את יום ראשון שלפני: שבוע אחר
+     משל המאמן ושל התזכורת בשרת (checkin-reminder, לפי שעון ישראל). */
+  function checkinWeekKey() {
+    const m = getMonday(new Date());
+    return m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0') + '-' + String(m.getDate()).padStart(2, '0');
   }
 
   function renderCheckinForm() {
@@ -8596,7 +8769,7 @@ ${foodList || 'אין פריטים'}
 
   async function submitCheckin(via) {
     if (await coachFreezeBlockedAsync()) return;
-    const monday = getMonday(new Date()).toISOString().split('T')[0];
+    const monday = checkinWeekKey();
     const energy    = parseInt(document.getElementById('ci-energy_level').value);
     const sleep     = parseInt(document.getElementById('ci-sleep_quality').value);
     const motiv     = parseInt(document.getElementById('ci-motivation').value);
@@ -8644,9 +8817,12 @@ ${foodList || 'אין פריטים'}
       weight:        weight || null,
       photo_count:   photos.length || null,
     });
+    /* toast() לא קיים בעמוד הזה (הוא של פאנל המאמן) — הקריאה זרקה
+       ReferenceError: השגיאה לא הוצגה, ובהצלחה ההודעה למאמן בצ'אט
+       מתחת לה לא נשלחה אף פעם. */
     if (error) {
       if (btn) { btn.disabled = false; btn.textContent = 'שלח למאמן באפליקציה 📤'; }
-      toast('שגיאה בשליחה — ' + error.message, 'err'); return;
+      showDashToast('שגיאה בשליחה — ' + error.message); return;
     }
 
     /* המשקל נכנס גם לגרף המשקל. עדכון-ואז-הוספה ולא upsert חלקי —
@@ -8682,12 +8858,12 @@ ${foodList || 'אין פריטים'}
     checkinData = { energy_level:energy, sleep_quality:sleep, motivation:motiv, adherence:adh, notes, weight, photo_count: upN };
     renderCheckinForm();
     renderCheckinDue();
-    toast('✓ העדכון נשלח למאמן!', 'ok');
+    showDashToast('✓ העדכון נשלח למאמן!');
     await sb.from('messages').insert({
       coach_email:  clientData.coach_email,
       client_email: currentEmail,
       sender_email: currentEmail,
-      content: `📋 *צ'ק-אין שבועי — ${new Date(monday).toLocaleDateString('he-IL')}*\n${lines}` +
+      content: `📋 *צ'ק-אין שבועי — ${new Date(monday + 'T12:00:00').toLocaleDateString('he-IL')}*\n${lines}` +
         (upN ? `\n📸 ${upN} תמונות — בתמונות ההתקדמות` : '') + (notes ? '\n\n' + notes : ''),
     });
   }
