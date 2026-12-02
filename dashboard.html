@@ -23,6 +23,8 @@
   <script src="plan-prompt.js"></script>
   <script src="freelancer-terms.js"></script>
   <script src="meetings.js"></script>
+  <script src="training-guide.js"></script>  <!-- ההסברים המלאים לטכניקות ולמדריך -->
+  <script src="workout-ui.js"></script>      <!-- תצוגת התוכנית והאימון בעיצוב החוברת -->
 <script src="vendor/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -2295,6 +2297,9 @@
   function renderTraining(plan) {
     const wrap = document.getElementById('training-wrap');
     if (!plan.length) { wrap.innerHTML = '<div class="empty">תוכנית אימונים תתווסף בקרוב 💪</div>'; return; }
+    /* תצוגת החוברת (workout-ui.js): כרטיס לכל אימון, ולחיצה פותחת אותו
+       במסך משלו. אם הקובץ לא נטען — התצוגה הקודמת שלמטה. */
+    if (window.WUI) { wrap.innerHTML = muscleBarsHtml(plan) + WUI.planListHtml(plan); return; }
     wrap.innerHTML = muscleBarsHtml(plan) + plan.map((day, di) => `
       <div class="day-card" id="day-${di}">
         <div class="day-header" onclick="toggleDay(${di})">
@@ -2597,6 +2602,7 @@
     const prevReps = lastSessionReps(dayName);
     workoutSession = {
       dayName,
+      dayIndex: di,                         /* מספר האימון בכותרת המסך */
       estMin: +day.est_min || 0,            /* זמן משוער שהמאמן הגדיר ליום (0 = לא הוגדר) */
       startTime: Date.now(),
       timerInterval: null,
@@ -2618,6 +2624,15 @@
           technique:   ex.technique  || null,
           restTime: ex.rest_time || 90,
           linked_next: !!ex.linked_next,
+          /* שדות התצוגה החדשה (workout-ui.js) — כולם רשות, ותוכנית בלעדיהם
+             עובדת כרגיל. מועתקים לאימון כדי שגם המשך אימון שמור יציג אותם. */
+          focus:            ex.focus || '',
+          details:          ex.details || null,
+          extra_techniques: Array.isArray(ex.extra_techniques) ? ex.extra_techniques : [],
+          subtitle:         ex.subtitle || '',
+          note:             ex.note || '',
+          sets_label:       ex.sets_label || '',
+          sets_count:       +ex.sets_count || 0,
           overloadTip: computeOverloadTip(setsArr, prevSetReps, prevSetWeights),
           sets: setsArr.map((s, si) => {
             const setType = setTypeOf(s);   // מנורמל, אחרת חימום נחשב סט עבודה
@@ -2646,6 +2661,7 @@
                  בלי זה "8 חזרות" ו"8 חזרות ב-90 שניות" נראים זהים */
               work_seconds: parseInt(s.work_seconds, 10) || (setType === 'timed' ? 60 : 0),
               recommended_kg: +s.recommended_kg || 0,   // המשקל שהמאמן קבע — מוצג בטיימר
+              label: s.label || '', tag: s.tag || '', tag_kind: s.tag_kind || '', note: s.note || '', segs: +s.segs || 0,
               // fields start EMPTY — last session shows as a faint watermark (placeholder) the trainee writes over
               weight: '',
               suggested_kg:  sugKg || s.recommended_kg || 0,
@@ -3435,6 +3451,9 @@
     isomix_adv: { name: 'איזומיקס מתקדם', explain: '5 חזרות + החזקה 5ש → 5 חזרות + החזקה 10ש → 5 חזרות + החזקה 15ש.' },
     isoburst:   { name: 'איזובראסט', explain: 'משך ההחזקה = מספר החזרות ב-15ש הדינמיות. סט1 15ש+החזקה; סט2 60ש (4×15ש); סט3 30ש (2×15ש, Drop); סט4 45ש (3×15ש, +20% משקל).' },
     drop_set:   { name: 'דרופ סט', explain: 'בסיום הסט מורידים משקל וממשיכים ללא מנוחה. אפשר טריפל דרופ (8/8/8).' },
+    pyramid:        { name: 'פירמידה יורדת', explain: 'החזרות יורדות מסט לסט והמשקל עולה: 20/15/12/10/8, או בתרגילים מורכבים 20, 15 ושני סטי עבודה.' },
+    slow_fast_half: { name: '6 איטי + 6 מהיר + 6 חצאים', explain: '6 חזרות איטיות, מיד 6 מהירות, ומיד 6 חצאי חזרות – באותו סט, בלי מנוחה.' },
+    tempo:          { name: 'קצב ביצוע', explain: 'ירידה איטית של 3–4 שניות, או ירידה איטית עד מתיחה מלאה – לפי מה שכתוב בתרגיל.' },
     negative:   { name: 'חזרה שלילית', explain: 'אתה בולם ומוריד את המשקל בשליטה, והספוטר מרים בשבילך בפאזה החיובית.' },
   };
   /* ══ STUDIO CLIENT — punch card + self-booking ══ */
@@ -4253,6 +4272,11 @@
   }
 
   function renderSession() {
+    if (window.WUI) {
+      document.getElementById('session-body').innerHTML = WUI.sessionHtml();
+      WUI.updateProgress();
+      return;
+    }
     const exs = workoutSession.exercises;
     let html = '';
     let i = 0;
@@ -4392,8 +4416,13 @@
     const set = workoutSession.exercises[ei].sets[si];
     set.completed = !set.completed;
     const row = document.getElementById(`sr-${ei}-${si}`);
-    if (row) {
-      row.className = `s-row${set.completed ? ' done' : ''}`;
+    /* בתצוגה החדשה: מסמן את השורה, ממלא שורה ריקה מהמספרים האפורים
+       ("כמו בפעם הקודמת") ומעדכן את פס ההתקדמות */
+    if (window.WUI) WUI.onSetToggled(ei, si);
+    else if (row) {
+      /* classList ולא className — החלפת כל המחלקות מחקה גם את timed,
+         ושורה של סט על זמן קפצה לרשת של שורה רגילה */
+      row.classList.toggle('done', set.completed);
       row.querySelector('.btn-done-set').textContent = set.completed ? '✓' : '○';
     }
     if (set.completed) {
@@ -4641,6 +4670,11 @@
   // X — ממזער: שומר את האימון ומאפשר להמשיך אותו
   function confirmCloseSession() {
     if (!workoutSession) { hideSession(); return; }
+    /* אימון שנפתח רק כדי להציץ בו — בלי סט שסומן או הוקלד — נסגר בלי
+       שאלה ובלי באנר "אימון פעיל". כרטיס האימון פותח את המסך ישירות,
+       ולכן הצצה היא עכשיו המקרה הנפוץ. */
+    const touched = workoutSession.exercises.some(ex => (ex.sets || []).some(s => s.completed || s.weight !== '' || s.reps !== ''));
+    if (!touched && !Object.keys(setVideos).length) { closeSession(); return; }
     if (confirm('לצאת מהאימון? הוא יישמר ותוכל להמשיך אותו בכל רגע.\n\n(לביטול מוחלט — לחץ "בטל אימון" בבאנר שיופיע)')) {
       persistWorkout();
       hideSession();
@@ -7276,7 +7310,9 @@ ${foodList || 'אין פריטים'}
     (exercises || []).forEach(ex => {
       (ex.sets || []).forEach(s => {
         const w = parseFloat(s.weight) || 0;
-        const r = parseInt(s.reps) || 0;
+        /* "10+6+4" (כניסות רסט-פאוז, מקטעי איזובראסט) הן 20 חזרות —
+           parseInt לבדו ספר רק את הכניסה הראשונה */
+        const r = String(s.reps ?? '').split('+').reduce((a, x) => a + (parseInt(x) || 0), 0);
         if (w > 0) total += w * r;
       });
     });
