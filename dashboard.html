@@ -6449,12 +6449,15 @@ ${foodList || 'אין פריטים'}
     try {
       const blob = await renderNutritionShareImage(d);
       const file = new File([blob], 'nutrition-summary.png', { type: 'image/png' });
-      const copied = await copyTagHandle();
+      /* השיתוף קודם להעתקת התיוג: באייפון כתיבה ללוח לפני navigator.share
+         עלולה לנצל את מחוות הלחיצה, ואז השיתוף נדחה (NotAllowedError)
+         והמתאמן קיבל "שגיאה ביצירת התמונה". התיוג ממילא בטקסט של השיתוף. */
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: 'סיכום תזונה',
           text: `סגרתי את התפריט של היום 🍽️ ${d.streak ? d.streak + ' ימים ברצף ' : ''}${FJ_TAG}` });
-        if (copied) showDashToast('📋 ' + FJ_TAG + ' הועתק — הדבק בסטורי כדי לתייג אותנו 🎁');
+        if (await copyTagHandle()) showDashToast('📋 ' + FJ_TAG + ' הועתק — הדבק בסטורי כדי לתייג אותנו 🎁');
       } else {
+        const copied = await copyTagHandle();
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url; a.download = 'nutrition-summary.png';
@@ -7758,15 +7761,18 @@ ${foodList || 'אין פריטים'}
       const file = new File([blob], 'workout-summary.png', { type: 'image/png' });
       // 🏷️ מעתיקים את התיוג ללוח — אינסטגרם לא מאפשרת תיוג אוטומטי,
       // אז המשתמש רק מדביק אותו בסטורי בלחיצה אחת.
-      const copied = await copyTagHandle();
+      /* השיתוף קודם להעתקת התיוג: באייפון כתיבה ללוח לפני navigator.share
+         עלולה לנצל את מחוות הלחיצה, ואז השיתוף נדחה (NotAllowedError)
+         והמתאמן קיבל "שגיאה ביצירת התמונה". התיוג ממילא בטקסט של השיתוף. */
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
           title: 'נפח אימון',
           text: `סיימתי אימון ${lastVolumeShareData.dayName || ''} 💪 ${FJ_TAG}`
         });
-        if (copied) showDashToast('📋 ' + FJ_TAG + ' הועתק — הדבק בסטורי כדי לתייג אותנו 🎁');
+        if (await copyTagHandle()) showDashToast('📋 ' + FJ_TAG + ' הועתק — הדבק בסטורי כדי לתייג אותנו 🎁');
       } else {
+        const copied = await copyTagHandle();
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url; a.download = 'workout-summary.png';

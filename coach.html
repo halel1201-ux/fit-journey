@@ -8501,35 +8501,64 @@ ${exLines || 'אין'}
       const _c = clients.find(x => x.email === activeEmail);
       const isPL = (_c && _c.goal === 'powerlifting') ||
         /פאוור\s?ליפטינג|powerlifting|כוח מרבי|1RM|תחרות כוח/i.test(prompt || '');
+      const userContent = _withFile((typeof buildPlanPrompt === 'function'
+        ? buildPlanPrompt
+        : () => { throw new Error('קובץ בניית התוכנית לא נטען — רענן את הדף'); })({
+        prompt,
+        pickerLine: planPickerLine(),
+        templateSection,
+        exerciseList: buildExerciseListForPrompt(prompt),
+        hasFile, isPL,
+      }), _pendingPlanFiles);
+      const aiHeaders = {
+        'Content-Type': 'application/json',
+        'x-api-key': CLAUDE_KEY,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      };
       const res = await aiFetch('', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': CLAUDE_KEY,
-          'anthropic-version': '2023-06-01',
-          'anthropic-dangerous-direct-browser-access': 'true'
-        },
+        headers: aiHeaders,
         body: JSON.stringify({
           model: 'claude-sonnet-4-6',
           max_tokens: 4096,
           /* אם הקובץ המשותף לא נטען (מטמון ישן, רשת שנפלה) אומרים
              זאת במפורש במקום ליפול על ReferenceError. */
-          messages: [{ role: 'user', content: _withFile((typeof buildPlanPrompt === 'function'
-            ? buildPlanPrompt
-            : () => { throw new Error('קובץ בניית התוכנית לא נטען — רענן את הדף'); })({
-            prompt,
-            pickerLine: planPickerLine(),
-            templateSection,
-            exerciseList: buildExerciseListForPrompt(prompt),
-            hasFile, isPL,
-          }), _pendingPlanFiles) }]
+          messages: [{ role: 'user', content: userContent }]
         })
       });
       if (!res.ok) throw await aiHttpError(res);
       const data = await res.json();
       const text = data.content[0].text.trim();
-      const plan = parseAiJson(text, 'תוכנית אימון');
+      let plan = parseAiJson(text, 'תוכנית אימון');
       if (!Array.isArray(plan) || !plan.length) throw new Error('תוכנית ריקה');
+      /* תשובה שנקטעה (max_tokens) נחלצת עד היום השלם האחרון: תוכנית של 5
+         אימונים מקובץ, "עם כל הדגשים", יצאה עם 3 ימים. תקרה גבוהה יותר הייתה
+         עוברת את 150 השניות של השרת, ולכן משלימים בקריאות המשך קצרות — כל
+         אחת מחזירה רק את הימים שעוד לא הגיעו. */
+      let cut = data.stop_reason === 'max_tokens';
+      for (let round = 0; round < 3 && (cut || (daysWanted && plan.length < daysWanted)); round++) {
+        statusEl.textContent = `ממשיך לבנות... ${plan.length} ימים עד עכשיו`;
+        const names = plan.map(d => String(d.day || d.name || '').trim()).filter(Boolean);
+        const ask = `התשובה נקטעה. החזר עכשיו רק את ימי האימון שעוד לא החזרת (כבר הוחזרו: ${names.join(' · ')}). ` +
+          (hasFile ? 'רק ימים שמופיעים בקובץ. אם כל הימים שבקובץ כבר הוחזרו, החזר מערך ריק []. '
+                   : (daysWanted ? `בסך הכל צריכים להיות ${daysWanted} ימים. ` : 'אם כל הימים כבר הוחזרו, החזר מערך ריק []. ')) +
+          'אותו פורמט JSON בדיוק (מערך של ימים), בלי לחזור על ימים שכבר הוחזרו.';
+        const r2 = await aiFetch('', { method: 'POST', headers: aiHeaders, body: JSON.stringify({
+          model: 'claude-sonnet-4-6', max_tokens: 4096,
+          messages: [{ role: 'user', content: userContent },
+                     { role: 'assistant', content: JSON.stringify(plan) },
+                     { role: 'user', content: ask }] }) });
+        if (!r2.ok) break;
+        const d2 = await r2.json();
+        let more = [];
+        try { more = parseAiJson(String(d2.content?.[0]?.text || '').trim(), 'תוכנית אימון'); } catch (_) { more = []; }
+        const seen = new Set(names);
+        more = more.filter(d => d && !seen.has(String(d.day || d.name || '').trim()));
+        if (!more.length) break;
+        plan = plan.concat(more);
+        cut = d2.stop_reason === 'max_tokens';
+      }
       /* המאמן עבר למתאמן אחר בזמן הבנייה. התוכנית הייתה נכנסת לעורך שלו,
          ו"שמור" אחד היה נותן לו את התוכנית של מתאמן אחר. אצל מאמן היא
          ממילא לא נשמרת בלי לחיצה — ולכן היא לא מוחלת, והטוקנים חוזרים. */
