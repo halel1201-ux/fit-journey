@@ -1195,6 +1195,7 @@
 
 <!-- עורך התזונה משותף עם פאנל האדמין. נטען לפני הסקריפט הראשי. -->
 <script src="plan-prompt.js"></script>
+<script src="macro-choice.js"></script>  <!-- בחירת מקור לכל מאקרו — הליבה המשותפת למאמן ולמתאמן -->
 <script src="nutrition-editor.js"></script>
 <script src="meetings.js"></script>
 <script>
@@ -2964,8 +2965,10 @@
     return items.some(it => {
       const n = it.food || it.name || '';
       if (n === excludeItemName) return false;
-      const t = foodKosherType(n);
-      return t && t !== candType;
+      /* גם המקורות לבחירה של הפריט: המתאמן יכול לאכול כל אחד מהם
+         יחד עם מה שמוצע כאן, ולכן כל אחד מהם נבדק */
+      const names = [n].concat((it.choices || []).map(c => c && c.food).filter(Boolean));
+      return names.some(x => { const t = foodKosherType(x); return t && t !== candType; });
     });
   }
 
@@ -3177,8 +3180,11 @@
     }
     return `${eqG}g`;
   }
-  /* לחיצה על chip → מוסיף לחלופות הפריט הדומיננטי ופותח את הפאנל */
+  /* לחיצה על chip → מוסיף לחלופות הפריט הדומיננטי ופותח את הפאנל.
+     עם בחירת מקור (macro-choice.js) הצ'יפ מוסיף מקור לפריט המוביל של
+     המאקרו, עם כמות שקולה — ולא עוד שם בלי כמות. */
   function addAltFromChip(mi, foodName, category) {
+    if (typeof MC === 'object' && typeof addChoiceFromChip === 'function') { addChoiceFromChip(mi, foodName, category); return; }
     const meal = nutritionPlan[mi];
     if (!meal) return;
     const ii = getDominantItemIdx(mi, category);
@@ -5694,7 +5700,14 @@ ${exLines || 'אין'}
             <span class="attach-filename" id="nutri-fname" style="display:none;"></span>
             <button class="btn-attach-clr" id="nutri-fclr" type="button" onclick="clearNutriAttach()" style="display:none;" title="הסר קובץ">✕</button>
           </div>
-          <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;font-size:0.8rem;color:#ccc;min-height:32px;">
+          <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:0.8rem;color:#ccc;min-height:32px;flex-wrap:wrap;">
+            🔀 מקורות לבחירה בכל ארוחה:
+            <select id="nutri-ai-sources" style="padding:4px 8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,107,0,0.4);border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.8rem;cursor:pointer;">
+              <option value="0">בלי</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option>
+            </select>
+            <span style="font-size:0.7rem;color:#777;">(המתאמן בוחר מקור אחד לכל מאקרו, בכמות שקולה)</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer;font-size:0.8rem;color:#ccc;min-height:32px;">
             <input type="checkbox" id="nutri-ai-variants" checked style="width:17px;height:17px;accent-color:var(--orange);cursor:pointer;"/>
             🔀 שהסוכן יבנה גם אופציות מלאות לכל ארוחה
             <span style="font-size:0.7rem;color:#777;">(ארוחה חלופית שלמה, לא רק החלפת מוצר)</span>
@@ -9411,38 +9424,67 @@ BCAA אבקה|40|4|6|0
     return qty.length >= 2;
   }
 
-  function applyAgentAlternatives(plan) {
-    let added = 0, dropped = 0;
+  /* ── מקורות לבחירה מהסוכן ──
+     הסוכן בוחר מזונות, והמערכת עושה את החשבון: הכמויות מגיעות מ-buildChoice
+     (macro-choice.js) — מדויקות, מעוגלות למידה ביתית, ובלי טוקנים. פורמט
+     התשובה לא השתנה (protein_options / carbs_options / fat_options), ולכן
+     הפענוח, סבב התיקון והניסיון החוזר נשארו כמו שהם.
+
+     קודם הרשימה הועתקה לכל פריט שהמאקרו הדומיננטי שלו תאם, וכך גם בננה
+     קיבלה בורר. כאן היא נתלית על הפריט המוביל של המאקרו בלבד, וארוחה
+     בלי פריט כזה (ערב בלי פחמימה) פשוט לא מקבלת קבוצה.
+
+     רשומה היא שם, או {food, quantity} כשהמאמן כתב כמות בעצמו ("חזה עוף
+     150 גרם / קופסת טונה") — אז הכמות שלו נשמרת כפי שנכתבה, נעולה.
+     שלושה מסננים, כמו בחלופות שהיו כאן קודם:
+       א. משפחה — בשר/דג מוחלף בבשר/דג, חלבי בחלבי. בלי זה הוצע קוטג׳
+          במקום חזה עוף בצהריים.
+       ב. כשרות — מול כל מה שבארוחה, כולל המקורות של הקבוצות האחרות,
+          כי המתאמן משלב אותן כרצונו.
+       ג. מזון שאינו במאגר נזרק: בלי ערכים אין כמות שקולה.
+     רשימות ה-options נמחקות מהארוחה אחרי שעשו את שלהן — אחרת הן רק
+     מנפחות את התפריט השמור. */
+  function applyAgentChoices(plan, maxTotal) {
+    let added = 0, dropped = 0, groups = 0;
+    if (typeof MC !== 'object') return { added, dropped, groups };
+    const max = Math.min(MC.MAX_SOURCES, Math.max(0, +maxTotal || 0));
     for (const meal of plan) {
-      const pools = { protein: meal.protein_options || [], carbs: meal.carbs_options || [], fat: meal.fat_options || [] };
       const items = meal.items || [];
-      for (const item of items) {
-        const pool = pools[dominantMacro(item)] || [];
-        if (!pool.length) continue;
-        /* שני מסננים נפרדים:
-           א. משפחה — בשר/דג מוחלף בבשר/דג, חלבי בחלבי. בלי זה מוצע
-              קוטג׳ במקום חזה עוף בצהריים, וזה "החלפה לא הגיונית".
-           ב. כשרות — שאר הארוחה קובעת: ליד בשר לא מציעים חלבי ולהפך. */
+      for (const role of MC.ROLES) {
+        const pool = meal[role + '_options'];
+        delete meal[role + '_options'];
+        if (!Array.isArray(pool) || !pool.length || max < 2) continue;
+        const li = MC.leadItemIdx(items, role);
+        if (li < 0) { dropped += pool.length; continue; }
+        const item = items[li];
         const ownType = foodKosherType(item.food);
-        const others  = items.filter(x => x !== item).map(x => foodKosherType(x.food)).filter(Boolean);
-        const blocked = others.includes('meat') ? 'dairy' : others.includes('dairy') ? 'meat' : null;
-        item.alternatives = item.alternatives || [];
-        for (const nm of pool) {
-          if (!nm || nm === item.food) continue;
-          if (item.alternatives.some(a => a.name === nm)) continue;
-          const fd = findFood(nm);
-          /* בלי התאמה במאגר אין food_id ואין קלוריות — הצ׳יפ לא ידע לחשב
-             כמות שקולה, ולכן עדיף לא להציע מאשר להציע חלופה שבורה. */
-          if (!fd || !fd.calories) { dropped++; continue; }
+        let got = 0;
+        for (const entry of pool) {
+          const obj = entry && typeof entry === 'object';
+          const nm = String(obj ? (entry.food || entry.name || '') : (entry || '')).trim();
+          const fd = nm ? findFood(nm) : null;
+          if (!fd || !fd.calories || MC.sources(item).length >= max) { dropped++; continue; }
+          if (MC.sources(item).some(s => MC.norm(s.food) === MC.norm(fd.name))) { dropped++; continue; }
           const altType = foodKosherType(fd.name);
-          if (ownType && altType !== ownType)          { dropped++; continue; }   // חציית משפחה
-          if (blocked && altType === blocked)          { dropped++; continue; }   // כשרות בארוחה
-          item.alternatives.push({ food_id: fd.id, name: fd.name });
-          added++;
+          const q = obj ? String(entry.quantity || '').trim() : '';
+          /* מקור שהמאמן כתב בעצמו, עם כמות ("חזה עוף / 2 ביצים"), הוא החלטה
+             שלו ולא הצעה — מסנן המשפחה לא חל עליו. הכשרות כן. */
+          if (ownType && altType !== ownType && !q)               { dropped++; continue; }   // חציית משפחה
+          if (MC.kosherClash(items, fd.name, foodKosherType, li)) { dropped++; continue; }   // כשרות בארוחה
+          const g = q ? MC.qtyGrams(q, qtyUnitsFor(fd.name), unitDisplay) : null;
+          const c = g
+            ? Object.assign({ food: fd.name, quantity: q, g: Math.round(g) }, MC.macrosFor(fd, g), { lock: true })
+            : MC.buildChoice(item, fd, role, householdUnitsFor(fd.name), unitDisplay);
+          if (!c) { dropped++; continue; }   // לא מקור אמיתי של המאקרו
+          if (!MC.hasChoices(item)) item.eq = +item[role] || 0;
+          item.role = role;
+          item.choices = (item.choices || []).concat([c]);
+          got++; added++;
         }
+        if (got) groups++;
       }
     }
-    return { added, dropped };
+    return { added, dropped, groups };
   }
 
   /* ── אימות מאקרו מול היעד ──
@@ -9636,6 +9678,10 @@ ${buildFoodListForPrompt()}`;
        המאמן ולא ברירת מחדל, והתקרה עולה רק כשהיא נדרשת — אחרת
        התשובה הייתה נקטעת באמצע ונשענת על חילוץ. */
     const wantVariants = !!document.getElementById('nutri-ai-variants')?.checked;
+    /* בחירת מקור: כמה מקורות לכל מאקרו בארוחה, כולל זה שב-items.
+       0 = בלי. ברירת המחדל 3 — שלוש אפשרויות זה מה שמאמנים נותנים. */
+    const _srcSel = parseInt(document.getElementById('nutri-ai-sources')?.value ?? '3', 10);
+    const nSrc = [0, 2, 3, 4].includes(_srcSel) ? _srcSel : 3;
     const statusEl = document.getElementById('nutri-ai-status');
     const btn      = document.getElementById('nutri-ai-btn');
     if (!prompt) { statusEl.style.color='#ff7070'; statusEl.textContent='יש לתאר את המטרה קודם'; return; }
@@ -9666,6 +9712,25 @@ ${buildFoodListForPrompt()}`;
        שהמאמן נתן, והקריאות של האופציות לא רואות את המקור. */
     const splitVariants  = wantVariants && !hasFile && !preserveMode;
     const inlineVariants = wantVariants && !splitVariants;
+    /* חוק 3 — בחירת מקור. הסוכן מחזיר שמות בלבד והמערכת מחשבת כמויות
+       (applyAgentChoices). בחילוץ מקובץ ובמצב שימור המקורות הם רק מה
+       שהמאמן כתב: שם הטקסט שלו הוא מקור האמת, ומקור שהסוכן ממציא היה
+       מופיע למתאמן כאפשרות שהמאמן מעולם לא נתן. */
+    const fromCoachText = hasFile || preserveMode;
+    const srcRule = fromCoachText
+      ? `3. בחירת מקור: protein_options / carbs_options / fat_options רק ממה שכתוב בטקסט של המאמן (ראו למעלה). אל תוסיף מקורות משלך.
+   כל המקורות שבארוחה חייבים להתאים זה לזה בכשרות: ארוחה עם מקור בשרי אחד לא תכיל שום מקור חלבי באף אחד מהשדות, ולהפך.`
+      : nSrc
+        ? `3. בחירת מקור: בכל ארוחה, לכל מאקרו שיש לו מקור ייעודי בארוחה, החזר ${nSrc - 1} מקורות נוספים שהמתאמן יוכל לבחור במקום המקור שב-items: protein_options / carbs_options / fat_options. שמות מזון בלבד מהמאגר, בסדר עדיפות, בלי לחזור על המזון שב-items. ארוחה בלי מקור פחמימה או בלי מקור שומן: בלי השדה הזה בכלל. אל תחשב כמויות למקורות, המערכת מחשבת אותן.
+   כל המקורות שבארוחה חייבים להתאים זה לזה בכשרות: ארוחה עם מקור בשרי אחד לא תכיל שום מקור חלבי באף אחד מהשדות, ולהפך.`
+        : `3. אל תחזיר protein_options / carbs_options / fat_options.`;
+    /* דוגמת הפורמט מראה את החוק: מקורות רק למאקרו שיש לו פריט בארוחה —
+       לארוחת הבוקר שבדוגמה אין מקור שומן, ולכן אין לה fat_options. */
+    const exSrc = (fromCoachText || nSrc) ? (() => {
+      const n = fromCoachText ? 2 : nSrc - 1;
+      return `,"protein_options":${JSON.stringify(['קוטג׳ 5% שומן', 'יוגורט יווני 0%', 'מעדן חלבון 0%'].slice(0, n))}` +
+             `,"carbs_options":${JSON.stringify(['לחם מלא', 'פריכיות אורז', 'פיתה מחיטה מלאה'].slice(0, n))}`;
+    })() : '';
     /* הפתיחה, החוקים והוראות האופציות משותפים לשתי הקריאות */
     const nutriHead = `אתה NUTRITION AI — תזונאי ספורט ברמה הגבוהה ביותר (RD, CISSN), מומחה תזונת פיזיק/פיתוח גוף, מערכת HF Coaching. המטרה: ללוות לגוף חטוב, שרירי ואסתטי — אוכל איכותי בלבד בסגנון מפתחי גוף.
 
@@ -9677,8 +9742,8 @@ ${goalLine ? '\n' + goalLine : ''}`;
     const nutriRules = `## חוקי${(hasFile || preserveMode) ? ' נוספים' : ' קשיח'}:
 ${(hasFile || preserveMode) ? '' : '0. אם המאמן שלח מבנה תפריט קיים (מזונות מופיעים בבקשה) — שמור עליו במדויק, רק מלא ערכים חסרים.\n'}1. ארוחת בוקר — פרווה או חלבית בלבד (אסור לשלב בשר/עוף/דג)
 2. לא לשלב מוצרי חלב עם בשר/עוף/דג באותה ארוחה (כשרות)
-3. בכל ארוחה — 3+ חלופות שוות-ערך לכל מקור מאקרו (protein_options / carbs_options / fat_options), שמות מזון בלבד מהמאגר.
-${(hasFile || preserveMode) ? '' : `4. התאם כמויות וערכים מדויקים למשקל הגוף וליעדי המאקרו. השתמש במזונות מהמאגר בלבד.
+${srcRule}
+${(hasFile || preserveMode) ? '' : `4.התאם כמויות וערכים מדויקים למשקל הגוף וליעדי המאקרו. השתמש במזונות מהמאגר בלבד.
 
 ## עקרונות התזונה של HF — חובה לבנות תפריט חדש לפיהם:
 א) חלבון: תמיד המקור עם יחס החלבון-קלוריות הגבוה ביותר (חלבון נקי) — חזה עוף/הודו, טונה במים, דג לבן, ביצים/חלבון ביצה, יוגורט/קוטג׳/גבינה לבנה דלי-שומן, בקר רזה, אבקת חלבון. הימנע ממקורות שמנים/מעובדים.
@@ -9690,7 +9755,7 @@ ${(hasFile || preserveMode) ? '' : `4. התאם כמויות וערכים מדו
 ז) ארוחה לפני אימון (אם קיימת): פריכיות עם דבש או בננה בלבד — עד 8% מסך הקלוריות היומי.
 ח) ארוחה אחרי אימון: חלבון + פחמימה איכותית — עד 12% מסך הקלוריות היומי.
 ט) יום אימון מול מנוחה: בנֵה ליום אימון; סמן את ארוחות לפני/אחרי האימון בשם "(יום אימון בלבד)". ביום מנוחה משמיטים אותן — כ-15% פחות קלוריות — והחלבון היומי נשאר זהה.
-י) חלופות איכותיות בלבד: כל אפשרות ב-options חייבת להיות (1) מאותו מאקרו, (2) שוות-ערך קלורי ±10% לפריט שהיא מחליפה, (3) מתאימה לאותה ארוחה ולמטרה — חלופות בוקר לפי בסיס הבוקר, פחמימות רק מהרשימה האיכותית, ארוחת לפני-שינה ללא פחמימות, (4) שומרת כשרות. אסור לשים חלופות לא-הגיוניות או לא-מתאימות לארוחה.
+י) חלופות איכותיות בלבד: כל אפשרות ב-options חייבת להיות (1) מאותו מאקרו, (2) מקור אמיתי של אותו מאקרו (חלבון: לפחות 8 גרם ל-100; פחמימה: 15; שומן: 8) ובעל פרופיל דומה, לא מקור שמן במקום רזה, (3) מתאימה לאותה ארוחה ולמטרה — חלופות בוקר לפי בסיס הבוקר, פחמימות רק מהרשימה האיכותית, ארוחת לפני-שינה ללא פחמימות, (4) שומרת כשרות. אסור לשים חלופות לא-הגיוניות או לא-מתאימות לארוחה.
 יא) רשימת מזון מאושרת (סגנון מפתחי גוף) — התפריט והחלופות אך ורק מתוך רשימה זו, לפי משפחה:
    • חלבון: חזה עוף/הודו, שייטל (בקר רזה), דג לבן (אמנון/דניס/בקלה), טונה במים, סלמון (מוגבל), ביצים/חלבון ביצה, קוטג׳/גבינה לבנה דלה, יוגורט יווני, אבקת חלבון (וויי/קזאין).
    • חלבון בוקר: רק חלבי/פרווה עתיר-חלבון (חלבון ביצה, ביצים, יוגורט יווני, קוטג׳, גבינה לבנה, וויי).
@@ -9712,8 +9777,8 @@ ${(hasFile || preserveMode) ? '' : `4. התאם כמויות וערכים מדו
 2. לשמור על כל חוקי הארוחה: כשרות, בוקר פרווה/חלבי, לפני-שינה ללא פחמימות.
 3. להיות שונה באמת — מזונות אחרים, לא אותו מזון בכמות אחרת.
 4. להשתמש אך ורק במזונות מהרשימה המאושרת ומהמאגר.
-זה **נוסף** ל-protein_options/carbs_options/fat_options ואינו מחליף אותם:
-ה-options הם החלפת מוצר בודד, ו-variants הם ארוחה חלופית שלמה.${hasFile ? `
+זה **נוסף** לבחירת המקור (protein_options/carbs_options/fat_options) ואינו מחליף אותה:
+ה-options הם מקורות לבחירה בתוך אותה ארוחה, ו-variants הם ארוחה חלופית שלמה.${hasFile ? `
 במצב חילוץ מקובץ: בנה variants רק אם הקובץ עצמו מציג ארוחה חלופית שלמה. אל תמציא.` : ''}
 `;
     try {
@@ -9730,7 +9795,8 @@ ${hasFile ? `## 📄 מצב: חילוץ מקובץ מצורף
 **הקובץ המצורף הוא מקור האמת היחיד.** בצע אך ורק את הפעולות הבאות:
 1. קרא את הקובץ במלואו — כל ארוחה, כל מזון, כל כמות, כל אפשרות/חלופה
 2. שמור על כל מה שכתוב בדיוק מוחלט: שמות ארוחות, שמות מזונות, כמויות, יחידות
-3. כל "אפשרות" / "חלופה" / "או" שמופיעה בקובץ → protein_options / carbs_options / fat_options
+3. כמה מקורות לאותו מאקרו באותה ארוחה, מופרדים ב"/" או ב"או" (או "אפשרות"/"חלופה" למזון בודד): זו בחירת מקור ולא ארוחה חלופית.
+   הראשון נכנס ל-items, והשאר ל-protein_options / carbs_options / fat_options כאובייקטים {"food":"טונה במים","quantity":"קופסה (120 גרם)"} עם הכמות בדיוק כפי שנכתבה.
 4. אל תמציא ואל תוסיף מזונות שלא מופיעים בקובץ
 5. חשב ערכים תזונתיים (calories/protein/carbs/fat) רק אם חסרים — לפי המאגר הבא
 6. אם כמות לא ברורה — השתמש ב-100g כברירת מחדל
@@ -9750,6 +9816,10 @@ ${hasFile ? `## 📄 מצב: חילוץ מקובץ מצורף
    אם כמות לא צוינה — הנח מנה סבירה וכתוב אותה ב-quantity.
 6. **אל תשנה כמויות כדי להגיע ליעד קלורי או מאקרו כלשהו.** היעדים של המתאמן
    ייגזרו מהתפריט הזה, ולא להפך. 50 גרם נשארים 50 גרם, ושלוש ביצים נשארות שלוש.
+7. כמה מקורות לאותו מאקרו בתוך ארוחה אחת, מופרדים ב"/" או ב"או" ("150 גרם חזה עוף / קופסת טונה / 170 גרם שניצל"):
+   זו בחירת מקור ולא אופציה נפרדת. הראשון נכנס ל-items, והשאר ל-protein_options / carbs_options / fat_options
+   כאובייקטים {"food":"טונה במים","quantity":"קופסה (120 גרם)"} עם הכמות בדיוק כפי שנכתבה.
+   רק "אופציה" מפורשת היא variant.
 
 ` : ''}${nutriRules}
 ${inlineVariants ? nutriVariants : ''}
@@ -9759,7 +9829,7 @@ ${buildFoodListForPrompt()}
 שאינה ארוחה שאפשר לאכול — גם לא בסוף המערך.
 
 ## פורמט — החזר JSON בלבד ללא markdown, ללא הסברים:
-[{"meal":"ארוחת בוקר","day_type":"any","items":[{"food":"שיבולת שועל","quantity":"1/2 כוס (40 גרם)","calories":152,"protein":5,"carbs":27,"fat":2.8},{"food":"גבינה לבנה 5% שומן","quantity":"4 כפות (80 גרם)","calories":78,"protein":7.2,"carbs":3.4,"fat":4}],"protein_options":["יוגורט יווני 0%","קוטג׳ 5% שומן","חלבון ביצה"],"carbs_options":["שיבולת שועל","לחם מלא","פריכיות אורז"],"fat_options":["שקדים","אבוקדו","טחינה גולמית"]${inlineVariants ? ',"variants":[{"label":"אופציה 2","items":[{"food":"לחם מלא","quantity":"2 פרוסות (60 גרם)","calories":150,"protein":6,"carbs":28,"fat":2},{"food":"חלבון ביצה","quantity":"200 גרם","calories":90,"protein":21,"carbs":2,"fat":0}]}]' : ''}}]`, _pendingNutriFiles) }]
+[{"meal":"ארוחת בוקר","day_type":"any","items":[{"food":"שיבולת שועל","quantity":"1/2 כוס (40 גרם)","calories":152,"protein":5,"carbs":27,"fat":2.8},{"food":"גבינה לבנה 5% שומן","quantity":"4 כפות (80 גרם)","calories":78,"protein":7.2,"carbs":3.4,"fat":4}]${exSrc}${inlineVariants ? ',"variants":[{"label":"אופציה 2","items":[{"food":"לחם מלא","quantity":"2 פרוסות (60 גרם)","calories":150,"protein":6,"carbs":28,"fat":2},{"food":"חלבון ביצה","quantity":"200 גרם","calories":90,"protein":21,"carbs":2,"fat":0}]}]' : ''}}]`, _pendingNutriFiles) }]
         })
       });
       if (!res.ok) throw await aiHttpError(res);
@@ -9809,9 +9879,11 @@ ${buildFoodListForPrompt()}
         } else fixNote = ' · תיקון המאקרו נכשל';
       }
 
-      /* 2. חלופות: המרת ה-options של הסוכן לחלופות אמיתיות בפריטים */
+      /* 2. בחירת מקור: ה-options של הסוכן הופכים למקורות עם כמויות שקולות.
+            רץ אחרי סבב התיקון, ולכן הכמויות מחושבות מהבסיס הסופי. בחילוץ
+            ובשימור — כל מה שהמאמן כתב (עד 4), בלי קשר לבורר. */
       await ensureLibs();
-      const alt = applyAgentAlternatives(plan);
+      const ch = applyAgentChoices(plan, fromCoachText ? 4 : nSrc);
 
       /* 3. אופציות מלאות: במצב יצירה הן נבנות כאן, ארוחה אחרי ארוחה על התפריט
             הסופי, ואחר כך מנוקות כמו אלה שהגיעו באותה קריאה */
@@ -9849,7 +9921,7 @@ ${buildFoodListForPrompt()}
       nutritionPlan = plan;
       renderNutritionEditor();
       statusEl.style.color = chk.bad.length ? '#e0b040' : '#70dd70';
-      statusEl.textContent = `✓ ${plan.length} ארוחות · ${alt.added} חלופות${vr.kept ? ` · ${vr.kept} אופציות` : ''}${fixNote}${varNote}${dropNote}` +
+      statusEl.textContent = `✓ ${plan.length} ארוחות${ch.groups ? ` · ${ch.groups} קבוצות בחירה · ${ch.added} מקורות` : ''}${vr.kept ? ` · ${vr.kept} אופציות` : ''}${fixNote}${varNote}${dropNote}` +
         (chk.bad.length ? ` — שים לב: ${chk.bad.map(b=>`${b.label} ${b.got}/${b.target}`).join(', ')}` : '');
       /* סגן: אין לו כתיבה לתפריט וליעדים, והשמירה השקטה דילגה עליו בלי
          מילה — והמסך הודיע "נשמרו" על כלום. אצלו התפריט נשלח כהצעה. */
@@ -10380,6 +10452,10 @@ ${buildFoodListForPrompt()}
     renderNutritionEditor();
   }
   function addAlt(mi, ii, foodId, foodName) {
+    /* תפריטים חדשים לא מקבלים עוד חלופות של שם בלבד: מה שנבחר ברשימה
+       נכנס כמקור לבחירה עם כמות שקולה, והחלופות הישנות של הפריט
+       מומרות איתו (addChoice). */
+    if (typeof MC === 'object' && typeof addChoice === 'function') { hideAltSuggCoach(); addChoice(mi, ii, foodName); return; }
     const item = nutritionPlan[mi].items[ii];
     if (!item.alternatives) item.alternatives = [];
     if (!item.alternatives.some(a => a.name === foodName))
@@ -10504,7 +10580,10 @@ ${buildFoodListForPrompt()}
     matches.forEach(fd => {
       const el = document.createElement('div');
       el.style.cssText = 'padding:8px 12px;cursor:pointer;font-size:0.82rem;border-bottom:1px solid rgba(255,255,255,0.04);color:#fff;display:flex;align-items:center;gap:8px;';
-      const eqQty = iCal
+      /* מה שנבחר כאן נכנס כמקור לבחירה (addAlt → addChoice), ולכן מוצגת
+         הכמות השקולה שתיכנס בפועל — לפי המאקרו של הפריט ולא לפי קלוריות */
+      const _src = (typeof MC === 'object' && item) ? MC.buildChoice(item, fd, itemRole(item), householdUnitsFor(fd.name), unitDisplay) : null;
+      const eqQty = _src ? _src.quantity : iCal
         ? (formatChipQty(fd.name, iCal) || (Math.round(iCal / fd.calories * 100) + 'g'))
         : '';
       const pct = Math.round((fd._s||0)*100);

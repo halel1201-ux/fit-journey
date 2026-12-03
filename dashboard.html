@@ -25,6 +25,7 @@
   <script src="meetings.js"></script>
   <script src="training-guide.js"></script>  <!-- ההסברים המלאים לטכניקות ולמדריך -->
   <script src="workout-ui.js"></script>      <!-- תצוגת התוכנית והאימון בעיצוב החוברת -->
+  <script src="macro-choice.js"></script>    <!-- בחירת מקור לכל מאקרו בארוחה -->
 <script src="vendor/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -474,6 +475,26 @@
     .food-log-macros { font-size:0.75rem; color:var(--muted); margin-top:1px; }
     .btn-del-food { background:none; border:none; color:#555; cursor:pointer; font-size:0.85rem; padding:2px 6px; border-radius:4px; flex-shrink:0; }
     .btn-del-food:hover { color:#ff7070; background:rgba(255,60,60,0.1); }
+    /* ── 🔀 בחירת מקור בתוך ארוחה ──
+       שורות לכל הרוחב ולא גלולות: שמות מזון בעברית ארוכים, ו-2–4 שורות
+       נכנסות בכל טלפון. הנבחר מסומן בווי ובמסגרת, לא בצבע בלבד. */
+    .mc-slot { margin:10px 0 12px; }
+    .mc-slot-h { display:flex; align-items:center; gap:7px; font-size:0.78rem; font-weight:900; color:#eee; margin-bottom:6px; }
+    .mc-slot-h i { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+    .mc-slot-h span { font-weight:400; color:#8a8f95; }
+    .mc-list { display:flex; flex-direction:column; gap:6px; }
+    .mc-opt { display:block; width:100%; min-height:48px; padding:9px 12px; border-radius:12px; text-align:right; cursor:pointer; font-family:'Heebo',sans-serif; color:#ddd; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); transition:background .2s,border-color .2s; }
+    .mc-opt.on { background:rgba(255,107,0,0.12); border-color:var(--orange); }
+    .mc-opt:disabled { cursor:default; }
+    .mc-opt:disabled:not(.on) { opacity:0.4; }
+    .mc-r1 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+    .mc-r1 b { font-size:0.88rem; font-weight:800; color:#fff; min-width:0; }
+    .mc-opt.on .mc-r1 b { color:var(--orange); }
+    .mc-q { font-size:0.76rem; color:#bbb; white-space:nowrap; flex-shrink:0; }
+    .mc-r2 { display:block; font-size:0.72rem; color:#8a8f95; margin-top:3px; }
+    .mc-d { color:#f0a24b; font-weight:800; }
+    .mc-d.less { color:#8a8f95; font-weight:700; }
+    .mc-note { color:#8a8f95; font-size:0.7rem; }
     /* ── פירוט תזונתי (מעקב "הערכים שלי") ── */
     .nbd { background:#0c0d0f; border:1px solid rgba(255,107,0,0.55); border-radius:18px; margin:0 0 14px; overflow:hidden; }
     .nbd-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:13px 14px 10px; background:rgba(255,255,255,0.025); border-bottom:1px solid rgba(255,255,255,0.06); }
@@ -5792,6 +5813,67 @@ ${foodList || 'אין פריטים'}
     renderNutriBody();
   }
 
+  /* ══ 🔀 בחירת מקור ══
+     פריט עם choices הוא קבוצה: המתאמן בוחר מקור אחד (חזה עוף / טונה /
+     שניצל), והכמויות כבר חושבו אצל המאמן כך שייתנו אותו חלבון. אין כאן
+     שום חיפוש במאגר — המספרים שהמאמן אישר הם המספרים שמוצגים ונרשמים.
+
+     הבחירה נשמרת במכשיר לפי שם (macro-choice.js) ונזכרת גם מחר: אנשים
+     אוכלים את אותם צהריים, ולכן הארוחה הרגילה היא לחיצה אחת. בפעם
+     הראשונה שום דבר לא מסומן מראש, כמו באופציות — הסימון הוא בחירה
+     מודעת. אחרי "אכלתי" הבחירה נגזרת מהיומן ולא מהמכשיר.
+     בלי הקובץ (מטמון ישן) הפריט מוצג כמו קודם, עם המקור הראשון. */
+  const SRC_DOT = { protein: '#4ade80', carbs: '#facc15', fat: '#f87171' };   // צבעי סיכום היום
+  let _srcPrefs = null, _srcPrefsFor = null;
+  function srcPrefs() {
+    if (_srcPrefs && _srcPrefsFor === currentEmail) return _srcPrefs;
+    _srcPrefsFor = currentEmail; _srcPrefs = {};
+    try { _srcPrefs = JSON.parse(localStorage.getItem('fj_src_' + currentEmail) || '{}') || {}; } catch (e) { _srcPrefs = {}; }
+    return _srcPrefs;
+  }
+  /* logRows: שורות היומן של הארוחה כשהיא סומנה; null = לפי מה שנבחר במכשיר */
+  function srcSlot(meal, item, logRows) {
+    if (!window.MC || !MC.hasChoices(item)) return null;
+    return {
+      srcs: MC.sources(item), role: MC.roleOf(item),
+      sel: logRows ? MC.pickFromLogs(item, logRows) : MC.pickIndex(item, srcPrefs()[MC.prefKey(meal, item)]),
+    };
+  }
+  function pickSource(mi, ii, si) {
+    const c = _mealCards[mi];
+    if (!c || c.isLogged || !window.MC) return;
+    const items = c.picked === 0 ? (c.meal.items || []) : ((c.vars[c.picked - 1] || {}).items || []);
+    const item = items[ii], src = item ? MC.sources(item)[si] : null;
+    if (!src) return;
+    const p = srcPrefs();
+    p[MC.prefKey(c.meal, item)] = src.food;
+    try { localStorage.setItem('fj_src_' + currentEmail, JSON.stringify(p)); } catch (e) {}
+    renderNutriBody();
+  }
+  /* הקבוצה בחלון הארוחה. כל מקור מציג את הכמות והקלוריות שלו; מקור
+     שמביא הרבה יותר קלוריות או שומן מהראשון (שניצל, סלמון) מציג את
+     ההפרש — רק החלבון משתווה, ואת השאר המתאמן צריך לראות. */
+  function srcSlotHtml(mi, ii, slot, locked) {
+    const { srcs, sel, role } = slot, base = srcs[0], he = MC.ROLE_HE[role];
+    const signed = (v, u) => '<span dir="ltr">' + (v > 0 ? '+' : '−') + Math.abs(v) + (u || '') + '</span>';
+    const rows = srcs.map((s, si) => {
+      const on = si === sel;
+      const dk = Math.round((+s.calories || 0) - (+base.calories || 0));
+      const df = Math.round((+s.fat || 0) - (+base.fat || 0));
+      const big = si > 0 && Math.abs(dk) >= Math.max(25, 0.1 * (+base.calories || 0));
+      const delta = big ? ` · <span class="mc-d${dk < 0 ? ' less' : ''}">${signed(dk)} קק"ל` +
+        (Math.abs(df) >= 3 ? ` · ${signed(df, 'g')} שומן` : '') + '</span>' : '';
+      return `<button class="mc-opt${on ? ' on' : ''}" ${locked ? 'disabled' : ''} aria-pressed="${on}" onclick="pickSource(${mi},${ii},${si})">
+          <span class="mc-r1"><b>${on ? '✓ ' : ''}${esc(s.food)}</b><span class="mc-q">${esc(s.quantity || '')}</span></span>
+          <span class="mc-r2">${Math.round(+s.calories || 0)} קק"ל · ${he} ${Math.round(+s[role] || 0)}g${delta}</span>
+        </button>`;
+    }).join('');
+    return `<div class="mc-slot">
+        <div class="mc-slot-h"><i style="background:${SRC_DOT[role]}"></i>${he}<span>· ${locked ? 'מה שנאכל' : 'מקור אחד לבחירה'}</span></div>
+        <div class="mc-list">${rows}</div>
+      </div>`;
+  }
+
   /* ══ פירוט תזונתי — כרטיס לכל ארוחה שנרשמה, ולסיכום היום ══
      בעיצוב של חוברת המתכונים: טבעת קלוריות, חלוקת המאקרו באחוזים
      וטבלת מרכיבים. הצבע הוא צבע המותג של המאמן (--orange, שהמיתוג
@@ -6046,7 +6128,20 @@ ${foodList || 'אין פריטים'}
                 ${vi===picked?'✓ ':''}${esc(v.label||('אופציה '+(vi+1)))}</button>`).join('')}
           </div>` : '';
         let tot = {cal:0,p:0,c:0,f:0};
+        /* 🔀 קבוצות בחירת מקור. אחרי הסימון הבחירה נקראת מהיומן של הארוחה,
+           ולפני שנבחר מקור הסכומים לפי המקור הראשון (srcMissing = התפקיד
+           של הקבוצה הראשונה שעוד לא נבחרה) */
+        const srcLogRows = isLogged ? (foodLogs || []).filter(l => l.meal_type === PLAN_PREFIX + meal.meal) : null;
+        let srcAny = false, srcMissing = null;
         const itemsHtml = items.map((item, ii) => {
+          const slot = srcSlot(meal, item, srcLogRows);
+          if (slot) {
+            srcAny = true;
+            if (slot.sel < 0 && !srcMissing) srcMissing = slot.role;
+            const s = slot.srcs[slot.sel >= 0 ? slot.sel : 0];
+            tot.cal += +s.calories || 0; tot.p += +s.protein || 0; tot.c += +s.carbs || 0; tot.f += +s.fat || 0;
+            return srcSlotHtml(mi, ii, slot, isLogged);
+          }
           const alt = altChoices[`${mi}_${ii}`];
           const dName = alt ? alt.name : (item.food||'');
           const dQty  = alt ? `${alt.grams}g` : (item.quantity||'');
@@ -6101,11 +6196,14 @@ ${foodList || 'אין פריטים'}
         /* כל מה שחושב כאן נשמר, כדי שהחלון ייבנה מאותו חישוב בדיוק —
            כולל חלופות שהמתאמן בחר ברמת הפריט. חישוב שני היה יכול
            להיפרד מהאריח ולהציג מספרים שונים באותו מסך. */
-        _mealCards[mi] = { meal, mi, isLogged, vars, pickKey, picked, hasChosen, tot, itemsHtml, pickedLabel };
+        _mealCards[mi] = { meal, mi, isLogged, vars, pickKey, picked, hasChosen, tot, itemsHtml, pickedLabel, srcAny, srcMissing };
         _mealShown.push(mi);
 
         const ic = mealIcon(meal.meal);
         const nOpts = vars.length + 1;
+        const srcBadge = srcAny && nOpts === 1;
+        /* ≈ = הסכום לפי המקור הראשון, כי עוד לא נבחר מקור */
+        const approx = srcMissing && !isLogged ? '≈ ' : '';
         return `<button onclick="openMealOptions(${mi})"
           aria-label="${esc(meal.meal)}${isLogged ? ' — נאכל' : ''}"
           style="text-align:center;cursor:pointer;font-family:'Heebo',sans-serif;min-height:112px;
@@ -6114,15 +6212,15 @@ ${foodList || 'אין פריטים'}
             border:1px solid ${isLogged ? 'rgba(74,222,128,0.5)' : 'rgba(255,255,255,0.09)'};">
           <div style="font-size:1.5rem;line-height:1;margin-bottom:5px;">${ic}</div>
           <div style="font-weight:900;font-size:0.92rem;color:${isLogged ? '#4ade80' : 'var(--gold)'};">${esc(meal.meal)}</div>
-          <div style="font-size:0.74rem;color:#999;margin-top:2px;">${Math.round(tot.cal)} קק"ל</div>
+          <div style="font-size:0.74rem;color:#999;margin-top:2px;">${approx}${Math.round(tot.cal)} קק"ל</div>
           <div style="display:inline-block;margin-top:7px;padding:3px 10px;border-radius:999px;
             font-size:0.68rem;font-weight:900;
             ${isLogged
               ? 'background:rgba(74,222,128,0.14);color:#4ade80;border:1px solid rgba(74,222,128,0.45);'
-              : nOpts > 1
+              : (nOpts > 1 || srcBadge)
                 ? 'background:rgba(255,107,0,0.14);color:var(--orange);border:1px solid rgba(255,107,0,0.45);'
                 : 'background:rgba(255,255,255,0.05);color:#999;border:1px solid rgba(255,255,255,0.12);'}">
-            ${isLogged ? '✓ נאכל' : nOpts > 1 ? nOpts + ' אפשרויות' : 'בחר וסמן'}
+            ${isLogged ? '✓ נאכל' : nOpts > 1 ? nOpts + ' אפשרויות' : srcBadge ? '🔀 בחירת מקורות' : 'בחר וסמן'}
           </div>
         </button>`;
       }).join('');
@@ -6399,7 +6497,13 @@ ${foodList || 'אין פריטים'}
   function mealOptionsModal() {
     const c = _mealCards[openMealIdx];
     if (!c) return '';
-    const { meal, mi, isLogged, vars, pickKey, picked, hasChosen, tot, itemsHtml } = c;
+    const { meal, mi, isLogged, vars, pickKey, picked, hasChosen, tot, itemsHtml, srcAny, srcMissing } = c;
+    /* ארוחה עם קבוצות מקור ובלי אופציות: הקבוצות הן הבחירה, ולכן אין
+       כפתור "אופציה 1" יחיד ואין הזמנה לאופציה 2. עם אופציות — קודם
+       האופציה, ואז המקורות שבתוכה. */
+    const needOpt = vars.length > 0 || !srcAny;
+    const optOk = !needOpt || hasChosen;
+    const canLog = optOk && !srcMissing;
     /* תיאור קצר לכל אפשרות — שני המזונות הראשונים. בלעדיו כל
        האפשרויות נראות זהות ואי אפשר לבחור בלי לפתוח כל אחת. */
     const brief = list => (list || []).slice(0, 2).map(x => esc(x.food || '')).filter(Boolean).join(' + ') +
@@ -6407,7 +6511,7 @@ ${foodList || 'אין פריטים'}
     const sumOf = list => (list || []).reduce((a, x) => ({
       cal: a.cal + (+x.calories || 0), p: a.p + (+x.protein || 0) }), { cal: 0, p: 0 });
 
-    const opts = [{ label: 'אופציה 1', items: meal.items || [] }, ...vars].map((v, vi) => {
+    const opts = !needOpt ? '' : [{ label: 'אופציה 1', items: meal.items || [] }, ...vars].map((v, vi) => {
       const st = sumOf(v.items);
       /* אי אפשר לסמן בלי לבחור. גם בארוחה עם אפשרות אחת הבחירה היא
          פעולה מודעת של המתאמן ולא משהו שקורה לו מאליו — אחרת לא ברור
@@ -6430,7 +6534,7 @@ ${foodList || 'אין פריטים'}
        כאן מוצגת אפשרות שנייה שאינה ניתנת לבחירה: היא מסבירה למה אין
        עוד, ומזמינה לפנות למאמן. המסגרת מקווקוות כדי שיהיה ברור מיד
        שזו הזמנה ולא אפשרות אמיתית. */
-    const inviteHtml = vars.length ? '' :
+    const inviteHtml = (vars.length || srcAny) ? '' :
       '<button onclick="closeMealOptions();openChat(\'private\')"' +
       ' style="width:100%;text-align:right;cursor:pointer;font-family:Heebo,sans-serif;' +
       ' margin-bottom:8px;padding:11px 13px;border-radius:12px;min-height:44px;' +
@@ -6452,7 +6556,8 @@ ${foodList || 'אין פריטים'}
             <div>
               <div style="font-size:1.35rem;line-height:1;">${mealIcon(meal.meal)}</div>
               <div style="font-weight:900;font-size:1rem;color:var(--orange);margin-top:4px;">${esc(meal.meal)}</div>
-              <div style="font-size:0.74rem;color:#999;">בחר אפשרות אחת</div>
+              <div style="font-size:0.74rem;color:#999;">${!srcAny ? 'בחר אפשרות אחת'
+                : vars.length ? 'בוחרים אפשרות, ואז מקור אחד מכל קבוצה' : 'בוחרים מקור אחד מכל קבוצה'}</div>
             </div>
             <button onclick="closeMealOptions()" aria-label="סגור"
               style="flex-shrink:0;width:36px;height:36px;border-radius:10px;cursor:pointer;
@@ -6460,30 +6565,33 @@ ${foodList || 'אין פריטים'}
                 color:#999;font-size:0.95rem;font-family:'Heebo',sans-serif;">✕</button>
           </div>
 
-          <div style="margin-top:12px;">${opts}${inviteHtml}</div>
+          ${(opts || inviteHtml) ? `<div style="margin-top:12px;">${opts}${inviteHtml}</div>` : ''}
 
-          <div style="border-top:1px solid rgba(255,255,255,0.07);padding-top:10px;">
+          <div style="border-top:1px solid rgba(255,255,255,0.07);padding-top:10px;${(opts || inviteHtml) ? '' : 'margin-top:12px;'}">
             ${itemsHtml}
             <div style="margin-top:10px;font-size:0.75rem;color:#888;display:flex;gap:12px;flex-wrap:wrap;">
               <span>סה"כ: <strong style="color:${isLogged ? '#4ade80' : 'var(--white)'}">${Math.round(tot.cal)}</strong> קק"ל</span>
               <span>חלבון: <strong style="color:var(--white)">${Math.round(tot.p)}g</strong></span>
               <span>פחמימה: <strong style="color:var(--white)">${Math.round(tot.c)}g</strong></span>
               <span>שומן: <strong style="color:var(--white)">${Math.round(tot.f)}g</strong></span>
+              ${srcMissing && !isLogged ? '<span class="mc-note">הסכום לפי המקור הראשון בכל קבוצה</span>' : ''}
             </div>
           </div>
 
-          <button ${(!isLogged && !hasChosen) ? 'disabled' : ''}
+          <button ${(!isLogged && !canLog) ? 'disabled' : ''}
             onclick="${isLogged ? `unlogMeal(${mi})` : `logMeal(${mi})`}"
             style="width:100%;margin-top:14px;min-height:48px;border-radius:12px;
               font-family:'Heebo',sans-serif;font-weight:900;font-size:0.95rem;
-              cursor:${(!isLogged && !hasChosen) ? 'not-allowed' : 'pointer'};
+              cursor:${(!isLogged && !canLog) ? 'not-allowed' : 'pointer'};
               background:${isLogged ? 'rgba(74,222,128,0.12)'
-                : (!hasChosen ? 'rgba(255,255,255,0.05)' : 'linear-gradient(135deg,var(--orange),#FF8C00)')};
+                : (!canLog ? 'rgba(255,255,255,0.05)' : 'linear-gradient(135deg,var(--orange),#FF8C00)')};
               border:1px solid ${isLogged ? 'rgba(74,222,128,0.5)'
-                : (!hasChosen ? 'rgba(255,255,255,0.12)' : 'transparent')};
-              color:${isLogged ? '#4ade80' : (!hasChosen ? '#777' : '#fff')};">
+                : (!canLog ? 'rgba(255,255,255,0.12)' : 'transparent')};
+              color:${isLogged ? '#4ade80' : (!canLog ? '#777' : '#fff')};">
             ${isLogged ? '✓ נרשם — בטל סימון'
-              : (!hasChosen ? 'בחר אפשרות כדי לסמן' : '✓ אכלתי את זה')}
+              : !optOk ? 'בחר אפשרות כדי לסמן'
+              : srcMissing ? 'קודם בוחרים מקור ' + (window.MC ? MC.ROLE_HE[srcMissing] : '')
+              : '✓ אכלתי את זה'}
           </button>
         </div>
       </div>`;
@@ -6608,7 +6716,15 @@ ${foodList || 'אין פריטים'}
     const _vars = meal.variants || [];
     const _picked = _vars.length ? (mealPick[today + '__' + mi] || 0) : 0;
     const _items = _picked === 0 ? (meal.items || []) : (_vars[_picked - 1].items || []);
+    /* 🔀 קבוצת מקור נרשמת כמקור שנבחר: השם, הגרמים והערכים שלו. בלי
+       בחירה לא רושמים — הכפתור חסום ממילא, וזו רק הגנה. */
+    let _srcMissing = null;
     const inserts = _items.map((item,ii) => {
+      const slot = srcSlot(meal, item, null);
+      if (slot) {
+        if (slot.sel < 0) { _srcMissing = _srcMissing || slot.role; return null; }
+        return Object.assign({ client_email: currentEmail, log_date: today, meal_type: mealKey }, MC.logRow(item, slot.sel));
+      }
       const alt = _picked === 0 ? altChoices[`${mi}_${ii}`] : null;
       return {
         client_email: currentEmail, log_date: today, meal_type: mealKey,
@@ -6619,7 +6735,8 @@ ${foodList || 'אין פריטים'}
         carbs:     Math.round((alt ? alt.carbs    : (+item.carbs||0))*10)/10,
         fat:       Math.round((alt ? alt.fat      : (+item.fat||0))*10)/10,
       };
-    }).filter(i=>i.food_name);
+    }).filter(i=>i && i.food_name);
+    if (_srcMissing) { showDashToast('קודם בוחרים מקור ' + MC.ROLE_HE[_srcMissing]); return; }
     if (!inserts.length) return;
     _mealLogBusy = true;
     const { data, error } = await sb.from('food_logs').insert(inserts).select();

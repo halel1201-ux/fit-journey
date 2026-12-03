@@ -570,6 +570,7 @@
 
 <!-- עורך התזונה משותף עם פאנל המאמן: כל פיצ׳ר שנוסף שם מופיע גם כאן. -->
 <script src="plan-prompt.js"></script>
+<script src="macro-choice.js"></script>  <!-- בחירת מקור לכל מאקרו — הליבה המשותפת -->
 <script src="nutrition-editor.js"></script>
 <script src="freelancer-terms.js"></script>
 <script>
@@ -953,6 +954,8 @@
     return `${eqG}g`;
   }
   function addAltFromChip(mi, foodName, category) {
+    /* כמו בפאנל המאמן: עם בחירת מקור הצ'יפ מוסיף מקור עם כמות שקולה */
+    if (typeof MC === 'object' && typeof addChoiceFromChip === 'function') { addChoiceFromChip(mi, foodName, category); return; }
     const meal = nutritionPlan[mi];
     if (!meal) return;
     const ii = getDominantItemIdx(mi, category);
@@ -4045,6 +4048,8 @@ ${hasFile ? '' : `4. התאם כמויות וערכים מדויקים למשק�
     renderNutritionEditor();
   }
   function addAlt(mi, ii, foodId, foodName) {
+    /* כמו בפאנל המאמן: מה שנבחר נכנס כמקור לבחירה ולא כשם בלבד */
+    if (typeof MC === 'object' && typeof addChoice === 'function') { hideAltSuggAdmin(); addChoice(mi, ii, foodName); return; }
     const item = nutritionPlan[mi].items[ii];
     if (!item.alternatives) item.alternatives = [];
     if (!item.alternatives.some(a => a.name === foodName))

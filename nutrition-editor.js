@@ -161,6 +161,7 @@
     syncVariableMenu();   // תפריט עם אופציות מדליק את הסוויץ' מעצמו
     const el = document.getElementById('nutrition-editor');
     if (!el) return;
+    if (mcOk()) ensureSrcCss();
     if (!nutritionPlan.length) { el.innerHTML='<div style="color:#444;font-size:0.85rem;padding:8px 0;">אין ארוחות עדיין — לחץ + הוסף ארוחה</div>'; return; }
 
     const totCal  = planSum('calories');
@@ -197,6 +198,7 @@
       <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:0.8rem;font-weight:700;color:#7ec8ff;">
         <input type="checkbox" ${variableMenu?'checked':''} onchange="toggleVariableMenu()"/> 🔀 תפריט משתנה</label>
       <span style="font-size:0.72rem;color:#777;">כמה אופציות לארוחה — המתאמן בוחר אחת ביום</span>
+      ${mcOk() && legacyItems().length ? `<button class="btn-sm btn-outline" style="font-size:0.72rem;border-color:rgba(255,107,0,0.5);color:var(--orange);" title="כל החלופות הישנות בתפריט הופכות למקורות לבחירה עם כמויות שקולות" onclick="convertAllLegacy()">⚡ הפוך את כל החלופות</button>` : ''}
       ${_mergeUndo ? `<button class="btn-sm btn-outline" style="margin-inline-start:auto;font-size:0.72rem;border-color:rgba(248,113,113,0.5);color:#f87171;" onclick="undoMerge()">↩ בטל איחוד</button>` : ''}
       ${(() => { const ks = mergeableKinds(); if (!ks.length) return '';
         const lbl = k => (MEAL_KINDS.find(x => x[0] === k) || [, k])[1];
@@ -227,21 +229,38 @@
           <div>${(meal.items||[]).map((item,ii)=>itemRow(mi,ii,item)).join('')}</div>
           <button class="add-link" onclick="addItem(${mi})">+ הוסף מזון</button>
           ${variableMenu ? variantBlock(mi, meal) : ''}
-          ${(meal.items||[]).length ? `
+          ${mealChipsBlock(mi, meal)}
+        </div>
+      </div>`).join('');
+  }
+  /* הצ'יפים שמתחת לארוחה. עם בחירת מקור כל צ'יפ מוסיף מקור לפריט
+     המוביל של המאקרו; בלי הקובץ (מטמון ישן) — החלופות כמו קודם. */
+  function mealChipsBlock(mi, meal) {
+    if (!(meal.items || []).length) return '';
+    if (!mcOk()) return `
           <div class="meal-alts">
             <div style="font-size:0.78rem;font-weight:700;color:#60b4ff;margin-bottom:8px;">חלופות לארוחה זו:</div>
             ${renderChipsRow(mi,'protein','חלבון')}
             ${renderChipsRow(mi,'carbs','פחמימה')}
             ${renderChipsRow(mi,'fat','שומן')}
-          </div>` : ''}
-        </div>
-      </div>`).join('');
+          </div>`;
+    const rows = srcChipsRow(mi, 'protein', 'חלבון') + srcChipsRow(mi, 'carbs', 'פחמימה') + srcChipsRow(mi, 'fat', 'שומן');
+    if (!rows) return '';
+    return `
+          <div class="meal-alts">
+            <div style="font-size:0.78rem;font-weight:700;color:#60b4ff;margin-bottom:8px;">הוסף מקור בלחיצה:</div>
+            ${rows}
+          </div>`;
   }
   function itemRow(mi, ii, item) {
     const exp=item._exp||false, unitName=item._unit||'גרם', qty=item._qty!=null?item._qty:(unitName==='גרם'?100:1);
     const units=getUnitsForFood(item.food), selUnit=units.find(u=>u.name===unitName)||units[0];
     const totalG=selUnit?Math.round(qty*selUnit.grams*10)/10:qty;
     const altOpen=item._altOpen||false, alts=item.alternatives||[];
+    /* פריט עם מקורות לבחירה מקבל את פאנל המקורות. פריט עם חלופות
+       ישנות (שמות בלבד) ממשיך לראות אותן כמו קודם, עם כפתור המרה. */
+    const hasSrc = mcOk() && MC.hasChoices(item), nSrc = hasSrc ? MC.sources(item).length : 0;
+    const legacyPanel = !mcOk() || (alts.length > 0 && !hasSrc);
     const unitPicker=exp?`
       <div style="background:rgba(255,107,0,0.06);border:1px solid rgba(255,107,0,0.2);border-radius:8px;padding:8px 12px;margin-top:4px;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -254,9 +273,10 @@
           <span style="font-size:0.82rem;color:var(--orange);font-weight:700;">= ${totalG}g</span>
         </div>
       </div>`:'' ;
-    const altPanel=altOpen?`
+    const altPanel=!altOpen?'':!legacyPanel?srcPanelHtml(mi, ii):`
       <div style="background:rgba(96,180,255,0.04);border:1px solid rgba(96,180,255,0.2);border-radius:8px;padding:10px 12px;margin-top:5px;">
-        <div style="font-size:0.75rem;color:#60b4ff;font-weight:700;margin-bottom:8px;">🔄 חלופות לפריט זה:</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.75rem;color:#60b4ff;font-weight:700;margin-bottom:8px;">🔄 חלופות לפריט זה:
+          ${mcOk() ? `<button onclick="convertLegacyAlts(${mi},${ii})" title="כל חלופה הופכת למקור עם כמות שקולה, והמתאמן בוחר ביניהם" style="margin-inline-start:auto;padding:3px 10px;background:rgba(255,107,0,0.12);border:1px solid rgba(255,107,0,0.45);border-radius:6px;color:var(--orange);cursor:pointer;font-size:0.72rem;font-weight:800;font-family:'Heebo',sans-serif;">⚡ הפוך לבחירת מקור</button>` : ''}</div>
         ${alts.length?alts.map((a,ai)=>{
           const _af=findFood(a.name)||(a.food_id?allFoodItems.find(f=>f.id===a.food_id):null);
           const _eqG=(_af&&_af.calories&&item.calories)?Math.round(item.calories/_af.calories*100):null;
@@ -274,16 +294,16 @@
         <div style="position:relative;margin-top:6px;">
           <input type="text" id="alt-inp-${mi}-${ii}" placeholder="הוסף חלופה — חפש מאכל..." autocomplete="off"
             style="width:100%;padding:7px 10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.8rem;outline:none;"
-            oninput="showAltSuggCoach(this,${mi},${ii})"
-            onfocus="showAltSuggCoach(this,${mi},${ii})"
-            onblur="setTimeout(hideAltSuggCoach,160)"/>
+            oninput="(typeof showAltSuggCoach==='function'?showAltSuggCoach:showAltSuggAdmin)(this,${mi},${ii})"
+            onfocus="(typeof showAltSuggCoach==='function'?showAltSuggCoach:showAltSuggAdmin)(this,${mi},${ii})"
+            onblur="setTimeout(typeof hideAltSuggCoach==='function'?hideAltSuggCoach:hideAltSuggAdmin,160)"/>
           <div id="alt-sugg-${mi}-${ii}" style="display:none;position:absolute;top:calc(100% + 2px);right:0;left:0;background:#1e1e1e;border:1px solid rgba(96,180,255,0.3);border-radius:8px;z-index:700;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,0.7);max-height:340px;overflow-y:auto;"></div>
         </div>
-      </div>`:'' ;
+      </div>`;
     return `<div style="margin-bottom:6px;">
       <div class="item-row" id="item-${mi}-${ii}">
         <div style="display:flex;align-items:center;gap:3px;min-width:0;">
-          <input value="${esc(item.food)}" oninput="nutritionPlan[${mi}].items[${ii}].food=this.value;showFoodSuggCoach(this,${mi},${ii});nutriTouched()" onblur="setTimeout(hideFoodSuggCoach,160)" autocomplete="off" placeholder="מזון" style="flex:1;min-width:0;padding:6px 8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.8rem;outline:none;"/>
+          <input value="${esc(item.food)}" oninput="nutritionPlan[${mi}].items[${ii}].food=this.value;(typeof showFoodSuggCoach==='function'?showFoodSuggCoach:showFoodSuggAdmin)(this,${mi},${ii});nutriTouched()" onblur="setTimeout(typeof hideFoodSuggCoach==='function'?hideFoodSuggCoach:hideFoodSuggAdmin,160)" autocomplete="off" placeholder="מזון" style="flex:1;min-width:0;padding:6px 8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.8rem;outline:none;"/>
           <button onclick="toggleItemExpand(${mi},${ii})" style="padding:3px 7px;background:${exp?'rgba(255,107,0,0.2)':'rgba(255,255,255,0.04)'};border:1px solid ${exp?'rgba(255,107,0,0.45)':'rgba(255,255,255,0.1)'};border-radius:5px;color:${exp?'var(--orange)':'#666'};cursor:pointer;font-size:0.65rem;flex-shrink:0;">${exp?'▲':'▼'}</button>
         </div>
         <div class="mi-cell"><label>כמות</label><input value="${esc(item.quantity)}" oninput="onQuantityInput(${mi},${ii},this.value)" placeholder="כמות"/></div>
@@ -291,7 +311,9 @@
         <div class="mi-cell"><label>חלבון</label><input value="${item.protein||''}"  oninput="nutritionPlan[${mi}].items[${ii}].protein=+this.value;nutriTouched()"  placeholder="P"   type="number"/></div>
         <div class="mi-cell"><label>פחמימה</label><input value="${item.carbs||''}"    oninput="nutritionPlan[${mi}].items[${ii}].carbs=+this.value;nutriTouched()"    placeholder="C"   type="number"/></div>
         <div class="mi-cell"><label>שומן</label><input value="${item.fat||''}"      oninput="nutritionPlan[${mi}].items[${ii}].fat=+this.value;nutriTouched()"      placeholder="F"   type="number"/></div>
-        <button onclick="toggleItemAlt(${mi},${ii})" style="padding:3px 7px;background:${altOpen||alts.length?'rgba(96,180,255,0.12)':'rgba(255,255,255,0.04)'};border:1px solid ${altOpen||alts.length?'rgba(96,180,255,0.4)':'rgba(255,255,255,0.1)'};border-radius:5px;color:${altOpen||alts.length?'#60b4ff':'#555'};cursor:pointer;font-size:0.65rem;flex-shrink:0;" title="הוסף חלופות">🔄${alts.length?' '+alts.length:''}</button>
+        ${hasSrc
+          ? `<button onclick="toggleItemAlt(${mi},${ii})" style="padding:3px 7px;background:rgba(255,107,0,0.14);border:1px solid rgba(255,107,0,0.5);border-radius:5px;color:var(--orange);cursor:pointer;font-size:0.65rem;font-weight:800;flex-shrink:0;" title="${nSrc} מקורות לבחירת המתאמן">🔀 ${nSrc}</button>`
+          : `<button onclick="toggleItemAlt(${mi},${ii})" style="padding:3px 7px;background:${altOpen||alts.length?'rgba(96,180,255,0.12)':'rgba(255,255,255,0.04)'};border:1px solid ${altOpen||alts.length?'rgba(96,180,255,0.4)':'rgba(255,255,255,0.1)'};border-radius:5px;color:${altOpen||alts.length?'#60b4ff':'#555'};cursor:pointer;font-size:0.65rem;flex-shrink:0;" title="${alts.length || !mcOk() ? 'הוסף חלופות' : 'מקורות לבחירת המתאמן'}">🔄${alts.length?' '+alts.length:''}</button>`}
         <button class="btn-sm btn-red" onclick="removeItem(${mi},${ii})">✕</button>
       </div>
       ${unitPicker}${altPanel}
@@ -603,6 +625,8 @@
        שומר. עכשיו השם נשמר והמאקרו מתאפס לעריכה ידנית, כדי שאפשר
        יהיה להשתמש גם במזון שאינו במאגר. */
     v.items[ii] = { ...it, food: name, role, quantity: '', calories: 0, protein: 0, carbs: 0, fat: 0, manual: true };
+    /* המזון הוחלף, ולכן המקורות של הפריט הקודם כבר לא שווי ערך לו */
+    delete v.items[ii].choices; delete v.items[ii].eq;
     renderNutritionEditor(); nutriTouched();
     /* מזון שאינו במאגר — מציעים להוסיף אותו פעם אחת, ואז הוא זמין
        בכל תפריט עתידי במקום למלא אותו ידנית שוב ושוב. */
@@ -716,6 +740,7 @@
                    style="width:58px;padding:4px 6px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:6px;color:#fff;font-family:'Heebo';font-size:0.72rem;"/>`
               : `<span style="font-size:0.72rem;color:var(--gold);min-width:62px;">${esc(it.quantity || '—')}</span>
                  <span style="font-size:0.68rem;color:#777;">${Math.round(it.calories || 0)}קל׳</span>`}
+            ${mcOk() && MC.hasChoices(it) ? `<span style="font-size:0.66rem;color:var(--orange);font-weight:700;" title="המקורות הועתקו מהארוחה הבסיסית · עורכים אותם שם">· ${MC.sources(it).length} מקורות</span>` : ''}
           </div>`;
         }).join('')}
       </div>`;
@@ -770,6 +795,569 @@
       carbs: Math.round(fd.carbs * f * 10) / 10, fat: Math.round(fd.fat * f * 10) / 10 };
     renderNutritionEditor(); nutriTouched();
     toast(`השומן הופחת ל-${newG} גרם ✓`, 'ok');
+  }
+
+  /* ═══ 🔀 בחירת מקור — פאנל המאמן ═══
+     לכל פריט שהוא מקור של מאקרו (חזה עוף, אורז, טחינה) המאמן מוסיף
+     2–3 מקורות נוספים, והמתאמן בוחר אחד מהם בכל ארוחה. הכמויות
+     מחושבות לאותה כמות מהמאקרו של הקבוצה (macro-choice.js), ומה
+     שהמאמן מקליד בעצמו ננעל ולא מחושב מחדש.
+
+     הפאנל יושב במקום פאנל ה-🔄 של הפריט, שהיה עד עכשיו רשימת שמות
+     בלבד: בלי כמות שקולה, בלי ערכים שמורים, ובלי שהמתאמן יראה אותה
+     בכלל עד שלחץ על כפתור קטן. פריט עם חלופות ישנות ממשיך להציג
+     אותן כמו קודם, עם כפתור המרה.
+
+     הכול כאן ולא בפאנל המאמן, כדי שגם האדמין יקבל את זה. כל עזר
+     שקיים רק בפאנל אחד (foodKosherType) נבדק לפני שימוש. */
+  const mcOk = () => typeof MC === 'object' && !!MC;
+  const SRC_COL = { protein: '#4ade80', carbs: '#60a5fa', fat: '#facc15' };   // צבעי סרגל המאקרו שלמעלה
+  const SRC_NUM = ['①', '②', '③', '④'];
+  const kosherFn = () => (typeof foodKosherType === 'function' ? foodKosherType : null);
+  const pluralFn = () => (typeof unitDisplay === 'function' ? unitDisplay : null);
+  const foodPool = () => (typeof getMergedFoodList === 'function' ? getMergedFoodList() : (allFoodItems || [])) || [];
+  const srcR1 = v => Math.round((+v || 0) * 10) / 10;
+  function srcSay(msg, type) { if (typeof toast === 'function') toast(msg, type || 'err'); }
+
+  /* מידות ביתיות למזון — רק ספציפיות: מהטבלה (גם לפי תחילת השם, כמו
+     formatChipQty), ואחרת מהמידות שבמאגר. בלי המידות הכלליות, שהיו
+     מייצרות "6.5 כף לחם". */
+  function householdUnitsFor(name) {
+    const map = (typeof FOOD_UNITS_MAP !== 'undefined' && FOOD_UNITS_MAP) || {};
+    let spec = map[name];
+    if (!spec) {
+      const k = Object.keys(map).find(x => String(name || '').startsWith(x));
+      spec = k ? map[k] : null;
+    }
+    if (spec) return spec.filter(u => u.name !== 'גרם');
+    const fd = (allFoodItems || []).find(f => f.name === name);
+    const out = [];
+    if (fd) {
+      if (fd.unit_g)    out.push({ name: 'יחידה', grams: +fd.unit_g });
+      if (fd.tbsp_g)    out.push({ name: 'כף',    grams: +fd.tbsp_g });
+      if (fd.tsp_g)     out.push({ name: 'כפית',  grams: +fd.tsp_g });
+      if (fd.cup_g)     out.push({ name: 'כוס',   grams: +fd.cup_g });
+      if (fd.portion_g && !out.some(u => u.grams === +fd.portion_g)) out.push({ name: 'מנה', grams: +fd.portion_g });
+    }
+    return out;
+  }
+  /* לקריאת כמות שהמאמן הקליד ("2 כפות") מותרות גם המידות הכלליות —
+     עדיף מספר סביר מאשר לבקש ממנו להקליד ערכים. */
+  function qtyUnitsFor(name) {
+    const own = householdUnitsFor(name);
+    const all = typeof getUnitsForFood === 'function' ? (getUnitsForFood(name) || []) : [];
+    return own.concat(all.filter(u => !own.some(o => o.name === u.name)));
+  }
+  function srcFood(name) {
+    const fd = typeof findFood === 'function' ? findFood(name) : null;
+    return fd && (+fd.calories > 0 || +fd.protein > 0) ? fd : null;
+  }
+  /* מה ש-syncChoices צריך כדי לבנות מקור מחדש */
+  function srcLookup(name) {
+    const fd = srcFood(name);
+    return fd ? { food: fd, units: householdUnitsFor(fd.name), plural: pluralFn() } : null;
+  }
+
+  /* מזון לפי מה שהמאמן הקליד. findFood לוקח את ההתאמה הראשונה במאגר,
+     ולכן "טונה" נתנה "טונה בשמן". כאן, מבין כל השמות שמכילים את המילה,
+     עולה מי שבאמת מקור של המאקרו ודומה לבסיס — "טונה במים". */
+  function resolveSourceFood(token, base, role) {
+    const key = MC.norm(token);
+    if (!key) return null;
+    const pool = foodPool().filter(f => f && f.name && (+f.calories > 0 || +f.protein > 0));
+    const exact = pool.find(f => MC.norm(f.name) === key);
+    if (exact) return exact;
+    const cands = pool.filter(f => MC.norm(f.name).includes(key));
+    if (!cands.length) return srcFood(token);
+    const score = f => ((+f[role] || 0) >= MC.ROLE_MIN[role] ? 4 : 0) +
+      (MC.norm(f.name).startsWith(key) ? 2 : 0) +
+      (typeof macroScore === 'function' ? macroScore(base, f) : 0);
+    return cands.sort((a, b) => score(b) - score(a) || a.name.length - b.name.length)[0];
+  }
+
+  const srcItem = (mi, ii) => ((nutritionPlan[mi] || {}).items || [])[ii];
+  const srcAt = (mi, ii, k) => { const it = srcItem(mi, ii); return it ? MC.sources(it)[k] : null; };
+
+  /* ── הוספת מקור ──
+     מחזיר true, או סיבה כשלא נוסף (להודעה המרוכזת של הוספה מרובה):
+     full · dup · kosher · weak · missing · nobase */
+  function addChoice(mi, ii, name, opts) {
+    opts = opts || {};
+    if (!mcOk() || !requireEdit()) return false;
+    const meal = nutritionPlan[mi], item = srcItem(mi, ii);
+    const raw = String(name || '').trim();
+    if (!item || !raw) return false;
+    if (!String(item.food || '').trim()) { if (!opts.quiet) srcSay('קודם ממלאים את המזון הראשי של השורה'); return 'nobase'; }
+    /* פריט עם חלופות ישנות עובר קודם לבחירת מקור, כדי שלא יחזיק את
+       שתי השיטות יחד — המתאמן היה רואה רק אחת מהן. */
+    if ((item.alternatives || []).length && !MC.hasChoices(item)) convertItemLegacy(item, meal.items || []);
+    const srcs = MC.sources(item);
+    if (srcs.length >= MC.MAX_SOURCES) { if (!opts.quiet) srcSay('עד 4 מקורות לבחירה'); return 'full'; }
+    const role = itemRole(item);
+    /* "2 ביצים + 100 גרם קוטג׳" הוא שילוב ולא מזון אחד: נכנס כמקור
+       ידני שהמאמן ממלא, ולא מותאם בטעות למזון קצר מהמאגר. שם מדויק
+       מהמאגר קודם לבדיקה, כי גם בו יש ספרות ("קוטג׳ 5% שומן"). */
+    const exact = foodPool().find(f => f && f.name && MC.norm(f.name) === MC.norm(raw));
+    const combo = !exact && (/\+/.test(raw) || /^\s*\d/.test(raw) || /\d\s*(?:גרם|גר['׳]?|g)(?![֐-׿A-Za-z])/i.test(raw));
+    const fd = exact || (combo ? null : resolveSourceFood(raw, item, role));
+    if (!fd && opts.noManual) return 'missing';
+    const nm = fd ? fd.name : raw;
+    if (srcs.some(s => MC.norm(s.food) === MC.norm(nm))) { if (!opts.quiet) srcSay(`"${nm}" כבר ברשימה`); return 'dup'; }
+    const kt = kosherFn();
+    if (MC.kosherClash(meal.items, nm, kt, ii)) {
+      if (opts.quiet) return 'kosher';
+      const mine = kt(nm) === 'dairy' ? 'חלבי' : 'בשרי', other = kt(nm) === 'dairy' ? 'בשרי' : 'חלבי';
+      /* לא חסימה: לא כל מתאמן שומר כשרות, והמאמן יודע את זה */
+      if (!confirm(`"${nm}" ${mine}, ובארוחה הזאת יש מקור ${other}.` + String.fromCharCode(10, 10) +
+                   'להוסיף בכל זאת? (מתאים רק למתאמן שלא שומר כשרות)')) return 'kosher';
+    }
+    let c;
+    if (fd) {
+      c = MC.buildChoice(item, fd, role, householdUnitsFor(fd.name), pluralFn());
+      if (!c) {
+        if (!opts.quiet) srcSay((+item[role] || 0) > 0
+          ? `ב"${fd.name}" אין מספיק ${ROLE_LABEL[role]} כדי לשמש מקור ${ROLE_LABEL[role]}`
+          : `בפריט הראשי אין ${ROLE_LABEL[role]} לחשב לפיו`);
+        return 'weak';
+      }
+    } else {
+      c = { food: nm, quantity: '', g: 0, calories: 0, protein: 0, carbs: 0, fat: 0, lock: true };
+    }
+    if (!MC.hasChoices(item)) item.eq = +item[role] || 0;
+    item.role = role;
+    item.choices = (item.choices || []).filter(x => x && String(x.food || '').trim()).concat([c]);
+    item._altOpen = true;
+    if (!opts.noRender) { renderNutritionEditor(); nutriTouched(); }
+    if (!fd && !opts.quiet) srcSay(`"${nm}" לא במאגר · ממלאים כמות וערכים ידנית`);
+    return true;
+  }
+
+  /* כמה מקורות בבת אחת: "טונה / שניצל / סלמון" ואנטר. מה שלא נמצא
+     מדווח בהודעה אחת במקום להיכנס כשורה ריקה. */
+  function addChoicesFromText(mi, ii, text) {
+    /* שם שלם מהמאגר לא מפוצל, גם אם יש בו פסיק ("…120 ג׳, תנובה") */
+    if (mcOk() && foodPool().some(f => f && f.name && MC.norm(f.name) === MC.norm(text))) { addChoice(mi, ii, text); return; }
+    const parts = String(text || '').split(/\s*(?:\/|,|\sאו\s)\s*/).map(s => s.trim()).filter(Boolean);
+    if (!parts.length) return;
+    if (parts.length === 1) { addChoice(mi, ii, parts[0]); return; }
+    let added = 0;
+    const why = { missing: [], kosher: [], weak: [], dup: [], full: [] };
+    for (const p of parts) {
+      const r = addChoice(mi, ii, p, { quiet: true, noRender: true, noManual: true });
+      if (r === true) added++;
+      else if (why[r]) why[r].push(p);
+    }
+    renderNutritionEditor(); nutriTouched();
+    const notes = [];
+    if (why.missing.length) notes.push('לא נמצאו במאגר: ' + why.missing.join(', '));
+    if (why.weak.length)    notes.push('לא מקור מתאים: ' + why.weak.join(', '));
+    if (why.kosher.length)  notes.push('מתנגשים בכשרות: ' + why.kosher.join(', '));
+    if (why.full.length)    notes.push('אין מקום (עד 4): ' + why.full.join(', '));
+    srcSay((added ? `✓ נוספו ${added} מקורות` : 'לא נוסף אף מקור') + (notes.length ? ' · ' + notes.join(' · ') : ''),
+      notes.length ? 'err' : 'ok');
+  }
+
+  function removeChoice(mi, ii, k) {
+    const item = srcItem(mi, ii), c = srcAt(mi, ii, k);
+    if (!item || !c || c.base) return;
+    item.choices = (item.choices || []).filter(x => x !== c);
+    if (!item.choices.length) { delete item.choices; delete item.eq; }
+    renderNutritionEditor(); nutriTouched();
+  }
+
+  /* עריכה ידנית נועלת את המקור. כמות שמתפרשת לגרמים מחשבת את הערכים
+     מהמאגר; אחרת המאמן מקליד גם אותם. בלי רינדור מחדש — רק השדות
+     שהשתנו מתעדכנים, כדי שהסמן יישאר בשדה. */
+  function setChoiceQty(mi, ii, k, val) {
+    const c = srcAt(mi, ii, k);
+    if (!c || c.base) return;
+    c.quantity = val; c.lock = true;
+    const fd = srcFood(c.food);
+    const g = MC.qtyGrams(val, fd ? qtyUnitsFor(fd.name) : null, pluralFn());
+    if (g) {
+      c.g = Math.round(g);
+      if (fd) {
+        Object.assign(c, MC.macrosFor(fd, g));
+        ['calories', 'protein', 'carbs', 'fat'].forEach(key => {
+          const el = document.getElementById(`srcv-${mi}-${ii}-${k}-${key}`);
+          if (el) el.value = c[key] || '';
+        });
+      }
+    }
+    patchSrcMeta(mi, ii, k);
+    nutriTouched();
+  }
+  function setChoiceMacro(mi, ii, k, key, val) {
+    const c = srcAt(mi, ii, k);
+    if (!c || c.base) return;
+    c[key] = +val || 0; c.lock = true;
+    patchSrcMeta(mi, ii, k);
+    nutriTouched();
+  }
+  /* ↺ — חזרה לחישוב האוטומטי */
+  function unlockChoice(mi, ii, k) {
+    const item = srcItem(mi, ii), c = srcAt(mi, ii, k);
+    if (!item || !c || c.base) return;
+    const fd = srcFood(c.food);
+    const nc = fd && MC.buildChoice(item, fd, itemRole(item), householdUnitsFor(fd.name), pluralFn());
+    if (!nc) { srcSay(fd ? `אי אפשר לחשב את "${c.food}" לפי ${ROLE_LABEL[itemRole(item)]}` : `"${c.food}" לא במאגר · נשאר ידני`); return; }
+    item.choices = item.choices.map(x => x === c ? nc : x);
+    renderNutritionEditor(); nutriTouched();
+  }
+
+  /* ⭐ ראשי — המקור הופך לבסיס, והבסיס הקודם לאחד המקורות.
+     הבסיס הקודם נשמר בדיוק בכמות שלו (בלי עיגול מחדש), ולכן שתי
+     לחיצות מחזירות את המצב המקורי. הוא אינו ננעל: כשהמאמן ישנה את
+     הכמות של הבסיס החדש, גם הוא יזוז איתו. */
+  function makePrimary(mi, ii, k) {
+    if (!requireEdit()) return;
+    const item = srcItem(mi, ii), c = srcAt(mi, ii, k);
+    if (!item || !c || c.base) return;
+    const role = itemRole(item);
+    const g = MC.qtyGrams(item.quantity, qtyUnitsFor(item.food), pluralFn());
+    const old = { food: item.food || '', quantity: item.quantity || '',
+      calories: +item.calories || 0, protein: +item.protein || 0, carbs: +item.carbs || 0, fat: +item.fat || 0 };
+    if (g) old.g = Math.round(g);
+    item.choices = item.choices.map(x => x === c ? old : x);
+    item.food = c.food; item.quantity = c.quantity;
+    item.calories = +c.calories || 0; item.protein = +c.protein || 0;
+    item.carbs = +c.carbs || 0; item.fat = +c.fat || 0;
+    delete item._unit; delete item._qty; item._exp = false;
+    item.role = role; item.eq = +item[role] || 0;
+    renderNutritionEditor(); nutriTouched();
+  }
+
+  /* לפי איזה מאקרו משווים. נחוץ למזון שהמאקרו הדומיננטי שלו לא חד —
+     ביצים, סלמון, חמאת בוטנים. */
+  function setSrcRole(mi, ii, role) {
+    const item = srcItem(mi, ii);
+    if (!item || !MC.ROLES.includes(role)) return;
+    item.role = role;
+    item.eq = -1;   // מכריח חישוב מחדש של כל מה שלא נעול
+    const before = MC.sources(item).filter(s => !s.base && !s.lock);
+    const n = MC.syncChoices(item, srcLookup);
+    renderNutritionEditor(); nutriTouched();
+    const bad = before.length - n;
+    if (bad > 0) srcSay(`${bad} מקורות לא מתאימים כמקור ${ROLE_LABEL[role]} · כדאי להסיר או לערוך אותם`);
+  }
+
+  /* ── העתקה והדבקה של רשימת מקורות ──
+     רשימת החלבון של הצהריים מגיעה לערב בשתי לחיצות. בהדבקה כל כמות
+     מחושבת מחדש לפי הבסיס של הפריט שאליו מדביקים. */
+  let _srcClip = null;
+  function copySources(mi, ii) {
+    const item = srcItem(mi, ii);
+    if (!item || !MC.hasChoices(item)) return;
+    _srcClip = MC.sources(item).filter(s => !s.base).map(s => JSON.parse(JSON.stringify(s)));
+    renderNutritionEditor();
+    srcSay(`📋 ${_srcClip.length} מקורות הועתקו · אפשר להדביק בכל פריט`, 'ok');
+  }
+  function pasteSources(mi, ii) {
+    const item = srcItem(mi, ii);
+    if (!item || !_srcClip || !_srcClip.length || !requireEdit()) return;
+    let added = 0, skipped = 0;
+    for (const c of _srcClip) {
+      let r;
+      if (c.lock && !srcFood(c.food)) {
+        /* מקור ידני שאינו במאגר עובר כמו שהוא */
+        if (MC.sources(item).length >= MC.MAX_SOURCES || MC.sources(item).some(s => MC.norm(s.food) === MC.norm(c.food))) r = 'skip';
+        else {
+          if (!MC.hasChoices(item)) { item.role = itemRole(item); item.eq = +item[item.role] || 0; }
+          item.choices = (item.choices || []).concat([JSON.parse(JSON.stringify(c))]); r = true;
+        }
+      } else r = addChoice(mi, ii, c.food, { quiet: true, noRender: true, noManual: true });
+      if (r === true) added++; else skipped++;
+    }
+    item._altOpen = true;
+    renderNutritionEditor(); nutriTouched();
+    srcSay(`✓ הודבקו ${added} מקורות` + (skipped ? ` · ${skipped} דולגו (כפילות, כשרות או מקום)` : ''), skipped && !added ? 'err' : 'ok');
+  }
+
+  /* ── המרת חלופות ישנות ──
+     item.alternatives הן שמות בלבד. כל שם שנמצא במאגר הופך למקור עם
+     כמות שקולה (עד 3), ואז השדה הישן נמחק — פריט מחזיק שיטה אחת. */
+  function convertItemLegacy(item, siblings) {
+    const alts = (item && item.alternatives) || [];
+    if (!alts.length) return { added: 0, dropped: 0 };
+    const role = itemRole(item), kt = kosherFn();
+    const skip = (siblings || []).indexOf(item);
+    const had = MC.hasChoices(item);
+    let added = 0, dropped = 0;
+    for (const a of alts) {
+      const nm = String((a && (a.name || a.food)) || '').trim();
+      const fd = srcFood(nm) || (a && a.food_id ? (allFoodItems || []).find(f => f.id === a.food_id) : null);
+      const c = fd && MC.buildChoice(item, fd, role, householdUnitsFor(fd.name), pluralFn());
+      if (!c || MC.sources(item).length >= MC.MAX_SOURCES ||
+          MC.sources(item).some(s => MC.norm(s.food) === MC.norm(c.food)) ||
+          MC.kosherClash(siblings, c.food, kt, skip)) { dropped++; continue; }
+      item.choices = (item.choices || []).concat([c]);
+      added++;
+    }
+    if (added) { item.role = role; if (!had) item.eq = +item[role] || 0; }
+    delete item.alternatives;
+    return { added, dropped };
+  }
+  function convertLegacyAlts(mi, ii) {
+    if (!mcOk() || !requireEdit()) return;
+    if (!foodPool().length) { srcSay('מאגר המזון עוד נטען · נסו שוב בעוד רגע'); return; }
+    const meal = nutritionPlan[mi], item = srcItem(mi, ii);
+    if (!item) return;
+    const r = convertItemLegacy(item, meal.items || []);
+    item._altOpen = true;
+    renderNutritionEditor(); nutriTouched();
+    srcSay(`✓ ${r.added} מקורות לבחירה` + (r.dropped ? ` · ${r.dropped} חלופות לא הומרו (לא במאגר, כפילות או כשרות)` : ''), r.added ? 'ok' : 'err');
+  }
+  function legacyItems() {
+    const out = [];
+    (nutritionPlan || []).forEach(m => {
+      [m.items || [], ...((m.variants || []).map(v => v.items || []))].forEach(list =>
+        list.forEach(it => { if (it && (it.alternatives || []).length && !MC.hasChoices(it)) out.push({ it, list }); }));
+    });
+    return out;
+  }
+  function convertAllLegacy() {
+    if (!mcOk() || !requireEdit()) return;
+    if (!foodPool().length) { srcSay('מאגר המזון עוד נטען · נסו שוב בעוד רגע'); return; }
+    const todo = legacyItems();
+    if (!todo.length) return;
+    if (!confirm(`החלופות של ${todo.length} פריטים יהפכו למקורות לבחירת המתאמן, עם כמויות שקולות.` +
+                 String.fromCharCode(10, 10) + 'להמשיך?')) return;
+    let added = 0, dropped = 0;
+    for (const { it, list } of todo) { const r = convertItemLegacy(it, list); added += r.added; dropped += r.dropped; }
+    renderNutritionEditor(); nutriTouched();
+    srcSay(`✓ ${added} מקורות לבחירה ב-${todo.length} פריטים` + (dropped ? ` · ${dropped} לא הומרו` : ''), 'ok');
+  }
+
+  /* ── צ'יפים: "הוסף מקור בלחיצה" ──
+     שלוש לחיצות = קבוצת חלבון שלמה. הצ'יפ מוסיף מקור לפריט המוביל של
+     המאקרו, והכמות שמוצגת עליו היא הכמות השקולה שתיכנס בפועל. מאקרו
+     שאין לו פריט מוביל בארוחה — אין לו שורה. */
+  const _srcChipMap = {};
+  let _srcChipSeq = 0;
+  /* הצעה (צ'יפ או רשימה ריקה) נשארת באותה משפחה של הבסיס — בשר/דג
+     לבשר/דג, חלבי לחלבי, כמו בגשר של הסוכן — ובאותו מצב בישול: ליד
+     אורז מבושל לא מציעים אורז "לפני בישול", שהכמות שלו נראית כמו טעות.
+     הקלדה מפורשת של המאמן אינה מסוננת כך. */
+  function srcSuggestable(lead, f, kt) {
+    const own = kt ? kt(lead.food || '') : null;
+    if (own && kt(f.name) !== own) return false;
+    return !/לפני בישול/.test(f.name) || /לפני בישול/.test(lead.food || '');
+  }
+  function srcChipsRow(mi, role, label) {
+    const items = (nutritionPlan[mi] || {}).items || [];
+    const li = MC.leadItemIdx(items, role);
+    if (li < 0) return '';
+    const lead = items[li];
+    if (MC.sources(lead).length >= MC.MAX_SOURCES) return '';
+    const have = new Set(MC.sources(lead).map(s => MC.norm(s.food)));
+    const kt = kosherFn();
+    const thr = { protein: 10, carbs: 20, fat: 10 }[role];
+    const chips = foodPool()
+      .filter(f => f && f.name && +f.calories > 0 && (+f[role] || 0) > thr && !have.has(MC.norm(f.name)) &&
+                   srcSuggestable(lead, f, kt) && !MC.kosherClash(items, f.name, kt, li))
+      .map(f => ({ f, s: typeof macroScore === 'function' ? macroScore(lead, f) : 0.5 }))
+      .filter(x => x.s > 0.35)
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 5)
+      .map(({ f }) => {
+        const c = MC.buildChoice(lead, f, role, householdUnitsFor(f.name), pluralFn());
+        if (!c) return '';
+        const key = 's' + (++_srcChipSeq);
+        _srcChipMap[key] = { mi, ii: li, name: f.name };
+        return `<span class="alt-pill" onclick="addChoiceFromChipKey('${key}')" title="מוסיף מקור ל${esc(lead.food)}">${esc(f.name)}<span style="pointer-events:none;color:var(--orange);font-size:0.72rem;"> · ${esc(c.quantity)}</span></span>`;
+      }).join('');
+    if (!chips) return '';
+    return `<div class="meal-alts-row"><span class="alt-label" style="color:${SRC_COL[role]};">${label}:</span><span>${chips}</span></div>`;
+  }
+  function addChoiceFromChipKey(key) {
+    const p = _srcChipMap[key];
+    if (!p) return;
+    if (addChoice(p.mi, p.ii, p.name) === true) srcSay('✓ ' + p.name + ' נוסף למקורות', 'ok');
+  }
+  /* צ'יפ מהקוד הישן של הפאנלים (addAltFromChip) מגיע לכאן */
+  function addChoiceFromChip(mi, foodName, role) {
+    const li = MC.leadItemIdx((nutritionPlan[mi] || {}).items || [], role);
+    if (li < 0) { srcSay(`אין בארוחה מקור ${ROLE_LABEL[role] || ''} להוסיף לו`); return; }
+    addChoice(mi, li, foodName);
+  }
+
+  /* ── חיפוש מקור ── רשימה נפתחת מתחת לשדה, כמו בחלופות. ריק = מקורות
+     אמיתיים של המאקרו לפי דמיון לבסיס; עם טקסט = כל מה שמכיל אותו. */
+  function showSrcSugg(input, mi, ii) {
+    const drop = document.getElementById(`src-sugg-${mi}-${ii}`);
+    const item = srcItem(mi, ii);
+    if (!drop || !item || !mcOk()) return;
+    const raw = input.value;
+    /* כמה שמות עם "/" — אין רשימה, אנטר מוסיף את כולם */
+    if (/[\/,]|\sאו\s/.test(raw)) { drop.style.display = 'none'; return; }
+    const q = MC.norm(raw), role = itemRole(item), kt = kosherFn();
+    const items = nutritionPlan[mi].items || [];
+    const have = new Set(MC.sources(item).map(s => MC.norm(s.food)));
+    const sc = f => (typeof macroScore === 'function' ? macroScore(item, f) : 0);
+    let list = foodPool().filter(f => f && f.name && +f.calories > 0 && !have.has(MC.norm(f.name)));
+    list = q ? list.filter(f => MC.norm(f.name).includes(q))
+             : list.filter(f => (+f[role] || 0) >= MC.ROLE_MIN[role] && srcSuggestable(item, f, kt) &&
+                                !MC.kosherClash(items, f.name, kt, ii) && sc(f) > 0.35);
+    list = list.map(f => ({ f, s: sc(f) })).sort((a, b) => b.s - a.s).slice(0, q ? 40 : 12);
+    if (!list.length) { drop.style.display = 'none'; return; }
+    drop.innerHTML = '';
+    drop.style.display = 'block';
+    for (const { f } of list) {
+      const c = MC.buildChoice(item, f, role, householdUnitsFor(f.name), pluralFn());
+      const clash = MC.kosherClash(items, f.name, kt, ii);
+      const el = document.createElement('div');
+      el.className = 'src-sugg-row';
+      el.innerHTML = `<span style="flex:1;font-weight:700;">${esc(f.name)}</span>` +
+        (clash ? '<span style="color:#f0a24b;font-size:0.7rem;">כשרות</span>' : '') +
+        (c ? `<span style="color:var(--orange);font-size:0.75rem;font-weight:700;">${esc(c.quantity)}</span>`
+           : `<span style="color:#666;font-size:0.7rem;">לא מקור ${ROLE_LABEL[role]}</span>`);
+      el.onmousedown = () => { hideSrcSugg(); addChoice(mi, ii, f.name); };
+      drop.appendChild(el);
+    }
+  }
+  function hideSrcSugg() {
+    document.querySelectorAll('[id^="src-sugg-"]').forEach(el => { el.style.display = 'none'; el.innerHTML = ''; });
+  }
+
+  /* הפרש הקלוריות והשומן מול המקור הראשון. רק המאקרו של הקבוצה
+     משתווה, ולכן שניצל במקום חזה עוף מביא קלוריות — וזה מוצג כאן ולא
+     מוסתר: כתום מעל 10%, אדום מעל 20%. מקור עם פחות קלוריות מוצג
+     באפור — הוא לא אזהרה, רק מידע. */
+  function srcDeltaHtml(base, c) {
+    const dk = Math.round((+c.calories || 0) - (+base.calories || 0));
+    const df = srcR1((+c.fat || 0) - (+base.fat || 0));
+    if (Math.abs(dk) < 5 && Math.abs(df) < 2) return '';
+    const pct = base.calories ? dk / base.calories : 0;
+    const col = pct > 0.2 ? '#f87171' : pct > 0.1 ? '#f0a24b' : '#8a8f95';
+    return `<span style="color:${col};font-weight:800;"><span dir="ltr">${dk > 0 ? '+' : ''}${dk}</span> קל׳` +
+      (Math.abs(df) >= 2 ? ` · <span dir="ltr">${df > 0 ? '+' : ''}${df}</span> ג׳ שומן` : '') + ' מול הראשי</span>';
+  }
+  function srcMetaHtml(mi, ii, k, base, c) {
+    const warn = (+c.g || 0) > 600 || (base.calories && (+c.calories || 0) > 1.6 * base.calories)
+      ? '<span title="כמות גדולה במיוחד מול המקור הראשון · כדאי לבדוק">⚠️</span>' : '';
+    return `${warn}${c.lock ? '<span title="הוקלד ידנית · לא מחושב מחדש כשהבסיס משתנה">🔒</span>' : ''}${srcDeltaHtml(base, c)}`;
+  }
+  /* ↺ מופיע רק על מקור נעול — חזרה לכמות המחושבת */
+  const srcUnlockHtml = (mi, ii, k, c) => c.lock
+    ? `<button class="src-btn" onclick="unlockChoice(${mi},${ii},${k})" title="חזרה לכמות המחושבת">↺</button>` : '';
+  function patchSrcMeta(mi, ii, k) {
+    const el = document.getElementById(`srcmeta-${mi}-${ii}-${k}`);
+    const item = srcItem(mi, ii), c = srcAt(mi, ii, k);
+    if (el && item && c) el.innerHTML = srcMetaHtml(mi, ii, k, MC.sources(item)[0], c);
+    const un = document.getElementById(`srcun-${mi}-${ii}-${k}`);
+    if (un && c) un.innerHTML = srcUnlockHtml(mi, ii, k, c);
+  }
+
+  function ensureSrcCss() {
+    if (document.getElementById('src-panel-css')) return;
+    const s = document.createElement('style');
+    s.id = 'src-panel-css';
+    s.textContent =
+      '.src-box{background:rgba(255,107,0,0.04);border:1px solid rgba(255,107,0,0.3);border-radius:10px;padding:10px 11px;margin-top:5px;}' +
+      '.src-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}' +
+      '.src-title{font-size:0.8rem;font-weight:800;color:var(--orange);}' +
+      '.src-role{margin-inline-start:auto;display:flex;align-items:center;gap:5px;font-size:0.7rem;color:#999;}' +
+      '.src-role select{padding:3px 6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.16);border-radius:6px;color:#fff;font-family:\'Heebo\',sans-serif;font-size:0.72rem;cursor:pointer;}' +
+      '.src-sub{font-size:0.7rem;color:#8a8f95;margin:4px 0 8px;line-height:1.45;}' +
+      '.src-row{padding:7px 9px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);margin-bottom:6px;}' +
+      '.src-row.base{border-color:rgba(255,215,0,0.3);background:rgba(255,215,0,0.04);}' +
+      '.src-r1{display:flex;align-items:center;gap:6px;min-width:0;}' +
+      '.src-n{flex:none;font-size:0.95rem;line-height:1;color:var(--orange);}' +
+      '.src-name{flex:1;min-width:0;font-size:0.82rem;font-weight:700;color:#eee;line-height:1.3;overflow-wrap:anywhere;}' +
+      '.src-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:0.7rem;margin-top:3px;padding-inline-start:22px;}' +
+      '.src-meta:empty{display:none;}' +
+      '.src-btn{flex:none;padding:2px 7px;min-height:24px;border-radius:6px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.04);color:#bbb;cursor:pointer;font-size:0.72rem;font-family:\'Heebo\',sans-serif;}' +
+      '.src-btn:hover{border-color:rgba(255,107,0,0.5);color:#fff;}' +
+      '.src-btn.x{border-color:rgba(255,70,70,0.35);color:#ff7070;background:rgba(255,70,70,0.08);}' +
+      '.src-tag{flex:none;font-size:0.64rem;font-weight:800;padding:1px 8px;border-radius:99px;color:var(--gold);border:1px solid rgba(255,215,0,0.4);}' +
+      '.src-base-line{font-size:0.72rem;color:#aaa;margin-top:4px;}' +
+      '.src-r2{display:flex;align-items:flex-end;gap:5px;flex-wrap:wrap;margin-top:6px;}' +
+      '.src-r2 input{padding:5px 6px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:6px;color:#fff;font-family:\'Heebo\',sans-serif;font-size:0.76rem;outline:none;text-align:center;}' +
+      '.src-r2 input:focus{border-color:rgba(255,107,0,0.5);}' +
+      '.src-r2 .q{flex:1 1 130px;min-width:0;text-align:right;}' +
+      '.src-r2 label{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:0.58rem;font-weight:800;color:#888;}' +
+      '.src-r2 label.on{color:var(--orange);}' +
+      '.src-r2 label input{width:54px;}' +
+      '.src-add{position:relative;margin-top:2px;}' +
+      '.src-add input{width:100%;padding:7px 10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);border-radius:6px;color:#fff;font-family:\'Heebo\',sans-serif;font-size:0.8rem;outline:none;}' +
+      '.src-add input:focus{border-color:rgba(255,107,0,0.5);}' +
+      '.src-sugg{display:none;position:absolute;top:calc(100% + 2px);right:0;left:0;background:#1e1e1e;border:1px solid rgba(255,107,0,0.35);border-radius:8px;z-index:700;max-height:320px;overflow-y:auto;box-shadow:0 6px 20px rgba(0,0,0,0.7);}' +
+      '.src-sugg-row{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;font-size:0.8rem;color:#fff;border-bottom:1px solid rgba(255,255,255,0.04);}' +
+      '.src-sugg-row:hover{background:rgba(255,107,0,0.08);}' +
+      '.src-foot{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;}' +
+      '.src-full{font-size:0.72rem;color:#8a8f95;padding:4px 0;}' +
+      /* בטלפון: הכמות בשורה משלה, וארבעת הערכים בשורה אחת מתחתיה */
+      '@media (max-width:768px){.src-r2 .q{flex:1 1 100%;}.src-r2 label{flex:1 1 0;min-width:0;}.src-r2 label input{width:100%;}}';
+    document.head.appendChild(s);
+  }
+
+  /* תוכן הפאנל. יושב בתוך srcbox-mi-ii כדי שהסנכרון יחליף רק אותו,
+     והשדה שהמאמן מקליד בו בשורת הבסיס לא יאבד פוקוס. */
+  function srcBoxInner(mi, ii) {
+    const item = srcItem(mi, ii);
+    if (!item) return '';
+    const role = itemRole(item);
+    const srcs = MC.sources(item), base = srcs[0];
+    const full = srcs.length >= MC.MAX_SOURCES;
+    const roleSel = `<select onchange="setSrcRole(${mi},${ii},this.value)" title="המקורות מחושבים כך שייתנו את אותה כמות מהמאקרו הזה">` +
+      MC.ROLES.map(r => `<option value="${r}" ${r === role ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('') + '</select>';
+    const fmt = v => srcR1(v);
+    const rows = srcs.map((s, k) => {
+      if (k === 0) return `<div class="src-row base">
+          <div class="src-r1"><span class="src-n">${SRC_NUM[0]}</span><span class="src-name">${esc(s.food)}</span><span class="src-tag">ראשי</span></div>
+          <div class="src-base-line">${esc(s.quantity || '')} · ${Math.round(s.calories)} קל׳ · ${ROLE_LABEL[role]} ${fmt(s[role])}</div>
+        </div>`;
+      const cell = (key, lbl) => `<label class="${key === role ? 'on' : ''}">${lbl}<input type="number" id="srcv-${mi}-${ii}-${k}-${key}" value="${s[key] || ''}" oninput="setChoiceMacro(${mi},${ii},${k},'${key}',this.value)"/></label>`;
+      return `<div class="src-row">
+          <div class="src-r1">
+            <span class="src-n">${SRC_NUM[k] || (k + 1)}</span>
+            <span class="src-name" title="${esc(s.food)}">${esc(s.food)}</span>
+            <span id="srcun-${mi}-${ii}-${k}">${srcUnlockHtml(mi, ii, k, s)}</span>
+            <button class="src-btn" onclick="makePrimary(${mi},${ii},${k})" title="הפוך למקור הראשי">⭐</button>
+            <button class="src-btn x" onclick="removeChoice(${mi},${ii},${k})" title="הסר מקור">✕</button>
+          </div>
+          <div class="src-meta" id="srcmeta-${mi}-${ii}-${k}">${srcMetaHtml(mi, ii, k, base, s)}</div>
+          <div class="src-r2">
+            <input class="q" value="${esc(s.quantity || '')}" placeholder="כמות, למשל 150 גרם" oninput="setChoiceQty(${mi},${ii},${k},this.value)"/>
+            ${cell('calories', 'קל׳')}${cell('protein', 'חלבון')}${cell('carbs', 'פחמימה')}${cell('fat', 'שומן')}
+          </div>
+        </div>`;
+    }).join('');
+    const add = full ? '<div class="src-full">4 מקורות · זה המקסימום</div>' : `
+      <div class="src-add">
+        <input type="text" id="src-inp-${mi}-${ii}" autocomplete="off" placeholder="הוסף מקור: חיפוש, או כמה יחד עם / ואנטר"
+          oninput="showSrcSugg(this,${mi},${ii})" onfocus="showSrcSugg(this,${mi},${ii})" onblur="setTimeout(hideSrcSugg,160)"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();hideSrcSugg();addChoicesFromText(${mi},${ii},this.value);}"/>
+        <div class="src-sugg" id="src-sugg-${mi}-${ii}"></div>
+      </div>`;
+    const foot = (srcs.length > 1 ? `<button class="src-btn" onclick="copySources(${mi},${ii})">📋 העתק מקורות</button>` : '') +
+      (_srcClip && _srcClip.length && !full ? `<button class="src-btn" onclick="pasteSources(${mi},${ii})">📥 הדבק ${_srcClip.length} מקורות</button>` : '');
+    return `<div class="src-head">
+        <span class="src-title">🔀 מקורות לבחירת המתאמן (${srcs.length}/${MC.MAX_SOURCES})</span>
+        <span class="src-role">שווה ערך לפי ${roleSel}</span>
+      </div>
+      <div class="src-sub">${srcs.length > 1
+        ? `המתאמן בוחר אחד. הכמויות מחושבות לאותה כמות ${ROLE_LABEL[role]}, וההפרש בקלוריות מוצג ליד כל מקור.`
+        : `מוסיפים 1–3 מקורות, והמתאמן בוחר אחד מהם בכל פעם. הכמות מחושבת לאותה כמות ${ROLE_LABEL[role]}.`}</div>
+      ${rows}${add}${foot ? `<div class="src-foot">${foot}</div>` : ''}`;
+  }
+  function srcPanelHtml(mi, ii) {
+    return `<div class="src-box" id="srcbox-${mi}-${ii}">${srcBoxInner(mi, ii)}</div>`;
+  }
+  function refreshSrcBox(mi, ii) {
+    const el = document.getElementById(`srcbox-${mi}-${ii}`);
+    if (el) el.innerHTML = srcBoxInner(mi, ii);
+  }
+
+  /* נקרא מ-nutriTouched בכל עריכה: מקור שהבסיס שלו זז נבנה מחדש.
+     זול — פריט בלי מקורות יוצא מיד, ופריט שהבסיס שלו לא זז לא נוגעים
+     בו. גם פריטים באופציות המלאות, שהעתיקו את המקורות מהבסיס. */
+  function syncAllChoices() {
+    if (!mcOk() || !Array.isArray(nutritionPlan)) return;
+    nutritionPlan.forEach((m, mi) => {
+      (m.items || []).forEach((it, ii) => { if (MC.syncChoices(it, srcLookup) > 0) refreshSrcBox(mi, ii); });
+      (m.variants || []).forEach(v => (v.items || []).forEach(it => MC.syncChoices(it, srcLookup)));
+    });
   }
 
   function addMeal()       { nutritionPlan.push({meal:'',items:[]}); renderNutritionEditor(); nutriTouched(); }
@@ -838,6 +1426,9 @@
   let _targetsOnSaveFor = null;
 
   function nutriTouched() {
+    /* לפני הכול: מקורות לבחירה שהבסיס שלהם זז מתעדכנים, כדי שהעותק
+       שנשמר כבר יכיל אותם מעודכנים */
+    syncAllChoices();
     refreshNutriTotals();
     if (!activeEmail || !canEdit) return;
     /* הטעינה של הכרטיס נכשלה: השמירה חסומה ממילא, ואין טעם לתזמן אותה */
