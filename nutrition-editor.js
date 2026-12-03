@@ -199,6 +199,7 @@
         <input type="checkbox" ${variableMenu?'checked':''} onchange="toggleVariableMenu()"/> 🔀 תפריט משתנה</label>
       <span style="font-size:0.72rem;color:#777;">כמה אופציות לארוחה — המתאמן בוחר אחת ביום</span>
       ${mcOk() && legacyItems().length ? `<button class="btn-sm btn-outline" style="font-size:0.72rem;border-color:rgba(255,107,0,0.5);color:var(--orange);" title="כל החלופות הישנות בתפריט הופכות למקורות לבחירה עם כמויות שקולות" onclick="convertAllLegacy()">⚡ הפוך את כל החלופות</button>` : ''}
+      ${mcOk() && nutritionPlan.length ? `<button class="btn-sm btn-outline" style="font-size:0.72rem;border-color:rgba(var(--orange-rgb,255,107,0),0.5);color:var(--orange);" title="בכל ארוחה: מקורות לבחירה בחלבון, בפחמימה ובשומן, בכמויות שקולות" onclick="fillAllChoices()">🔀 השלם מקורות לבחירה</button>` : ''}
       ${_mergeUndo ? `<button class="btn-sm btn-outline" style="margin-inline-start:auto;font-size:0.72rem;border-color:rgba(248,113,113,0.5);color:#f87171;" onclick="undoMerge()">↩ בטל איחוד</button>` : ''}
       ${(() => { const ks = mergeableKinds(); if (!ks.length) return '';
         const lbl = k => (MEAL_KINDS.find(x => x[0] === k) || [, k])[1];
@@ -1171,6 +1172,77 @@
     if (own && kt(f.name) !== own) return false;
     return !/לפני בישול/.test(f.name) || /לפני בישול/.test(lead.food || '');
   }
+  /* ── השלמת מקורות לבחירה ──
+     בכל ארוחה עם פריט חלבון, פחמימה או שומן המתאמן בוחר בכל אחד מהם. הסוכן
+     לא תמיד מחזיר את שלוש הרשימות (בתפריט של 03/12 הפחמימה חזרה ריקה בכל
+     הארוחות), ולכן מה שחסר משלימים כאן ממקורות מוכרים מהמאגר: כמות שקולה,
+     אותה כשרות, מקור אחד מכל סוג כדי שהרשימה תהיה מגוונת. */
+  const SRC_STAPLES = {
+    protein: ['חזה עוף', 'שייטל', 'פרגית', 'טונה במים', 'סלמון', 'אמנון', 'חזה הודו', 'בשר בקר', 'ביצה', 'ביצים', 'קוטג', 'יוגורט', 'גבינה לבנה', 'מעדן חלבון', 'טופו'],
+    carbs:   ['אורז לבן', 'אורז מלא', 'אורז בסמטי', 'פסטה', 'בטטה', 'תפוח אדמה', 'קוסקוס', 'בורגול', 'קינואה', 'כוסמת', 'לחם מלא', 'לחם', 'פיתה', 'פריכיות', 'קוואקר', 'שיבולת שועל', 'טורטיה', 'לחמני', 'קרקר'],
+    fat:     ['שמן זית', 'טחינה', 'אבוקדו', 'שקדים', 'אגוזי מלך', 'חמאת בוטנים', 'קשיו', 'פיסטוק', 'אגוזי לוז'],
+  };
+  const SRC_STAPLE_BAN = /קפוא|ברוטב|רוטב|ממולא|מטוגן|צ['׳]יפס|אבקת|שוקולד|מתוק|גלידה|עוגה|ממרח|סלט|חציל|עגבני|קרמל|בננה|תות|וניל|בטעם|סלק/;
+  /* שם של מוצר ממותג ("..., תנובה", "GO") יורד בדירוג: המתאמן צריך "יוגורט", לא טעם מסוים של מותג */
+  const SRC_BRANDY = /,|GO|תנובה|שטראוס|יטבתה|טרה|דנונה|אסם|ברמן|אנג['׳]ל|מולר|יופלה/;
+  /* פחמימה של בוקר (לחם, פיתה, שיבולת שועל) מוחלפת בפחמימה של בוקר, ותוספת
+     מבושלת (אורז, פסטה, תפוח אדמה) בתוספת מבושלת — לא קינואה במקום קוואקר */
+  const CARB_FAMILY = { bread: ['לחם', 'פיתה', 'פריכיות', 'קוואקר', 'שיבולת שועל', 'טורטיה', 'לחמני', 'קרקר'],
+                        side:  ['אורז', 'פסטה', 'בטטה', 'תפוח אדמה', 'קוסקוס', 'בורגול', 'קינואה', 'כוסמת'] };
+  const carbFamilyOf = name => Object.keys(CARB_FAMILY).find(k => CARB_FAMILY[k].some(w => String(name || '').includes(w))) || null;
+  const COOKED = /מבושל|לאחר בישול|אחרי בישול/, RAW = /לפני בישול|טרי/;
+  function topUpChoices(meals, total) {
+    if (!mcOk()) return 0;
+    const want = Math.min(MC.MAX_SOURCES, Math.max(0, +total || 0));
+    if (want < 2) return 0;
+    const kt = kosherFn();
+    const pool = foodPool().filter(f => f && f.name && +f.calories > 0 && !SRC_STAPLE_BAN.test(f.name));
+    let added = 0;
+    for (const meal of meals || []) {
+      const items = meal.items || [];
+      for (const role of MC.ROLES) {
+        const li = MC.leadItemIdx(items, role);
+        if (li < 0) continue;
+        const lead = items[li];
+        if (MC.sources(lead).length >= want) continue;
+        const kwOf = name => SRC_STAPLES[role].find(w => MC.norm(name).startsWith(MC.norm(w)));
+        const used = new Set(MC.sources(lead).map(s => MC.norm(s.food)));
+        const usedKw = new Set(MC.sources(lead).map(s => kwOf(s.food)).filter(Boolean));
+        const leadRaw = /לפני בישול/.test(lead.food || '');
+        const cands = pool
+          .map(f => ({ f, kw: kwOf(f.name) }))
+          .filter(({ f, kw }) => kw && !usedKw.has(kw) && !used.has(MC.norm(f.name)) &&
+            foodFitsRole(f, role) && srcSuggestable(lead, f, kt) &&
+            !(leadRaw && /מבושל/.test(f.name)) &&
+            !MC.kosherClash(items, f.name, kt, li))
+          .filter(({ f }) => role !== 'carbs' || !carbFamilyOf(lead.food) || carbFamilyOf(f.name) === carbFamilyOf(lead.food))
+          .map(x => Object.assign(x, { s: (typeof macroScore === 'function' ? macroScore(lead, x.f) : 0.5)
+            + ((COOKED.test(lead.food || '') && COOKED.test(x.f.name)) || (RAW.test(lead.food || '') && RAW.test(x.f.name)) ? 0.12 : 0)
+            - (SRC_BRANDY.test(x.f.name) ? 0.2 : 0) - x.f.name.length * 0.003
+            + (SRC_STAPLES[role].length - SRC_STAPLES[role].indexOf(x.kw)) / SRC_STAPLES[role].length * 0.08 }))
+          .sort((a, b) => b.s - a.s || a.f.name.length - b.f.name.length);
+        for (const { f, kw } of cands) {
+          if (MC.sources(lead).length >= want) break;
+          if (usedKw.has(kw)) continue;
+          const c = MC.buildChoice(lead, f, role, householdUnitsFor(f.name), pluralFn());
+          if (!c) continue;
+          if (!MC.hasChoices(lead)) lead.eq = +lead[role] || 0;
+          lead.role = role;
+          lead.choices = (lead.choices || []).concat([c]);
+          usedKw.add(kw); added++;
+        }
+      }
+    }
+    return added;
+  }
+  /* הכפתור בראש העורך: משלים תפריט קיים בלי לבנות אותו מחדש */
+  function fillAllChoices() {
+    if (typeof requireEdit === 'function' && !requireEdit()) return;
+    const n = topUpChoices(nutritionPlan, 3);
+    if (!n) { toast('בכל הארוחות כבר יש מקורות לבחירה בחלבון, בפחמימה ובשומן', 'ok'); return; }
+    renderNutritionEditor(); nutriTouched();
+    toast(`נוספו ${n} מקורות לבחירה ✓`, 'ok');
+  }
   function srcChipsRow(mi, role, label) {
     const items = (nutritionPlan[mi] || {}).items || [];
     const li = MC.leadItemIdx(items, role);
@@ -1181,7 +1253,7 @@
     const kt = kosherFn();
     const thr = { protein: 10, carbs: 20, fat: 10 }[role];
     const chips = foodPool()
-      .filter(f => f && f.name && +f.calories > 0 && (+f[role] || 0) > thr && !have.has(MC.norm(f.name)) &&
+      .filter(f => f && f.name && +f.calories > 0 && (+f[role] || 0) > thr && foodFitsRole(f, role) && !have.has(MC.norm(f.name)) &&
                    srcSuggestable(lead, f, kt) && !MC.kosherClash(items, f.name, kt, li))
       .map(f => ({ f, s: typeof macroScore === 'function' ? macroScore(lead, f) : 0.5 }))
       .filter(x => x.s > 0.35)

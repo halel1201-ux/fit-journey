@@ -9897,6 +9897,9 @@ ${buildFoodListForPrompt()}
             ובשימור — כל מה שהמאמן כתב (עד 4), בלי קשר לבורר. */
       await ensureLibs();
       const ch = applyAgentChoices(plan, fromCoachText ? 4 : nSrc);
+      /* מה שהסוכן לא החזיר (לרוב רשימת הפחמימה) משלימים מהמאגר — בכל ארוחה
+         בחירה בחלבון, בפחמימה ובשומן. לא בחילוץ ובשימור: שם רק מה שהמאמן כתב */
+      if (!fromCoachText && nSrc >= 2 && typeof topUpChoices === 'function') ch.added += topUpChoices(plan, nSrc);
 
       /* 3. אופציות מלאות: במצב יצירה הן נבנות כאן, ארוחה אחרי ארוחה על התפריט
             הסופי, ואחר כך מנוקות כמו אלה שהגיעו באותה קריאה */
