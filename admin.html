@@ -1039,8 +1039,21 @@
   function toggleItemExpand(mi, ii) {
     const item = nutritionPlan[mi].items[ii];
     item._exp = !item._exp;
-    if (!item._unit) item._unit = 'גרם';
-    if (item._qty == null) item._qty = parseFloat(item.quantity) || 100;
+    if (!item._unit || item._qty == null) {
+      /* הכמות השמורה יכולה להיות "2 כפות (30g)" או "1 כוס (150 גרם)".
+         parseFloat נתן 2, העורך הציג "2 גרם", וכל שינוי אחרי פתיחה הקפיץ
+         את הפריט ל-2 גרם. היחידה והמספר נלקחים מהטקסט, ואם אין — גרמים */
+      const m = String(item.quantity || '').match(/^\s*(\d+(?:\.\d+)?)\s+([^(]+?)\s*\(/);
+      const u = m && typeof getUnitsForFood === 'function' && (getUnitsForFood(item.food) || []).find(x => x.name === m[2].trim());
+      if (!item._unit && u) { item._unit = u.name; item._qty = +m[1]; }
+      else {
+        if (!item._unit) item._unit = 'גרם';
+        if (item._qty == null) {
+          const g = typeof gramsOfQuantity === 'function' ? gramsOfQuantity(item.quantity) : null;
+          item._qty = g != null ? g : (parseFloat(item.quantity) || 100);
+        }
+      }
+    }
     renderNutritionEditor();
   }
   function setItemUnit(mi, ii, unitName) {

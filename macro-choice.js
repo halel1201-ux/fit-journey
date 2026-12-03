@@ -59,6 +59,31 @@
   }
   const roleOf = it => (it && ROLES.includes(it.role)) ? it.role : dominantMacro(it || {});
 
+  /* מזון מתאים לקבוצה רק אם המאקרו שלה הוא עיקר הקלוריות שלו. סף הגרמים
+     לבדו הכניס לקבוצת החלבון קשיו, שקדים וחמאת בוטנים (18-25 גרם חלבון
+     ל-100), למרות שרוב הקלוריות שלהם משומן. חלבון: אותו כלל של
+     dominantMacro (30%+ מהקלוריות). פחמימה ושומן: המאקרו שנותן הכי
+     הרבה קלוריות — כך עדשים מתאימות לפחמימה, וגבינה צהובה 28% לשומן. */
+  function fitsRole(food, role) {
+    if (!food || !ROLES.includes(role) || (+food[role] || 0) < ROLE_MIN[role]) return false;
+    const k = { protein: (+food.protein || 0) * 4, carbs: (+food.carbs || 0) * 4, fat: (+food.fat || 0) * 9 };
+    const kcal = k.protein + k.carbs + k.fat;
+    if (!kcal) return false;
+    if (role === 'protein') return k.protein / kcal >= 0.30;
+    return k[role] >= Math.max(k.protein, k.carbs, k.fat);
+  }
+
+  /* הגרמים שכתובים בכמות: "150 גרם", או בסוגריים "1 כוס (150 גרם)".
+     null כשאין גרמים בטקסט ("2 כפות"). מחיקת כל מה שאינו ספרה הפכה
+     את "1 כוס (150 גרם)" ל-1150 ואת "2.5 כפיות (13 גרם)" ל-2.513. */
+  function gramsInText(q) {
+    const s = String(q || '');
+    const m = s.match(/\(\s*(\d+(?:\.\d+)?)\s*(?:גרם|גר['׳]?|ג['׳]|gr|g)\s*\)/i) ||
+              s.match(/^\s*(\d+(?:\.\d+)?)\s*(?:גרם|גר['׳]?|ג['׳]|gr|g)(?![\u0590-\u05FFA-Za-z])/i);
+    return m ? +m[1] : null;
+  }
+
+
   /* כל המקורות של פריט: הבסיס ואחריו הנוספים. מקור בלי שם מדולג — כך
      שורה ריקה שהמאמן התחיל ולא סיים אינה מגיעה למתאמן. */
   function sources(item) {
@@ -165,7 +190,7 @@
   function buildChoice(base, food, role, units, plural) {
     if (!base || !food || !ROLES.includes(role)) return null;
     const per = +food[role] || 0;
-    if (per < ROLE_MIN[role]) return null;
+    if (!fitsRole(food, role)) return null;
     const need = +base[role] || 0;
     if (need <= 0) return null;
     const raw = need / per * 100;
@@ -287,7 +312,7 @@
 
   const api = {
     ROLES, ROLE_HE, ROLE_MIN, MAX_SOURCES, UNIT_TOL,
-    norm, dominantMacro, roleOf, sources, hasChoices,
+    norm, dominantMacro, roleOf, fitsRole, gramsInText, sources, hasChoices,
     qtyGrams, roundGrams, householdQty, macrosFor, buildChoice, syncChoices,
     isSourceOf, leadItemIdx, mealKosherTypes, kosherClash,
     prefKey, pickIndex, pickFromLogs, logRow,

@@ -3,7 +3,7 @@
 // (שני SW-ים נפרדים על "/" גורמים לבעיות הרשמה ל-Push, בעיקר ב-iOS Safari)
 importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
-const CACHE = 'hf-v61'; // bumped: בחירת מקור לכל מאקרו בארוחה (macro-choice.js) + תוכנית ואימון בעיצוב החוברת + סייקל לפי ימים + סוכן האימונים + תיקוני הביקורת
+const CACHE = 'hf-v62'; // bumped: איזון בלי קפיצת משקלים (גרמים מ"1 כוס (150 גרם)") + מקור חלבון רק כשהחלבון הוא עיקר הקלוריות
 
 // relative paths — work from root AND from a subpath like /fit-journey/
 const STATIC = [

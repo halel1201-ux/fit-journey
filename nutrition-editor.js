@@ -352,9 +352,37 @@
      שכל בחירה משם מצליחה. */
   const ROLE_MIN = { protein: 8, carbs: 15, fat: 8 };
 
+  /* ── גרמים והתאמת מקור — עותק של macro-choice.js, כי העורך נטען גם בלעדיו ──
+     gramsOfQuantity: "150 גרם", "1 כוס (150 גרם)", "2 כפות (30g)" → הגרמים;
+     null כשאין גרמים בטקסט. מחיקת כל מה שאינו ספרה הפכה את "1 כוס
+     (150 גרם)" ל-1150 גרם, ו-parseFloat הפך אותו ל-1. */
+  function gramsOfQuantity(q) {
+    const s = String(q || '');
+    const m = s.match(/\(\s*(\d+(?:\.\d+)?)\s*(?:גרם|גר['׳]?|ג['׳]|gr|g)\s*\)/i) ||
+              s.match(/^\s*(\d+(?:\.\d+)?)\s*(?:גרם|גר['׳]?|ג['׳]|gr|g)(?![\u0590-\u05FFA-Za-z])/i);
+    return m ? +m[1] : null;
+  }
+  /* הגרמים של פריט בתפריט: מהטקסט, ואם אין בו גרמים ("2 כפות") — מהקלוריות
+     שלו מול המאגר, שתמיד תואמות את מה שמוצג */
+  function itemGrams(it, fd) {
+    const g = gramsOfQuantity(it.quantity);
+    if (g != null) return g;
+    return (fd && +fd.calories > 0 && +it.calories > 0) ? Math.round(+it.calories / +fd.calories * 100) : 0;
+  }
+  /* מזון מתאים לקבוצה רק אם המאקרו שלה הוא עיקר הקלוריות שלו — אחרת קשיו
+     ושקדים (18-25 גרם חלבון ל-100) נכנסו כמקורות חלבון */
+  function foodFitsRole(food, role) {
+    if (!food || (+food[role] || 0) < (ROLE_MIN[role] || 1)) return false;
+    const k = { protein: (+food.protein || 0) * 4, carbs: (+food.carbs || 0) * 4, fat: (+food.fat || 0) * 9 };
+    const kcal = k.protein + k.carbs + k.fat;
+    if (!kcal) return false;
+    if (role === 'protein') return k.protein / kcal >= 0.30;
+    return k[role] >= Math.max(k.protein, k.carbs, k.fat);
+  }
+
   function convertByRole(targetGrams100, sourceItem, newFood, role) {
     const per100 = +newFood[role] || 0;
-    if (per100 < (ROLE_MIN[role] || 1)) return null;
+    if (!foodFitsRole(newFood, role)) return null;
     const need = +sourceItem[role] || 0;
     if (need <= 0) return null;
     const grams = Math.round(need / per100 * 100);
@@ -649,7 +677,7 @@
     if (_roleListCache[role]) return _roleListCache[role];
     const min = ROLE_MIN[role] || 1;   // אותו סף של ההמרה, כדי שכל בחירה מהרשימה תצליח
     const opts = (allFoodItems || [])
-      .filter(f => (+f[role] || 0) >= min)
+      .filter(f => (+f[role] || 0) >= min && foodFitsRole(f, role))
       .sort((a, b) => (+b[role] || 0) - (+a[role] || 0))
       .slice(0, 300)
       .map(f => `<option value="${esc(f.name)}"></option>`).join('');
@@ -676,7 +704,7 @@
     const it = v.items[idx];
     const fd = findFood(it.food);
     if (!fd || !fd.calories) { toast('המזון לא נמצא במאגר', 'err'); return; }
-    const curG = parseFloat(String(it.quantity).replace(/[^\d.]/g, '')) || 0;
+    const curG = itemGrams(it, fd);
     const newG = Math.round(curG + gap / fd.calories * 100);
     if (newG <= 0) { toast('לא ניתן לאזן — הפער גדול מדי', 'err'); return; }
     const f = newG / 100;
@@ -777,7 +805,7 @@
     const fd = findFood(it.food);
     if (!fd || !fd.fat) { toast('המזון לא נמצא במאגר', 'err'); return; }
 
-    const curG = parseFloat(String(it.quantity).replace(/[^\d.]/g, '')) || 0;
+    const curG = itemGrams(it, fd);
     const removeG = excess / fd.fat * 100;
     const newG = Math.round(curG - removeG);
 
@@ -869,7 +897,7 @@
     if (exact) return exact;
     const cands = pool.filter(f => MC.norm(f.name).includes(key));
     if (!cands.length) return srcFood(token);
-    const score = f => ((+f[role] || 0) >= MC.ROLE_MIN[role] ? 4 : 0) +
+    const score = f => (foodFitsRole(f, role) ? 4 : 0) +
       (MC.norm(f.name).startsWith(key) ? 2 : 0) +
       (typeof macroScore === 'function' ? macroScore(base, f) : 0);
     return cands.sort((a, b) => score(b) - score(a) || a.name.length - b.name.length)[0];
@@ -1196,7 +1224,7 @@
     const sc = f => (typeof macroScore === 'function' ? macroScore(item, f) : 0);
     let list = foodPool().filter(f => f && f.name && +f.calories > 0 && !have.has(MC.norm(f.name)));
     list = q ? list.filter(f => MC.norm(f.name).includes(q))
-             : list.filter(f => (+f[role] || 0) >= MC.ROLE_MIN[role] && srcSuggestable(item, f, kt) &&
+             : list.filter(f => foodFitsRole(f, role) && srcSuggestable(item, f, kt) &&
                                 !MC.kosherClash(items, f.name, kt, ii) && sc(f) > 0.35);
     list = list.map(f => ({ f, s: sc(f) })).sort((a, b) => b.s - a.s).slice(0, q ? 40 : 12);
     if (!list.length) { drop.style.display = 'none'; return; }

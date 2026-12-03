@@ -6730,7 +6730,7 @@ ${foodList || 'אין פריטים'}
       return {
         client_email: currentEmail, log_date: today, meal_type: mealKey,
         food_name: alt ? alt.name : (item.food||''),
-        grams:     alt ? alt.grams    : Math.round(parseFloat(item.quantity)||100),
+        grams:     alt ? alt.grams    : Math.round(dashQtyGrams(item.quantity) || parseFloat(item.quantity) || 100),
         calories:  Math.round(alt ? alt.calories : (+item.calories||0)),
         protein:   Math.round((alt ? alt.protein  : (+item.protein||0))*10)/10,
         carbs:     Math.round((alt ? alt.carbs    : (+item.carbs||0))*10)/10,
@@ -6772,8 +6772,12 @@ ${foodList || 'אין פריטים'}
   }
 
   // grams of the ORIGINAL item (same portion size for the swap — values change with the product)
+  /* "1 כוס (150 גרם)" → 150. parseFloat נתן 1, והחלופה קיבלה 100 גרם במקום 150 */
+  function dashQtyGrams(q) {
+    return (window.MC && MC.gramsInText) ? MC.gramsInText(q) : null;
+  }
   function altGrams(item) {
-    const q = Math.round(parseFloat(item.quantity) || 0);
+    const q = Math.round(dashQtyGrams(item.quantity) || parseFloat(item.quantity) || 0);
     return q >= 20 ? q : 100; // unit-based/odd quantities fall back to 100g
   }
   function selectAlt(mi, ii, foodId) {
