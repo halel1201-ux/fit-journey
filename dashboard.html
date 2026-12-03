@@ -31,7 +31,7 @@
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root { --orange:#FF6B00; --gold:#FFD700; --black:#090909; --graphite:#111; --white:#fff; --muted:#aaa; --card:rgba(255,255,255,0.04); --border:rgba(255,107,0,0.25); }
+    :root { --orange:var(--orange); --gold:#FFD700; --black:#090909; --graphite:#111; --white:#fff; --muted:#aaa; --card:rgba(255,255,255,0.04); --border:rgba(var(--orange-rgb,255,107,0),0.25); }
 
     /* 🎨 תפריטי בחירה (select): רקע כהה + כיתוב לבן — אחרת האופציות לא נראות */
     select { color-scheme: dark; }
@@ -47,20 +47,20 @@
     nav {
       position: sticky; top: 0; z-index: 50;
       background: rgba(9,9,9,0.92); backdrop-filter: blur(14px);
-      border-bottom: 1px solid rgba(255,107,0,0.15);
+      border-bottom: 1px solid rgba(var(--orange-rgb,255,107,0),0.15);
       padding: 0 24px; height: 62px;
       display: flex; align-items: center; justify-content: space-between;
     }
     .nav-brand { display: flex; align-items: center; gap: 10px; }
-    .nav-hf { font-size: 1.4rem; font-weight: 900; background: linear-gradient(135deg, var(--orange), var(--gold)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .nav-hf { font-size: 1.4rem; font-weight: 900; background: linear-gradient(135deg, var(--orange),var(--orange-light,var(--gold))); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
     .nav-greeting { font-size: 0.9rem; color: var(--muted); }
     .nav-greeting span { color: var(--white); font-weight: 700; }
     .btn-logout {
-      padding: 7px 18px; background: transparent; border: 1px solid rgba(255,107,0,0.4);
+      padding: 7px 18px; background: transparent; border: 1px solid rgba(var(--orange-rgb,255,107,0),0.4);
       border-radius: 6px; color: var(--orange); font-family: 'Heebo', sans-serif;
       font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: background 0.2s;
     }
-    .btn-logout:hover { background: rgba(255,107,0,0.1); }
+    .btn-logout:hover { background: rgba(var(--orange-rgb,255,107,0),0.1); }
 
     /* LAYOUT */
     .container { max-width: 900px; margin: 0 auto; padding: 36px 20px 100px; }
@@ -70,9 +70,9 @@
       text-align: center;
       margin-bottom: 24px; padding: 24px 20px;
       border-radius: 20px; position: relative; overflow: hidden;
-      background: radial-gradient(circle at 50% 130%, rgba(255,107,0,0.35), transparent 60%), linear-gradient(160deg, rgba(255,255,255,0.05), rgba(255,255,255,0.01));
-      border: 1px solid rgba(255,107,0,0.4);
-      box-shadow: 0 0 40px rgba(255,107,0,0.12) inset;
+      background: radial-gradient(circle at 50% 130%, rgba(var(--orange-rgb,255,107,0),0.35), transparent 60%), linear-gradient(160deg, rgba(255,255,255,0.05), rgba(255,255,255,0.01));
+      border: 1px solid rgba(var(--orange-rgb,255,107,0),0.4);
+      box-shadow: 0 0 40px rgba(var(--orange-rgb,255,107,0),0.12) inset;
     }
     .hero-ring {
       width: 116px; height: 116px; margin: 0 auto 10px; border-radius: 50%;
@@ -85,7 +85,7 @@
     }
     .timer-num {
       font-size: 2.3rem; font-weight: 900; line-height: 1;
-      background: linear-gradient(135deg, var(--orange), var(--gold));
+      background: linear-gradient(135deg, var(--orange),var(--orange-light,var(--gold)));
       -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
     }
     .timer-num.expired { background: #555; -webkit-background-clip: text; background-clip: text; }
@@ -101,7 +101,7 @@
     /* NOTIFICATION PERMISSION BANNER */
     .notif-banner {
       display: none; align-items: center; justify-content: space-between; gap: 12px;
-      background: rgba(255,107,0,0.08); border: 1px solid rgba(255,107,0,0.3);
+      background: rgba(var(--orange-rgb,255,107,0),0.08); border: 1px solid rgba(var(--orange-rgb,255,107,0),0.3);
       border-radius: 12px; padding: 12px 16px; margin-bottom: 20px; font-size: 0.85rem;
     }
     .notif-banner.show { display: flex; }
@@ -145,7 +145,7 @@
     }
     .tab-btn .tab-ic { font-size: 1.3rem; }
     .tab-btn.active { color: var(--orange); }
-    .tab-btn.active .tab-ic { filter: drop-shadow(0 0 6px rgba(255,107,0,0.6)); }
+    .tab-btn.active .tab-ic { filter: drop-shadow(0 0 6px rgba(var(--orange-rgb,255,107,0),0.6)); }
     .tab-btn.locked { color: #444; }
 
     /* SECTION */
@@ -154,7 +154,7 @@
       font-size: 1.25rem; font-weight: 900; margin-bottom: 18px;
       display: flex; align-items: center; gap: 10px;
     }
-    .sec-title::after { content: ''; flex: 1; height: 1px; background: rgba(255,107,0,0.2); }
+    .sec-title::after { content: ''; flex: 1; height: 1px; background: rgba(var(--orange-rgb,255,107,0),0.2); }
     .sec-title .icon { font-size: 1.1rem; }
 
     /* TRAINING */
@@ -168,7 +168,7 @@
       font-weight: 700; font-size: 0.97rem;
       transition: background 0.2s;
     }
-    .day-header:hover { background: rgba(255,107,0,0.06); }
+    .day-header:hover { background: rgba(var(--orange-rgb,255,107,0),0.06); }
     .day-header .arr { color: var(--orange); transition: transform 0.2s; font-size: 0.85rem; }
     .day-card.open .arr { transform: rotate(180deg); }
     .day-body { display: none; padding: 0 18px 16px; }
@@ -182,11 +182,11 @@
     .ex-name { font-size: 0.93rem; font-weight: 600; flex: 1; }
     .ex-sets { font-size: 0.82rem; color: var(--orange); font-weight: 700; white-space: nowrap; }
     .ex-video {
-      padding: 5px 12px; background: rgba(255,107,0,0.1); border: 1px solid rgba(255,107,0,0.35);
+      padding: 5px 12px; background: rgba(var(--orange-rgb,255,107,0),0.1); border: 1px solid rgba(var(--orange-rgb,255,107,0),0.35);
       border-radius: 6px; color: var(--orange); font-size: 0.78rem; font-weight: 700;
       text-decoration: none; white-space: nowrap; transition: background 0.2s;
     }
-    .ex-video:hover { background: rgba(255,107,0,0.2); }
+    .ex-video:hover { background: rgba(var(--orange-rgb,255,107,0),0.2); }
 
     /* NUTRITION */
     .meal-block { margin-bottom: 20px; }
@@ -204,7 +204,7 @@
       padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.04);
     }
     .nutri-table tr:last-child td { border-bottom: none; }
-    .nutri-table .total-row td { font-weight: 700; color: var(--orange); border-top: 1px solid rgba(255,107,0,0.2); padding-top: 10px; }
+    .nutri-table .total-row td { font-weight: 700; color: var(--orange); border-top: 1px solid rgba(var(--orange-rgb,255,107,0),0.2); padding-top: 10px; }
     .nutri-table .num { color: var(--muted); font-size: 0.83rem; }
 
     /* LIB BANNER */
@@ -215,7 +215,7 @@
       text-decoration: none; color: var(--white);
       transition: border-color 0.2s, box-shadow 0.2s;
     }
-    .lib-banner:hover { border-color: rgba(255,107,0,0.5); box-shadow: 0 4px 24px rgba(255,107,0,0.12); }
+    .lib-banner:hover { border-color: rgba(var(--orange-rgb,255,107,0),0.5); box-shadow: 0 4px 24px rgba(var(--orange-rgb,255,107,0),0.12); }
     .lib-icon { font-size: 1.8rem; flex-shrink: 0; }
     .lib-text { flex: 1; }
     .lib-title { font-size: 1rem; font-weight: 700; }
@@ -230,11 +230,11 @@
     .rec-tab.active { background: rgba(255,215,0,0.12); border-color: var(--gold); color: var(--gold); }
     .rec-scope-tabs { display: flex; gap: 6px; margin-bottom: 18px; }
     .scope-tab { flex: 1; padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.03); color: #666; font-family:'Heebo',sans-serif; font-size:0.82rem; font-weight:700; cursor:pointer; transition:all 0.2s; text-align:center; }
-    .scope-tab.active { background: rgba(255,107,0,0.15); border-color: var(--orange); color: var(--orange); }
+    .scope-tab.active { background: rgba(var(--orange-rgb,255,107,0),0.15); border-color: var(--orange); color: var(--orange); }
     .podium-coach { font-size:0.72rem; color:#666; font-weight:400; }
     .muscle-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
     .m-tab { padding: 5px 12px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.08); background: transparent; color: #555; font-family:'Heebo',sans-serif; font-size:0.75rem; font-weight:700; cursor:pointer; transition:all 0.2s; }
-    .m-tab.active { background: rgba(255,107,0,0.12); border-color: var(--orange); color: var(--orange); }
+    .m-tab.active { background: rgba(var(--orange-rgb,255,107,0),0.12); border-color: var(--orange); color: var(--orange); }
     .ex-select { width:100%; padding:12px 14px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.12); border-radius:10px; color:var(--white); font-family:'Heebo',sans-serif; font-size:0.95rem; outline:none; cursor:pointer; margin-bottom:20px; }
     .ex-select:focus { border-color: var(--orange); }
     .podium { display:flex; flex-direction:column; gap:10px; margin-bottom:20px; }
@@ -247,7 +247,7 @@
     .podium-name { font-size:0.95rem; font-weight:900; margin-bottom:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .podium-stats { font-size:0.78rem; color:var(--muted); }
     .podium-orm { font-size:0.9rem; font-weight:700; color:var(--gold); white-space:nowrap; }
-    .my-rec-box { padding:13px 16px; border-radius:12px; border:1px solid rgba(255,107,0,0.2); background:rgba(255,107,0,0.05); font-size:0.85rem; color:var(--muted); margin-top:4px; }
+    .my-rec-box { padding:13px 16px; border-radius:12px; border:1px solid rgba(var(--orange-rgb,255,107,0),0.2); background:rgba(var(--orange-rgb,255,107,0),0.05); font-size:0.85rem; color:var(--muted); margin-top:4px; }
     .my-rec-box strong { color:var(--orange); }
     .steps-row { display:flex; gap:10px; margin-bottom:24px; }
     .steps-input { flex:1; padding:12px 14px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.12); border-radius:10px; color:var(--white); font-family:'Heebo',sans-serif; font-size:0.95rem; outline:none; }
@@ -261,13 +261,13 @@
     /* RENEWAL */
     .renewal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 4px; }
     .renewal-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 22px 18px; position: relative; transition: box-shadow 0.2s; }
-    .renewal-card.featured { border-color: rgba(255,107,0,0.65); box-shadow: 0 0 32px rgba(255,107,0,0.18); }
+    .renewal-card.featured { border-color: rgba(var(--orange-rgb,255,107,0),0.65); box-shadow: 0 0 32px rgba(var(--orange-rgb,255,107,0),0.18); }
     .renewal-featured-badge { position: absolute; top: -11px; right: 20px; background: var(--orange); color: #fff; font-size: 0.68rem; font-weight: 700; padding: 3px 12px; border-radius: 20px; }
     .renewal-price { font-size: 2rem; font-weight: 900; color: var(--gold); line-height: 1; }
     .renewal-period { font-size: 0.8rem; color: var(--muted); margin: 4px 0 14px; }
     .renewal-desc { font-size: 0.83rem; color: #ccc; line-height: 1.7; margin-bottom: 16px; white-space: pre-wrap; }
     .btn-renewal { width: 100%; padding: 12px; background: linear-gradient(135deg, var(--orange),var(--orange2,#FF8C00)); color: #fff; font-family: 'Heebo', sans-serif; font-size: 0.95rem; font-weight: 700; border: none; border-radius: 8px; cursor: pointer; transition: opacity 0.2s, transform 0.15s; }
-    .renewal-card.featured .btn-renewal { box-shadow: 0 0 20px rgba(255,107,0,0.35); }
+    .renewal-card.featured .btn-renewal { box-shadow: 0 0 20px rgba(var(--orange-rgb,255,107,0),0.35); }
     .btn-renewal:hover { opacity: 0.9; transform: translateY(-1px); }
     .btn-renewal:disabled { opacity: 0.5; transform: none; cursor: not-allowed; }
     .renewal-sent { text-align: center; padding: 14px; background: rgba(60,200,60,0.08); border: 1px solid rgba(60,200,60,0.3); border-radius: 10px; color: #70dd70; font-weight: 700; font-size: 0.88rem; margin-top: 12px; display: none; }
@@ -285,7 +285,7 @@
     .content-lock-overlay .lock-icon { font-size: 2rem; }
     .content-lock-overlay .lock-title { font-size: 0.95rem; font-weight: 900; color: #fff; }
     .content-lock-overlay .lock-sub { font-size: 0.75rem; color: #888; max-width: 200px; line-height: 1.5; }
-    .btn-lock-renew { margin-top: 6px; padding: 10px 22px; background: linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00)); border: none; border-radius: 8px; color: #fff; font-family: 'Heebo', sans-serif; font-size: 0.88rem; font-weight: 700; cursor: pointer; box-shadow: 0 0 16px rgba(255,107,0,0.35); }
+    .btn-lock-renew { margin-top: 6px; padding: 10px 22px; background: linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00)); border: none; border-radius: 8px; color: #fff; font-family: 'Heebo', sans-serif; font-size: 0.88rem; font-weight: 700; cursor: pointer; box-shadow: 0 0 16px rgba(var(--orange-rgb,255,107,0),0.35); }
     /* PERIOD CARD */
     .period-card { background: rgba(236,72,153,0.06); border: 1px solid rgba(236,72,153,0.25); border-radius: 14px; padding: 16px 18px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .period-info { flex: 1; min-width: 0; }
@@ -302,7 +302,7 @@
       z-index: 999; transition: opacity 0.3s;
     }
     .spin {
-      width: 40px; height: 40px; border: 3px solid rgba(255,107,0,0.2);
+      width: 40px; height: 40px; border: 3px solid rgba(var(--orange-rgb,255,107,0),0.2);
       border-top-color: var(--orange); border-radius: 50%;
       animation: spin 0.7s linear infinite;
     }
@@ -310,12 +310,12 @@
 
     /* LOG BUTTON */
     .btn-log-day {
-      padding: 4px 11px; background: rgba(255,107,0,0.1); border: 1px solid rgba(255,107,0,0.3);
+      padding: 4px 11px; background: rgba(var(--orange-rgb,255,107,0),0.1); border: 1px solid rgba(var(--orange-rgb,255,107,0),0.3);
       border-radius: 6px; color: var(--orange); font-family: 'Heebo', sans-serif;
       font-size: 0.75rem; font-weight: 700; cursor: pointer; white-space: nowrap;
       transition: background 0.2s;
     }
-    .btn-log-day:hover { background: rgba(255,107,0,0.22); }
+    .btn-log-day:hover { background: rgba(var(--orange-rgb,255,107,0),0.22); }
 
     /* WORKOUT SESSION */
     .session-overlay { position: fixed; inset: 0; z-index: 300; background: var(--black); display: none; flex-direction: column; }
@@ -323,7 +323,7 @@
     .session-hdr {
       flex-shrink: 0; height: calc(62px + var(--sat,0px)); padding: var(--sat,0px) 16px 0; box-sizing: border-box;
       background: rgba(9,9,9,0.97); backdrop-filter: blur(14px);
-      border-bottom: 1px solid rgba(255,107,0,0.15);
+      border-bottom: 1px solid rgba(var(--orange-rgb,255,107,0),0.15);
       display: flex; align-items: center; gap: 14px;
     }
     .session-day-title { font-size: 0.95rem; font-weight: 900; flex: 1; }
@@ -331,7 +331,7 @@
     .session-clock { direction: ltr; unicode-bidi: isolate; }   /* "52:12 / 60:00" — זמן ואז יעד, משמאל לימין */
     .session-clock {
       font-size: 1.25rem; font-weight: 900; font-variant-numeric: tabular-nums;
-      background: linear-gradient(135deg, var(--orange), var(--gold));
+      background: linear-gradient(135deg, var(--orange),var(--orange-light,var(--gold)));
       -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
       white-space: nowrap;
     }
@@ -341,8 +341,8 @@
     .session-ex-block { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 14px; padding: 18px 16px; margin-bottom: 18px; }
     .session-ex-num { font-size: 0.7rem; font-weight: 700; color: var(--orange); letter-spacing: 1.5px; margin-bottom: 4px; }
     .session-ex-title { font-size: 1.05rem; font-weight: 900; margin-bottom: 10px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .btn-demo { flex-shrink:0; padding:4px 11px; background:rgba(255,107,0,0.12); border:1px solid rgba(255,107,0,0.4); border-radius:20px; color:var(--orange); font-size:0.72rem; font-weight:700; cursor:pointer; font-family:'Heebo',sans-serif; transition:background 0.15s; }
-    .btn-demo:hover { background:rgba(255,107,0,0.25); }
+    .btn-demo { flex-shrink:0; padding:4px 11px; background:rgba(var(--orange-rgb,255,107,0),0.12); border:1px solid rgba(var(--orange-rgb,255,107,0),0.4); border-radius:20px; color:var(--orange); font-size:0.72rem; font-weight:700; cursor:pointer; font-family:'Heebo',sans-serif; transition:background 0.15s; }
+    .btn-demo:hover { background:rgba(var(--orange-rgb,255,107,0),0.25); }
     .btn-swap { flex-shrink:0; padding:4px 11px; background:rgba(96,180,255,0.08); border:1px solid rgba(96,180,255,0.35); border-radius:20px; color:#60b4ff; font-size:0.72rem; font-weight:700; cursor:pointer; font-family:'Heebo',sans-serif; transition:background 0.15s; }
     .btn-swap:hover { background:rgba(96,180,255,0.18); }
     /* Replace Modal */
@@ -364,7 +364,7 @@
     #demo-modal { display:none; position:fixed; inset:0; z-index:9000; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; }
     #demo-modal.open { display:flex; }
     .demo-backdrop { position:absolute; inset:0; background:rgba(0,0,0,0.85); backdrop-filter:blur(4px); }
-    .demo-box { position:relative; z-index:1; background:#161616; border:1px solid rgba(255,107,0,0.3); border-radius:18px; width:100%; max-width:480px; overflow:hidden; box-shadow:0 0 40px rgba(255,107,0,0.15); }
+    .demo-box { position:relative; z-index:1; background:#161616; border:1px solid rgba(var(--orange-rgb,255,107,0),0.3); border-radius:18px; width:100%; max-width:480px; overflow:hidden; box-shadow:0 0 40px rgba(var(--orange-rgb,255,107,0),0.15); }
     .demo-header { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid rgba(255,255,255,0.07); }
     .demo-title { font-size:0.97rem; font-weight:900; color:var(--white); }
     .demo-muscle { font-size:0.72rem; color:var(--orange); font-weight:700; margin-top:2px; }
@@ -377,7 +377,7 @@
     .demo-cues-title { font-size:0.75rem; font-weight:700; color:var(--orange); letter-spacing:0.5px; margin-bottom:8px; }
     .demo-cues ol { margin:0; padding-right:18px; }
     .demo-cues li { font-size:0.82rem; color:#ccc; line-height:1.55; margin-bottom:4px; }
-    .session-ex-desc { font-size: 0.82rem; color: var(--muted); background: rgba(255,255,255,0.03); border-right: 2px solid rgba(255,107,0,0.35); padding: 8px 12px; margin-bottom: 14px; border-radius: 0 7px 7px 0; line-height: 1.6; }
+    .session-ex-desc { font-size: 0.82rem; color: var(--muted); background: rgba(255,255,255,0.03); border-right: 2px solid rgba(var(--orange-rgb,255,107,0),0.35); padding: 8px 12px; margin-bottom: 14px; border-radius: 0 7px 7px 0; line-height: 1.6; }
     .session-superset { border: 1px dashed rgba(255,215,0,0.35); border-radius: 16px; padding: 14px 12px 0; margin-bottom: 18px; }
     .session-superset-label { font-size: 0.8rem; font-weight: 900; color: var(--gold); margin-bottom: 8px; padding: 0 4px; }
     .session-superset .session-ex-block { margin-bottom: 14px; }
@@ -396,13 +396,13 @@
       color:#4ade80; border-radius:7px; padding:3px 6px; font-family:'Heebo',sans-serif;
       font-size:0.62rem; font-weight:800; cursor:pointer; white-space:nowrap; line-height:1.2;
       min-height:22px; }
-    .s-timer.run { background:rgba(255,107,0,0.16); border-color:rgba(255,107,0,0.5); color:var(--orange); }
+    .s-timer.run { background:rgba(var(--orange-rgb,255,107,0),0.16); border-color:rgba(var(--orange-rgb,255,107,0),0.5); color:var(--orange); }
     .s-timer.fin { background:rgba(74,222,128,0.22); border-color:#4ade80; }
     .s-row.done { background: rgba(60,210,60,0.07); border-color: rgba(60,210,60,0.2); }
     .s-label { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
     .s-row.done .s-label { color: #4ade80; }
     .s-inp { padding: 8px 6px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: var(--white); font-family: 'Heebo', sans-serif; font-size: 0.9rem; outline: none; text-align: center; width: 100%; }
-    .s-inp:focus { border-color: rgba(255,107,0,0.6); }
+    .s-inp:focus { border-color: rgba(var(--orange-rgb,255,107,0),0.6); }
     .s-inp::placeholder { color: #444; font-size: 0.78rem; }
     /* watermark: last session's value shown faint+italic behind the empty field, you write over it */
     .s-inp.watermark::placeholder { color: rgba(255,140,0,0.4); font-style: italic; font-weight: 700; opacity: 1; }
@@ -410,22 +410,22 @@
     .btn-done-set:hover { border-color: rgba(60,210,60,0.5); color: #4ade80; }
     .s-row.done .btn-done-set { background: rgba(60,210,60,0.14); border-color: rgba(60,210,60,0.45); color: #4ade80; }
     /* REST BANNER */
-    .rest-banner { flex-shrink: 0; max-height: 0; overflow: hidden; transition: max-height 0.3s, padding 0.3s; background: linear-gradient(135deg, rgba(255,107,0,0.12), rgba(255,215,0,0.06)); border-top: 1px solid rgba(255,107,0,0.2); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
+    .rest-banner { flex-shrink: 0; max-height: 0; overflow: hidden; transition: max-height 0.3s, padding 0.3s; background: linear-gradient(135deg, rgba(var(--orange-rgb,255,107,0),0.12), rgba(255,215,0,0.06)); border-top: 1px solid rgba(var(--orange-rgb,255,107,0),0.2); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
     .rest-banner.on { max-height: 64px; padding: 12px 20px; }
     .rest-banner-info { font-size: 1rem; font-weight: 900; }
-    .rest-banner-info span { background: linear-gradient(135deg, var(--orange), var(--gold)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-    .btn-skip-rest { padding: 6px 16px; background: transparent; border: 1px solid rgba(255,107,0,0.4); border-radius: 6px; color: var(--orange); font-family: 'Heebo', sans-serif; font-size: 0.82rem; font-weight: 700; cursor: pointer; transition: background 0.2s; }
-    .btn-skip-rest:hover { background: rgba(255,107,0,0.1); }
+    .rest-banner-info span { background: linear-gradient(135deg, var(--orange),var(--orange-light,var(--gold))); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .btn-skip-rest { padding: 6px 16px; background: transparent; border: 1px solid rgba(var(--orange-rgb,255,107,0),0.4); border-radius: 6px; color: var(--orange); font-family: 'Heebo', sans-serif; font-size: 0.82rem; font-weight: 700; cursor: pointer; transition: background 0.2s; }
+    .btn-skip-rest:hover { background: rgba(var(--orange-rgb,255,107,0),0.1); }
     /* SESSION FOOTER */
     .session-ftr { flex-shrink: 0; padding: 14px 16px 22px; border-top: 1px solid rgba(255,255,255,0.07); background: rgba(9,9,9,0.95); }
-    .btn-finish { width: 100%; padding: 14px; background: linear-gradient(135deg, var(--orange),var(--orange2,#FF8C00)); border: none; color: var(--white); font-family: 'Heebo', sans-serif; font-size: 1.05rem; font-weight: 900; border-radius: 10px; cursor: pointer; transition: opacity 0.2s; box-shadow: 0 4px 24px rgba(255,107,0,0.25); }
+    .btn-finish { width: 100%; padding: 14px; background: linear-gradient(135deg, var(--orange),var(--orange2,#FF8C00)); border: none; color: var(--white); font-family: 'Heebo', sans-serif; font-size: 1.05rem; font-weight: 900; border-radius: 10px; cursor: pointer; transition: opacity 0.2s; box-shadow: 0 4px 24px rgba(var(--orange-rgb,255,107,0),0.25); }
     .btn-finish:hover { opacity: 0.88; }
     .btn-finish:disabled { opacity: 0.4; cursor: not-allowed; }
 
     /* HISTORY */
     .hist-card { background: var(--card); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
     .hist-head { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; transition: background 0.2s; }
-    .hist-head:hover { background: rgba(255,107,0,0.04); }
+    .hist-head:hover { background: rgba(var(--orange-rgb,255,107,0),0.04); }
     .hist-date { font-size: 0.88rem; font-weight: 700; }
     .hist-day  { font-size: 0.78rem; color: var(--orange); margin-top: 2px; }
     .hist-arr  { color: var(--orange); font-size: 0.8rem; transition: transform 0.2s; }
@@ -454,7 +454,7 @@
     .macro-fill { height:100%; border-radius:4px; transition:width 0.4s ease; }
     .meal-type-tabs { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:14px; }
     .mt-tab { padding:5px 11px; border-radius:14px; border:1px solid rgba(255,255,255,0.08); background:transparent; color:#555; font-family:'Heebo',sans-serif; font-size:0.75rem; font-weight:700; cursor:pointer; transition:all 0.2s; white-space:nowrap; }
-    .mt-tab.active { background:rgba(255,107,0,0.12); border-color:var(--orange); color:var(--orange); }
+    .mt-tab.active { background:rgba(var(--orange-rgb,255,107,0),0.12); border-color:var(--orange); color:var(--orange); }
     .food-add-wrap { position:relative; margin-bottom:20px; }
     .food-input-row { display:flex; gap:8px; align-items:stretch; flex-wrap:wrap; }
     .food-inp { flex:1; padding:11px 14px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.12); border-radius:10px; color:var(--white); font-family:'Heebo',sans-serif; font-size:0.9rem; outline:none; }
@@ -463,12 +463,12 @@
     .food-grams:focus { border-color:var(--orange); }
     .btn-add-food { padding:11px 16px; background:var(--orange); border:none; border-radius:10px; color:#fff; font-family:'Heebo',sans-serif; font-size:0.85rem; font-weight:700; cursor:pointer; white-space:nowrap; }
     .food-preview { font-size:0.75rem; color:var(--muted); margin-top:5px; padding:0 4px; min-height:16px; }
-    .food-sugg { position:absolute; top:100%; right:0; left:0; background:#1e1e1e; border:1px solid rgba(255,107,0,0.4); border-radius:10px; z-index:50; overflow:hidden; box-shadow:0 6px 20px rgba(0,0,0,0.6); margin-top:3px; }
+    .food-sugg { position:absolute; top:100%; right:0; left:0; background:#1e1e1e; border:1px solid rgba(var(--orange-rgb,255,107,0),0.4); border-radius:10px; z-index:50; overflow:hidden; box-shadow:0 6px 20px rgba(0,0,0,0.6); margin-top:3px; }
     .food-sugg-item { padding:10px 14px; cursor:pointer; font-size:0.85rem; border-bottom:1px solid rgba(255,255,255,0.04); display:flex; justify-content:space-between; align-items:center; gap:10px; }
-    .food-sugg-item:hover { background:rgba(255,107,0,0.1); }
+    .food-sugg-item:hover { background:rgba(var(--orange-rgb,255,107,0),0.1); }
     .food-sugg-macros { font-size:0.72rem; color:var(--muted); white-space:nowrap; flex-shrink:0; }
     .meal-section { margin-bottom:18px; }
-    .meal-section-title { font-size:0.78rem; font-weight:900; color:var(--orange); letter-spacing:1px; margin-bottom:8px; padding-bottom:4px; border-bottom:1px solid rgba(255,107,0,0.15); }
+    .meal-section-title { font-size:0.78rem; font-weight:900; color:var(--orange); letter-spacing:1px; margin-bottom:8px; padding-bottom:4px; border-bottom:1px solid rgba(var(--orange-rgb,255,107,0),0.15); }
     .food-log-item { display:flex; align-items:center; gap:10px; padding:8px 10px; background:rgba(255,255,255,0.03); border-radius:8px; margin-bottom:4px; }
     .food-log-info { flex:1; min-width:0; }
     .food-log-name { font-size:0.88rem; font-weight:600; }
@@ -496,7 +496,7 @@
     .mc-d.less { color:#8a8f95; font-weight:700; }
     .mc-note { color:#8a8f95; font-size:0.7rem; }
     /* ── פירוט תזונתי (מעקב "הערכים שלי") ── */
-    .nbd { background:#0c0d0f; border:1px solid rgba(255,107,0,0.55); border-radius:18px; margin:0 0 14px; overflow:hidden; }
+    .nbd { background:#0c0d0f; border:1px solid rgba(var(--orange-rgb,255,107,0),0.55); border-radius:18px; margin:0 0 14px; overflow:hidden; }
     .nbd-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:13px 14px 10px; background:rgba(255,255,255,0.025); border-bottom:1px solid rgba(255,255,255,0.06); }
     .nbd-title { font-weight:900; font-size:0.92rem; color:#fff; }
     .nbd-sub { font-size:0.7rem; color:#8a8f95; margin-top:1px; }
@@ -526,20 +526,20 @@
     /* AI CHAT */
     .ai-chat-panel { position:fixed; inset:0; z-index:500; background:rgba(0,0,0,0.6); display:none; align-items:flex-end; justify-content:center; }
     .ai-chat-panel.open { display:flex; }
-    .ai-chat-box { background:#0f0f0f; width:100%; max-width:700px; height:78vh; border-radius:20px 20px 0 0; border-top:1px solid rgba(255,107,0,0.35); display:flex; flex-direction:column; overflow:hidden; }
+    .ai-chat-box { background:#0f0f0f; width:100%; max-width:700px; height:78vh; border-radius:20px 20px 0 0; border-top:1px solid rgba(var(--orange-rgb,255,107,0),0.35); display:flex; flex-direction:column; overflow:hidden; }
     .ai-chat-hdr { padding:14px 18px; border-bottom:1px solid rgba(255,255,255,0.07); display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
-    .ai-chat-title { font-weight:900; font-size:0.95rem; background:linear-gradient(135deg,var(--orange),var(--gold)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+    .ai-chat-title { font-weight:900; font-size:0.95rem; background:linear-gradient(135deg,var(--orange),var(--orange-light,var(--gold))); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
     .ai-chat-msgs { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
     .ai-msg { max-width:88%; padding:10px 14px; border-radius:12px; font-size:0.88rem; line-height:1.6; }
-    .ai-msg.user { background:rgba(255,107,0,0.15); border:1px solid rgba(255,107,0,0.3); align-self:flex-end; border-radius:12px 12px 4px 12px; }
+    .ai-msg.user { background:rgba(var(--orange-rgb,255,107,0),0.15); border:1px solid rgba(var(--orange-rgb,255,107,0),0.3); align-self:flex-end; border-radius:12px 12px 4px 12px; }
     .ai-msg.bot  { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); align-self:flex-start; border-radius:12px 12px 12px 4px; }
     .ai-msg.loading { color:var(--muted); font-style:italic; }
     .ai-inp-row { padding:12px 16px calc(20px + var(--sab,0px)); border-top:1px solid rgba(255,255,255,0.07); display:flex; gap:8px; flex-shrink:0; background:#0f0f0f; }
     .ai-inp { flex:1; padding:10px 14px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; color:var(--white); font-family:'Heebo',sans-serif; font-size:0.9rem; outline:none; }
     .ai-inp:focus { border-color:var(--orange); }
     .btn-ai-send { padding:10px 18px; background:var(--orange); border:none; border-radius:10px; color:#fff; font-family:'Heebo',sans-serif; font-size:0.88rem; font-weight:700; cursor:pointer; }
-    .btn-ai-rec { display:flex; align-items:center; justify-content:center; gap:6px; padding:12px 18px; background:rgba(255,107,0,0.08); border:1px solid rgba(255,107,0,0.3); border-radius:10px; color:var(--orange); font-family:'Heebo',sans-serif; font-size:0.88rem; font-weight:700; cursor:pointer; transition:background 0.2s; margin-bottom:18px; width:100%; }
-    .btn-ai-rec:hover { background:rgba(255,107,0,0.18); }
+    .btn-ai-rec { display:flex; align-items:center; justify-content:center; gap:6px; padding:12px 18px; background:rgba(var(--orange-rgb,255,107,0),0.08); border:1px solid rgba(var(--orange-rgb,255,107,0),0.3); border-radius:10px; color:var(--orange); font-family:'Heebo',sans-serif; font-size:0.88rem; font-weight:700; cursor:pointer; transition:background 0.2s; margin-bottom:18px; width:100%; }
+    .btn-ai-rec:hover { background:rgba(var(--orange-rgb,255,107,0),0.18); }
 
     /* WEIGHT ROW */
     .weight-row { display:flex; align-items:center; justify-content:space-between; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 18px; margin-bottom:20px; }
@@ -562,7 +562,7 @@
     /* MANUAL FOOD ENTRY */
     .manual-food-toggle { display:inline-flex; align-items:center; gap:5px; background:none; border:none; color:#666; font-family:'Heebo',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; padding:5px 0; transition:color 0.2s; margin-top:4px; }
     .manual-food-toggle:hover { color:var(--orange); }
-    .manual-form-wrap { background:rgba(255,107,0,0.04); border:1px solid rgba(255,107,0,0.2); border-radius:12px; padding:14px; margin-top:8px; margin-bottom:4px; }
+    .manual-form-wrap { background:rgba(var(--orange-rgb,255,107,0),0.04); border:1px solid rgba(var(--orange-rgb,255,107,0),0.2); border-radius:12px; padding:14px; margin-top:8px; margin-bottom:4px; }
     .manual-row-lbl { font-size:0.7rem; font-weight:700; color:var(--muted); margin-bottom:6px; }
     .manual-inputs-row { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:7px; margin-bottom:10px; }
     @media (max-width:500px) { .manual-inputs-row { grid-template-columns:1fr 1fr; } }
@@ -655,11 +655,11 @@
   }
   .vol-card {
     background:
-      radial-gradient(120% 80% at 50% 0%, rgba(255,107,0,0.14) 0%, rgba(255,107,0,0) 55%),
+      radial-gradient(120% 80% at 50% 0%, rgba(var(--orange-rgb,255,107,0),0.14) 0%, rgba(var(--orange-rgb,255,107,0),0) 55%),
       linear-gradient(160deg, #17181c 0%, #0d0e11 100%);
-    border: 1px solid rgba(255,107,0,0.4);
+    border: 1px solid rgba(var(--orange-rgb,255,107,0),0.4);
     border-radius: 24px;
-    box-shadow: 0 0 60px rgba(255,107,0,0.3), 0 0 120px rgba(255,107,0,0.1), inset 0 1px 0 rgba(255,255,255,0.06);
+    box-shadow: 0 0 60px rgba(var(--orange-rgb,255,107,0),0.3), 0 0 120px rgba(var(--orange-rgb,255,107,0),0.1), inset 0 1px 0 rgba(255,255,255,0.06);
     padding: 30px 28px 26px;
     max-width: 392px; width: 100%;
     text-align: center;
@@ -671,7 +671,7 @@
     letter-spacing: 2px; margin-bottom: 2px;
   }
   .vol-brand .fit { color: #fff; }
-  .vol-brand .journey { background: linear-gradient(135deg,#FF6B00,#FFD700); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .vol-brand .journey { background: linear-gradient(135deg,var(--orange),var(--orange-light,#FFD700)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
   .vol-brand-sub { font-size: 0.62rem; letter-spacing: 4px; color: rgba(255,255,255,0.32); margin-bottom: 14px; }
   @keyframes vol-pop {
     from { transform: scale(0.7); opacity: 0; }
@@ -702,7 +702,7 @@
   .vol-number {
     font-size: clamp(2.2rem, 8vw, 3rem);
     font-weight: 900;
-    background: linear-gradient(135deg, #FF6B00, #FFD700);
+    background: linear-gradient(135deg, var(--orange),var(--orange-light,#FFD700));
     -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     background-clip: text;
     line-height: 1.1; margin-bottom: 12px;
@@ -726,19 +726,19 @@
   .vol-stat {
     text-align: center;
     background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
-    border: 1px solid rgba(255,107,0,0.22);
+    border: 1px solid rgba(var(--orange-rgb,255,107,0),0.22);
     border-radius: 14px; padding: 14px 6px 11px;
   }
-  .vol-stat-num { font-size: 1.55rem; font-weight: 900; color: #FF8C00; line-height: 1; }
+  .vol-stat-num { font-size: 1.55rem; font-weight: 900; color: var(--orange2,#FF8C00); line-height: 1; }
   .vol-stat-lbl { font-size: 0.72rem; color: rgba(255,255,255,0.5); margin-top: 5px; }
   .vol-divider { display: none; }
   .vol-btn-close {
     width: 100%; padding: 13px;
-    background: linear-gradient(135deg, #FF6B00, #FF8C00);
+    background: linear-gradient(135deg, var(--orange), var(--orange2,#FF8C00));
     color: #fff; font-family: 'Heebo', sans-serif;
     font-size: 1rem; font-weight: 700;
     border: none; border-radius: 10px; cursor: pointer;
-    box-shadow: 0 4px 20px rgba(255,107,0,0.35);
+    box-shadow: 0 4px 20px rgba(var(--orange-rgb,255,107,0),0.35);
     transition: opacity 0.2s;
   }
   .vol-btn-close:hover { opacity: 0.88; }
@@ -778,10 +778,10 @@
     width:54px; height:54px; border-radius:50%; border:none; cursor:pointer;
     background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));
     display:none; align-items:center; justify-content:center; font-size:1.3rem;
-    box-shadow:0 4px 24px rgba(255,107,0,0.5);
+    box-shadow:0 4px 24px rgba(var(--orange-rgb,255,107,0),0.5);
     transition:transform 0.2s,box-shadow 0.2s;
   }
-  .chat-fab:hover { transform:scale(1.08); box-shadow:0 6px 32px rgba(255,107,0,0.6); }
+  .chat-fab:hover { transform:scale(1.08); box-shadow:0 6px 32px rgba(var(--orange-rgb,255,107,0),0.6); }
   .chat-fab-badge {
     position:absolute; top:-3px; right:-3px;
     min-width:19px; height:19px; padding:0 4px;
@@ -809,7 +809,7 @@
   .chat-ov-sub { font-size:0.7rem; color:var(--muted); margin-top:1px; }
   .chat-ov-tabs { display:flex; border-bottom:1px solid rgba(255,255,255,0.07); flex-shrink:0; background:#0d0d0d; }
   .chat-ov-tab { flex:1; padding:11px 14px; font-family:'Heebo',sans-serif; font-size:0.88rem; font-weight:700; color:#555; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; transition:all 0.18s; display:flex; align-items:center; justify-content:center; gap:6px; }
-  .chat-ov-tab.active { color:var(--orange); border-bottom-color:var(--orange); background:rgba(255,107,0,0.04); }
+  .chat-ov-tab.active { color:var(--orange); border-bottom-color:var(--orange); background:rgba(var(--orange-rgb,255,107,0),0.04); }
   .chat-tab-badge { background:var(--orange); color:#fff; border-radius:9px; padding:1px 6px; font-size:0.6rem; font-weight:900; }
   .chat-ov-body { flex:1; overflow-y:auto; padding:12px 14px; display:flex; flex-direction:column; gap:8px; background:#0d0d0d; }
   .chat-date-sep { text-align:center; font-size:0.67rem; color:#444; margin:6px 0; }
@@ -819,11 +819,11 @@
   .grp-name { font-size:0.7rem; font-weight:700; }
   .chat-ov-inp-row { flex-shrink:0; padding:10px 12px; background:#0d0d0d; border-top:1px solid rgba(255,255,255,0.07); display:flex; gap:8px; align-items:center; padding-bottom:calc(10px + var(--sab,0px)); }
   .chat-ov-inp { flex:1; padding:11px 16px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:24px; color:var(--white); font-family:'Heebo',sans-serif; font-size:0.93rem; outline:none; transition:border-color 0.2s; }
-  .chat-ov-inp:focus { border-color:rgba(255,107,0,0.45); }
-  .btn-ov-send { width:42px; height:42px; border-radius:50%; background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00)); border:none; color:#fff; font-size:1.1rem; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:opacity 0.2s; box-shadow:0 2px 12px rgba(255,107,0,0.35); }
+  .chat-ov-inp:focus { border-color:rgba(var(--orange-rgb,255,107,0),0.45); }
+  .btn-ov-send { width:42px; height:42px; border-radius:50%; background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00)); border:none; color:#fff; font-size:1.1rem; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:opacity 0.2s; box-shadow:0 2px 12px rgba(var(--orange-rgb,255,107,0),0.35); }
   .btn-ov-send:disabled { opacity:0.4; cursor:not-allowed; }
   .btn-ov-file { width:38px; height:38px; border-radius:50%; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:var(--muted); font-size:1rem; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:all 0.18s; }
-  .btn-ov-file:hover { border-color:rgba(255,107,0,0.4); color:var(--orange); }
+  .btn-ov-file:hover { border-color:rgba(var(--orange-rgb,255,107,0),0.4); color:var(--orange); }
   .btn-ov-file.has-file { border-color:rgba(74,222,128,0.4); color:#4ade80; }
   /* ── CHECKIN ── */
   .checkin-card { background:var(--card); border:1px solid rgba(255,215,0,0.2); border-radius:14px; padding:20px; }
@@ -853,7 +853,7 @@
     <style>
       .coach-sw{position:relative;display:inline-block;width:42px;height:24px;flex:none;}
       .coach-sw input{opacity:0;width:0;height:0;position:absolute;}
-      .coach-sw .coach-sl{position:absolute;inset:0;background:rgba(255,255,255,0.18);border:1px solid rgba(255,107,0,0.45);border-radius:24px;transition:.2s;}
+      .coach-sw .coach-sl{position:absolute;inset:0;background:rgba(255,255,255,0.18);border:1px solid rgba(var(--orange-rgb,255,107,0),0.45);border-radius:24px;transition:.2s;}
       .coach-sw .coach-sl::before{content:"";position:absolute;height:16px;width:16px;right:4px;top:3px;background:#fff;border-radius:50%;transition:.2s;}
       .coach-sw input:checked + .coach-sl{background:var(--orange);border-color:var(--orange);}
       .coach-sw input:checked + .coach-sl::before{transform:translateX(-18px);}
@@ -907,9 +907,9 @@
       <button class="hl-tile" onclick="goDetail('records','rec-body')"><span class="hl-ic">🏆</span><span class="hl-lbl">טבלת שיאים</span></button>
       <button class="hl-tile" onclick="goCommunity()"><span class="hl-ic">🌐</span><span class="hl-lbl">קהילה</span></button>
     </div>
-    <div id="hl-renew" style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(135deg,rgba(255,107,0,0.16),rgba(255,215,0,0.06));border:1px solid rgba(255,140,0,0.5);border-radius:16px;padding:14px 16px;box-shadow:0 4px 18px rgba(0,0,0,0.3);">
+    <div id="hl-renew" style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.16),rgba(255,215,0,0.06));border:1px solid rgba(255,140,0,0.5);border-radius:16px;padding:14px 16px;box-shadow:0 4px 18px rgba(0,0,0,0.3);">
       <div><div style="font-size:0.72rem;color:var(--muted);">⏳ נותרו לסיום הליווי</div><div style="margin-top:2px;"><span id="hl-cd-num" style="font-size:1.5rem;font-weight:900;color:var(--orange);">—</span> <span style="color:var(--orange);font-weight:800;">ימים</span></div></div>
-      <button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(255,107,0,0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>
+      <button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(var(--orange-rgb,255,107,0),0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>
     </div>
     <div id="hl-debt" style="display:none;margin-top:14px;"></div>
     <div id="hl-extra" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;"></div>
@@ -1073,7 +1073,7 @@
     <div id="week-summary-card" style="display:none;margin-bottom:18px;"></div>
 
     <!-- כרטיס "היום שלי" — מרכז אימון/תזונה/צעדים/רצף -->
-    <div id="today-card" style="display:none;margin-bottom:18px;background:radial-gradient(130% 90% at 50% 0%,rgba(255,107,0,0.13) 0%,rgba(255,107,0,0) 55%),linear-gradient(160deg,#17181c 0%,#0d0e11 100%);border:1px solid rgba(255,107,0,0.32);border-radius:18px;padding:18px 18px 16px;box-shadow:0 8px 30px rgba(0,0,0,0.35);">
+    <div id="today-card" style="display:none;margin-bottom:18px;background:radial-gradient(130% 90% at 50% 0%,rgba(var(--orange-rgb,255,107,0),0.13) 0%,rgba(var(--orange-rgb,255,107,0),0) 55%),linear-gradient(160deg,#17181c 0%,#0d0e11 100%);border:1px solid rgba(var(--orange-rgb,255,107,0),0.32);border-radius:18px;padding:18px 18px 16px;box-shadow:0 8px 30px rgba(0,0,0,0.35);">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px;">
         <div style="font-weight:900;font-size:1.15rem;color:#fff;" id="today-greet">היום שלי</div>
         <div style="font-size:0.72rem;color:#888;" id="today-date"></div>
@@ -1083,14 +1083,14 @@
     </div>
 
     <!-- הצהרת בריאות — באנר אם טרם נחתמה -->
-    <div id="health-decl-banner" style="display:none;margin-bottom:16px;background:linear-gradient(135deg,rgba(255,107,0,0.12),rgba(255,215,0,0.06));border:1px solid rgba(255,107,0,0.4);border-radius:14px;padding:14px 16px;">
+    <div id="health-decl-banner" style="display:none;margin-bottom:16px;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.12),rgba(255,215,0,0.06));border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:14px;padding:14px 16px;">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <div style="font-size:1.6rem;">📝</div>
         <div style="flex:1;min-width:180px;">
           <div style="font-weight:900;font-size:0.95rem;color:#fff;">נדרשת חתימה על הצהרת בריאות</div>
           <div style="font-size:0.78rem;color:#aaa;margin-top:2px;">כדי להתחיל להתאמן יש למלא ולחתום — לוקח דקה</div>
         </div>
-        <button onclick="openHealthDecl()" style="padding:10px 20px;background:linear-gradient(135deg,#FF6B00,#FF8C00);color:#fff;border:none;border-radius:10px;font-family:'Heebo';font-weight:700;font-size:0.88rem;cursor:pointer;">✍️ לחתימה</button>
+        <button onclick="openHealthDecl()" style="padding:10px 20px;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:10px;font-family:'Heebo';font-weight:700;font-size:0.88rem;cursor:pointer;">✍️ לחתימה</button>
       </div>
     </div>
 
@@ -1102,7 +1102,7 @@
         <div style="font-weight:900;font-size:1.25rem;color:#fff;" id="steps-today">0</div>
       </div>
       <button onclick="syncHealthActivity()" id="health-sync-btn" style="padding:8px 14px;background:rgba(74,222,128,0.12);border:1px solid rgba(74,222,128,0.4);color:#4ade80;border-radius:10px;font-family:'Heebo';font-weight:700;font-size:0.8rem;cursor:pointer;">⌚ סנכרן</button>
-      <button onclick="togglePedometer()" id="pedo-btn" style="padding:8px 14px;background:rgba(255,107,0,0.12);border:1px solid rgba(255,107,0,0.4);color:var(--orange);border-radius:10px;font-family:'Heebo';font-weight:700;font-size:0.8rem;cursor:pointer;">▶ מצב הליכה</button>
+      <button onclick="togglePedometer()" id="pedo-btn" style="padding:8px 14px;background:rgba(var(--orange-rgb,255,107,0),0.12);border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);color:var(--orange);border-radius:10px;font-family:'Heebo';font-weight:700;font-size:0.8rem;cursor:pointer;">▶ מצב הליכה</button>
       <button onclick="manualSteps()" style="padding:8px 14px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.15);color:#ccc;border-radius:10px;font-family:'Heebo';font-weight:700;font-size:0.8rem;cursor:pointer;">✎ עדכן ידני</button>
     </div>
 
@@ -1134,7 +1134,7 @@
     <div id="progress-photos-section" style="margin-bottom:20px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:16px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
         <div style="font-weight:900;font-size:1rem;color:#fff;">📸 תמונות התקדמות</div>
-        <button onclick="document.getElementById('progress-photo-input').click()" id="pp-btn" style="padding:7px 14px;background:linear-gradient(135deg,#FF6B00,#FF8C00);color:#fff;border:none;border-radius:10px;font-family:'Heebo';font-weight:700;font-size:0.8rem;cursor:pointer;">📷 העלה תמונה</button>
+        <button onclick="document.getElementById('progress-photo-input').click()" id="pp-btn" style="padding:7px 14px;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:10px;font-family:'Heebo';font-weight:700;font-size:0.8rem;cursor:pointer;">📷 העלה תמונה</button>
         <input type="file" id="progress-photo-input" accept="image/*" multiple style="display:none;" onchange="uploadProgressPhotos(this.files); this.value='';">
       </div>
       <div style="font-size:0.72rem;color:#888;margin-bottom:10px;">התמונות נשלחות למאמן שלך ומופיעות באלבום ההתקדמות שלך (מתוארכות).</div>
@@ -1320,7 +1320,7 @@
     </div>
     <div class="ai-chat-msgs" id="ai-chat-msgs"></div>
     <div class="ai-inp-row">
-      <button onclick="document.getElementById('food-photo-input').click()" title="צלם ארוחה — AI יחשב קלוריות" style="flex-shrink:0;width:42px;height:42px;border-radius:50%;background:rgba(255,107,0,0.12);border:1px solid rgba(255,107,0,0.4);color:var(--orange);font-size:1.1rem;cursor:pointer;">📷</button>
+      <button onclick="document.getElementById('food-photo-input').click()" title="צלם ארוחה — AI יחשב קלוריות" style="flex-shrink:0;width:42px;height:42px;border-radius:50%;background:rgba(var(--orange-rgb,255,107,0),0.12);border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);color:var(--orange);font-size:1.1rem;cursor:pointer;">📷</button>
       <input type="file" id="food-photo-input" accept="image/*" capture="environment" style="display:none;" onchange="analyzeFoodPhoto(this.files[0]); this.value='';">
       <input class="ai-inp" id="ai-input" placeholder="שאל את עוזר התזונה..."
         onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAiMsg();}"/>
@@ -1979,9 +1979,9 @@
         '<div style="padding:20px;line-height:1.8;">⚠️ לא הצלחנו לטעון את הנתונים שלך כרגע.' +
         '<div style="color:#aaa;font-size:0.85rem;margin:8px 0 14px;">תקלה זמנית בטעינה — הנתונים שלך במקום.</div>' +
         (isAuthErr(clientRes.error)
-          ? '<button onclick="fjRelogin()" style="background:#FF6B00;color:#fff;border:0;border-radius:10px;' +
+          ? '<button onclick="fjRelogin()" style="background:var(--orange);color:#fff;border:0;border-radius:10px;' +
             'padding:10px 18px;font-weight:900;cursor:pointer;">התחבר מחדש</button>'
-          : '<button onclick="location.reload()" style="background:#FF6B00;color:#fff;border:0;border-radius:10px;' +
+          : '<button onclick="location.reload()" style="background:var(--orange);color:#fff;border:0;border-radius:10px;' +
             'padding:10px 18px;font-weight:900;cursor:pointer;">נסה שוב</button>') +
         '<div style="margin-top:12px;font-size:0.7rem;color:#666;direction:ltr;text-align:left;' +
         'font-family:monospace;word-break:break-all;">' + errLine(clientRes.error) +
@@ -2000,7 +2000,7 @@
         '<div style="margin-top:9px;font-size:0.78rem;color:#666;">' +
         'נרשמת ועדיין לא שויכת למאמן? ' +
         '<a href="https://wa.me/972586931163" target="_blank" rel="noopener" ' +
-        'style="color:#FF6B00;font-weight:800;">כתוב לנו</a></div></div>';
+        'style="color:var(--orange);font-weight:800;">כתוב לנו</a></div></div>';
       document.getElementById('tabbar').style.display = 'none';
       // pending client: no launcher — show the detail-view so the waiting message is visible
       const _hl = document.getElementById('home-launcher'); if (_hl) _hl.style.display = 'none';
@@ -2029,7 +2029,7 @@
         const renewBtn = document.createElement('button');
         renewBtn.id = 'btn-renew-inline';
         renewBtn.textContent = '🔄 חדש ליווי';
-        renewBtn.style.cssText = 'margin-top:10px;padding:9px 22px;background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));border:none;border-radius:8px;color:#fff;font-family:\'Heebo\',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;box-shadow:0 0 14px rgba(255,107,0,0.4);animation:pulse-cta 2s ease-in-out infinite;';
+        renewBtn.style.cssText = 'margin-top:10px;padding:9px 22px;background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));border:none;border-radius:8px;color:#fff;font-family:\'Heebo\',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;box-shadow:0 0 14px rgba(var(--orange-rgb,255,107,0),0.4);animation:pulse-cta 2s ease-in-out infinite;';
         renewBtn.onclick = () => document.getElementById('renewal-section')?.scrollIntoView({ behavior:'smooth', block:'start' });
         timerInfo.appendChild(renewBtn);
       }
@@ -2357,14 +2357,14 @@
     // color hint by volume: <10 low(gray) 10-20 good(orange) >20 high(gold)
     const bars = entries.map(([g, v]) => {
       const pct = Math.round(v / max * 100);
-      const col = v >= 20 ? '#FFD700' : v >= 10 ? '#FF8C00' : '#888';
+      const col = v >= 20 ? '#FFD700' : v >= 10 ? 'var(--orange2,#FF8C00)' : '#888';
       return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px;">
         <div style="width:66px;font-size:0.74rem;color:#ccc;text-align:left;flex-shrink:0;">${esc(g)}</div>
         <div style="flex:1;height:16px;background:rgba(255,255,255,0.05);border-radius:8px;overflow:hidden;"><div style="width:${pct}%;height:100%;background:${col};border-radius:8px;"></div></div>
         <div style="width:52px;font-size:0.74rem;font-weight:800;color:${col};text-align:right;flex-shrink:0;">${v} סטים</div>
       </div>`;
     }).join('');
-    return `<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,107,0,0.2);border-radius:14px;padding:14px 16px;margin-bottom:16px;">
+    return `<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(var(--orange-rgb,255,107,0),0.2);border-radius:14px;padding:14px 16px;margin-bottom:16px;">
       <div style="font-weight:900;font-size:0.92rem;color:#fff;margin-bottom:10px;">📊 נפח שבועי — סטים לכל שריר</div>
       ${bars}
       <div style="font-size:0.64rem;color:#666;margin-top:6px;">מתחת ל-10 נמוך · 10–20 טוב · מעל 20 גבוה</div>
@@ -2382,7 +2382,7 @@
         <div class="day-header" onclick="toggleDay(${di})">
           <span style="flex:1;">
             <span style="font-weight:700;">${day.name || day.day || ''}</span>
-            ${(day.muscles && day.muscles.length) ? `<span style="margin-right:8px;">${day.muscles.map(m => `<span style="display:inline-block;padding:1px 8px;border-radius:10px;background:rgba(255,107,0,0.12);border:1px solid rgba(255,107,0,0.25);color:var(--orange);font-size:0.7rem;font-weight:700;margin-right:3px;">${m}</span>`).join('')}</span>` : ''}
+            ${(day.muscles && day.muscles.length) ? `<span style="margin-right:8px;">${day.muscles.map(m => `<span style="display:inline-block;padding:1px 8px;border-radius:10px;background:rgba(var(--orange-rgb,255,107,0),0.12);border:1px solid rgba(var(--orange-rgb,255,107,0),0.25);color:var(--orange);font-size:0.7rem;font-weight:700;margin-right:3px;">${m}</span>`).join('')}</span>` : ''}
           </span>
           <button class="btn-log-day" onclick="event.stopPropagation();startWorkout(${di})">▶ החל אימון</button>
           <span class="arr" style="margin-right:8px;">▼</span>
@@ -2439,7 +2439,7 @@
   function exTargetBanner(name) {
     const tgts = _exOpenTargets[(name || '').trim()] || [];
     if (!tgts.length) return '';
-    return tgts.map(t => `<div id="extgt-${t.id}" style="margin:4px 0 6px;padding:7px 10px;background:rgba(255,107,0,0.1);border:1px solid rgba(255,107,0,0.45);border-radius:8px;font-size:0.8rem;color:#ffb066;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+    return tgts.map(t => `<div id="extgt-${t.id}" style="margin:4px 0 6px;padding:7px 10px;background:rgba(var(--orange-rgb,255,107,0),0.1);border:1px solid rgba(var(--orange-rgb,255,107,0),0.45);border-radius:8px;font-size:0.8rem;color:#ffb066;display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <span style="min-width:0;">🎯 <strong>בפעם הבאה:</strong> ${esc(t.note)}</span>
       <button onclick="markTargetDone(${t.id})" style="flex-shrink:0;background:rgba(74,222,128,0.15);border:1px solid rgba(74,222,128,0.5);color:#4ade80;border-radius:7px;padding:4px 9px;font-size:0.72rem;font-weight:800;cursor:pointer;font-family:'Heebo',sans-serif;">✓ ביצעתי</button></div>`).join('');
   }
@@ -2468,7 +2468,7 @@
   function closeExNotes() { document.getElementById('exnotes-overlay').style.display = 'none'; }
   function renderExAddArea() {
     const kEl = document.getElementById('exnotes-kinds');
-    if (kEl) kEl.innerHTML = EX_NOTE_KINDS.map(([k, l]) => `<button onclick="setExNoteKind('${k}')" style="flex:1;padding:7px 4px;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.76rem;font-weight:800;cursor:pointer;border:1px solid ${_exNoteKind === k ? 'var(--orange)' : 'rgba(255,255,255,0.14)'};background:${_exNoteKind === k ? 'rgba(255,107,0,0.15)' : 'rgba(255,255,255,0.03)'};color:${_exNoteKind === k ? 'var(--orange)' : 'var(--muted)'};">${l}</button>`).join('');
+    if (kEl) kEl.innerHTML = EX_NOTE_KINDS.map(([k, l]) => `<button onclick="setExNoteKind('${k}')" style="flex:1;padding:7px 4px;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.76rem;font-weight:800;cursor:pointer;border:1px solid ${_exNoteKind === k ? 'var(--orange)' : 'rgba(255,255,255,0.14)'};background:${_exNoteKind === k ? 'rgba(var(--orange-rgb,255,107,0),0.15)' : 'rgba(255,255,255,0.03)'};color:${_exNoteKind === k ? 'var(--orange)' : 'var(--muted)'};">${l}</button>`).join('');
     const cEl = document.getElementById('exnotes-chips');
     if (cEl) {
       const chips = [...(_exNoteCtx ? [['📊 ' + _exNoteCtx, _exNoteCtx]] : []), ...EX_CHIPS.map(c => [c, c])];
@@ -2506,7 +2506,7 @@
       const isTarget = n.kind === 'target';
       const doneChip = isTarget ? `<button onclick="toggleExTargetDone(${n.id},${n.done ? 'false' : 'true'})" style="background:${n.done ? 'rgba(74,222,128,0.15)' : 'rgba(255,255,255,0.05)'};border:1px solid ${n.done ? 'rgba(74,222,128,0.5)' : 'rgba(255,255,255,0.15)'};color:${n.done ? '#4ade80' : '#999'};border-radius:7px;padding:3px 8px;font-size:0.68rem;font-weight:800;cursor:pointer;font-family:'Heebo',sans-serif;">${n.done ? '✓ בוצע' : 'סמן בוצע'}</button>` : '';
       const reply = n.coach_reply ? `<div style="margin-top:6px;padding:7px 10px;background:rgba(96,165,250,0.1);border:1px solid rgba(96,165,250,0.3);border-radius:8px;font-size:0.8rem;color:#93c5fd;">💬 <strong>המאמן:</strong> ${esc(n.coach_reply)}</div>` : '';
-      return `<div id="exn-${n.id}" style="background:rgba(255,255,255,0.04);border:1px solid ${isTarget && !n.done ? 'rgba(255,107,0,0.35)' : 'rgba(255,255,255,0.08)'};border-radius:12px;padding:10px 12px;margin-bottom:8px;">
+      return `<div id="exn-${n.id}" style="background:rgba(255,255,255,0.04);border:1px solid ${isTarget && !n.done ? 'rgba(var(--orange-rgb,255,107,0),0.35)' : 'rgba(255,255,255,0.08)'};border-radius:12px;padding:10px 12px;margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
           <span style="font-size:0.7rem;color:var(--orange);font-weight:800;">${icon} ${d}</span>
           <div style="display:flex;gap:8px;align-items:center;">
@@ -2812,7 +2812,8 @@
      זמן מנוחה והטכניקה. סט עבודה מסומן גם הוא במפורש — "מה חימום
      ומה עבודה" היא בדיוק השאלה שהתצוגה לא ענתה עליה. */
   const PLAN_SET_LABEL = { warm_up: 'חימום', working: 'עבודה', failure: 'כשל', drop: 'דרופ', timed: 'זמן' };
-  const PLAN_SET_COLOR = { warm_up: '#64b4ff', working: '#9aa0a6', failure: 'var(--orange)', drop: '#b478ff', timed: '#4ade80' };
+  /* הקס ולא var(): מוסיפים לצבעים שקיפות כ-'14' ו-'55' */
+  const PLAN_SET_COLOR = { warm_up: '#64b4ff', working: '#9aa0a6', failure: '#FF6B00', drop: '#b478ff', timed: '#4ade80' };
 
   function setBreakdownHtml(ex) {
     const sets = Array.isArray(ex.sets) ? ex.sets : null;
@@ -3059,7 +3060,7 @@
     const chip = g => '<button type="button" onclick="flSetGoal(\'' + g[0] + '\')" style="flex:1;padding:8px 4px;' +
       'border-radius:9px;font-family:Heebo,sans-serif;font-size:0.8rem;font-weight:800;cursor:pointer;white-space:nowrap;' +
       (g[0] === flNutriGoal
-        ? 'background:rgba(255,107,0,0.16);border:1px solid #FF6B00;color:#FF6B00;'
+        ? 'background:rgba(var(--orange-rgb,255,107,0),0.16);border:1px solid var(--orange);color:var(--orange);'
         : 'background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.14);color:#9aa0a6;') +
       '">' + g[1] + '</button>';
     let hint = 'בחר מטרה לתפריט', color = '#8a8f95';
@@ -3138,12 +3139,12 @@
     const female = String((clientData || {}).gender || '').indexOf('נק') === 0;
     const best = female ? 3 : 4;
 
-    card.style.cssText = 'background:linear-gradient(160deg,rgba(255,107,0,0.09),rgba(255,255,255,0.02));' +
-      'border:1px solid rgba(255,107,0,0.32);border-radius:16px;padding:14px 16px;margin-bottom:14px;';
+    card.style.cssText = 'background:linear-gradient(160deg,rgba(var(--orange-rgb,255,107,0),0.09),rgba(255,255,255,0.02));' +
+      'border:1px solid rgba(var(--orange-rgb,255,107,0),0.32);border-radius:16px;padding:14px 16px;margin-bottom:14px;';
 
     card.innerHTML =
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
-        '<div style="font-size:0.95rem;font-weight:900;color:#FF6B00;">⚡ בנה לעצמך</div>' +
+        '<div style="font-size:0.95rem;font-weight:900;color:var(--orange);">⚡ בנה לעצמך</div>' +
         '<div style="font-size:0.76rem;font-weight:800;color:' + (live ? '#4ade80' : '#f87171') + ';">' +
           (live ? '🎟️ ' + bal + ' טוקנים · ' + days + ' ימים' : '🔒 הגישה הסתיימה · ' + bal + ' טוקנים שמורים') +
         '</div>' +
@@ -3169,7 +3170,7 @@
           'font-family:Heebo,sans-serif;font-size:0.84rem;resize:vertical;"></textarea>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px;">' +
             '<button id="fl-plan-btn" onclick="flBuildPlan()" style="flex:1;min-width:150px;' +
-            'background:#FF6B00;color:#fff;border:0;border-radius:10px;padding:10px;' +
+            'background:var(--orange);color:#fff;border:0;border-radius:10px;padding:10px;' +
             'font-family:Heebo,sans-serif;font-weight:900;font-size:0.85rem;cursor:pointer;">' +
             '🏋️ בנה תוכנית אימונים</button>' +
             '<button id="fl-nutri-btn" onclick="flBuildNutrition()" style="flex:1;min-width:130px;' +
@@ -3181,7 +3182,7 @@
           FL_COST_PLAN + ' טוקנים לתוכנית · ' + FL_COST_NUTRI + ' לתפריט</div>' +
           /* העורך המלא — אותו עורך של המאמן הבכיר, בלי טוקנים */
           '<button onclick="flOpenEditor()" style="display:block;width:100%;margin-top:10px;' +
-          'background:rgba(255,255,255,0.04);border:1px solid rgba(255,107,0,0.5);color:#FF6B00;' +
+          'background:rgba(255,255,255,0.04);border:1px solid rgba(var(--orange-rgb,255,107,0),0.5);color:var(--orange);' +
           'border-radius:10px;padding:11px;font-family:Heebo,sans-serif;font-weight:900;font-size:0.88rem;cursor:pointer;">' +
           '✏️ פתח את העורך — בנה ותקן בעצמך' +
           '<div style="font-size:0.7rem;font-weight:700;color:#9aa0a6;margin-top:2px;">ידני · בלי טוקנים · גם עריכה של מה שהסוכן בנה</div>' +
@@ -3197,7 +3198,7 @@
          על תוכן דיגיטלי. באתר הכפתור נשאר כמו שהיה. */
       (flInNativeApp() ? '' :
       '<button onclick="flAskTokens()" style="margin-top:8px;margin-inline-start:6px;background:none;' +
-      'border:1px solid rgba(255,107,0,0.4);color:#FF6B00;border-radius:9px;padding:7px 13px;' +
+      'border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);color:var(--orange);border-radius:9px;padding:7px 13px;' +
       'font-family:Heebo,sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;">' +
       '🎟️ בקש טוקנים</button>');
   }
@@ -3316,7 +3317,7 @@
       '</select></label>';
 
     const sect = (title) =>
-      '<div style="font-size:0.76rem;font-weight:900;color:#FF6B00;margin:16px 0 8px;">' + title + '</div>';
+      '<div style="font-size:0.76rem;font-weight:900;color:var(--orange);margin:16px 0 8px;">' + title + '</div>';
 
     box.innerHTML =
       '<div style="width:100%;max-width:440px;margin:auto;position:relative;">' +
@@ -3361,7 +3362,7 @@
           fld('pf-prot', 'חלבון יעד (גרם)', c.target_protein, 'number', 'min="20" max="400"') +
 
           '<div id="pf-status" style="font-size:0.78rem;color:#8a8f95;margin:10px 0;min-height:18px;"></div>' +
-          '<button onclick="saveProfile()" style="width:100%;background:#FF6B00;color:#fff;border:0;' +
+          '<button onclick="saveProfile()" style="width:100%;background:var(--orange);color:#fff;border:0;' +
           'border-radius:11px;padding:12px;font-family:Heebo,sans-serif;font-weight:900;font-size:0.95rem;' +
           'cursor:pointer;">שמור</button>' +
         '</div>' +
@@ -3568,7 +3569,7 @@
       const req = (pending||[]).find(o=>o.name===p.name);
       return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 12px;border:1px solid rgba(255,255,255,0.08);border-radius:10px;margin-bottom:7px;">
         <div><b style="color:#fff;">${esc(p.name)}</b><div style="font-size:0.74rem;color:${p.kind==='sessions'?'#FFD700':'#4ade80'};">${p.kind==='sessions'?'🎫 '+p.sessions+' אימונים':'⏳ '+p.months+' חודשים'} · ₪${p.price}</div></div>
-        ${req ? '<span style="font-size:0.72rem;color:#fbbf24;">⏳ ממתין לאישור</span>' : `<button onclick="requestPkg(${p.id})" style="padding:6px 14px;background:linear-gradient(135deg,#FF6B00,#FF8C00);color:#fff;border:none;border-radius:8px;font-family:'Heebo';font-size:0.74rem;font-weight:700;cursor:pointer;">בקש</button>`}
+        ${req ? '<span style="font-size:0.72rem;color:#fbbf24;">⏳ ממתין לאישור</span>' : `<button onclick="requestPkg(${p.id})" style="padding:6px 14px;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:8px;font-family:'Heebo';font-size:0.74rem;font-weight:700;cursor:pointer;">בקש</button>`}
       </div>`;
     }).join('') : '<div style="color:#666;padding:14px;text-align:center;">אין חבילות זמינות כרגע.</div>';
     m.innerHTML = `<div style="background:linear-gradient(160deg,#17181c,#0d0e11);border:1px solid rgba(255,215,0,0.35);border-radius:20px;max-width:420px;width:100%;max-height:85vh;overflow-y:auto;padding:22px 20px;position:relative;">
@@ -3965,7 +3966,7 @@
             ? (onWaitlist[s.id]
               ? `<button onclick="studioLeaveWaitlist(${s.id})" style="padding:6px 12px;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.45);color:#c4a5ff;border-radius:8px;font-family:'Heebo';font-size:0.72rem;font-weight:700;cursor:pointer;white-space:nowrap;">📋 בהמתנה · בטל</button>`
               : `<button onclick="studioJoinWaitlist(${s.id})" ${frozen ? 'disabled style="opacity:0.4;cursor:not-allowed;"' : ''} style="padding:6px 12px;background:rgba(168,85,247,0.1);border:1px solid rgba(168,85,247,0.4);color:#c4a5ff;border-radius:8px;font-family:'Heebo';font-size:0.72rem;font-weight:700;cursor:pointer;white-space:nowrap;">📋 המתנה</button>`)
-            : `<button onclick="studioBook(${s.id},'${s.slot_start}','${coach ? esc(coach) : ''}')" ${(remaining <= 0 || frozen) ? 'disabled style="opacity:0.4;cursor:not-allowed;"' : ''} style="padding:6px 14px;background:linear-gradient(135deg,#FF6B00,#FF8C00);color:#fff;border:none;border-radius:8px;font-family:'Heebo';font-size:0.74rem;font-weight:700;cursor:pointer;">שבץ אותי</button>`)}
+            : `<button onclick="studioBook(${s.id},'${s.slot_start}','${coach ? esc(coach) : ''}')" ${(remaining <= 0 || frozen) ? 'disabled style="opacity:0.4;cursor:not-allowed;"' : ''} style="padding:6px 14px;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:8px;font-family:'Heebo';font-size:0.74rem;font-weight:700;cursor:pointer;">שבץ אותי</button>`)}
       </div>`;
     }).join('') || '<div style="color:#666;padding:14px;text-align:center;">אין שעות פתוחות כרגע.</div>';
 
@@ -4137,7 +4138,7 @@
 
     const workoutTile = doneToday
       ? tile('🏋️', 'אימון היום', '✓ הושלם', 'כל הכבוד!', '#4ade80')
-      : tile('🏋️', 'אימון היום', hasPlan ? 'מחכה לך' : 'אין תוכנית', hasPlan ? 'לחץ להתחלה למטה' : 'פנה למאמן', '#FF8C00');
+      : tile('🏋️', 'אימון היום', hasPlan ? 'מחכה לך' : 'אין תוכנית', hasPlan ? 'לחץ להתחלה למטה' : 'פנה למאמן', 'var(--orange2,#FF8C00)');
     const nutriTile = calLeft === null
       ? tile('🍽️', 'תזונה', '—', 'לא הוגדר יעד', '#aaa')
       : tile('🍽️', 'נותרו היום', `${calLeft.toLocaleString('he-IL')}`, `מתוך ${calTarget.toLocaleString('he-IL')} קק"ל`, calLeft < 0 ? '#f87171' : '#fff');
@@ -4148,7 +4149,7 @@
 
     const cta = document.getElementById('today-cta');
     if (!doneToday && hasPlan) {
-      cta.innerHTML = `<button onclick="document.getElementById('training-wrap')?.scrollIntoView({behavior:'smooth',block:'start'})" style="width:100%;padding:12px;background:linear-gradient(135deg,#FF6B00,#FF8C00);color:#fff;border:none;border-radius:12px;font-family:'Heebo';font-weight:800;font-size:0.95rem;cursor:pointer;box-shadow:0 4px 16px rgba(255,107,0,0.3);">▶ לאימון של היום</button>`;
+      cta.innerHTML = `<button onclick="document.getElementById('training-wrap')?.scrollIntoView({behavior:'smooth',block:'start'})" style="width:100%;padding:12px;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:12px;font-family:'Heebo';font-weight:800;font-size:0.95rem;cursor:pointer;box-shadow:0 4px 16px rgba(var(--orange-rgb,255,107,0),0.3);">▶ לאימון של היום</button>`;
     } else if (calLeft !== null && calLeft > 0) {
       cta.innerHTML = `<button onclick="switchTab('nutrition')" style="width:100%;padding:11px;background:rgba(255,255,255,0.06);color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:12px;font-family:'Heebo';font-weight:700;font-size:0.9rem;cursor:pointer;">🍽️ מה עוד לאכול היום?</button>`;
     } else { cta.innerHTML = ''; }
@@ -4189,7 +4190,7 @@
       window.removeEventListener('devicemotion', _onMotion);
       clearInterval(_pedoSaveTimer);
       _pedoOn = false;
-      btn.textContent = '▶ מצב הליכה'; btn.style.background = 'rgba(255,107,0,0.12)';
+      btn.textContent = '▶ מצב הליכה'; btn.style.background = 'rgba(var(--orange-rgb,255,107,0),0.12)';
       await saveSteps();
       showDashToast('הצעדים נשמרו ✓');
       return;
@@ -4491,7 +4492,7 @@
       <div style="display:flex;flex-direction:column;align-items:center;">
         <input class="s-inp watermark" type="number" min="0" step="0.5" value="${s.weight}" placeholder="${s.is_progression ? (s.suggested_kg||'') : (s.prev_weight || s.suggested_kg || '')}"
           oninput="workoutSession.exercises[${ei}].sets[${si}].weight=this.value;persistWorkoutDebounced()"
-          style="${s.is_progression ? 'border-color:rgba(255,107,0,0.5);' : ''}"/>
+          style="${s.is_progression ? 'border-color:rgba(var(--orange-rgb,255,107,0),0.5);' : ''}"/>
         ${progLabel}
       </div>
       <div style="display:flex;flex-direction:column;align-items:center;">
@@ -4584,8 +4585,8 @@
       <div style="display:flex;gap:10px;margin-top:28px;">
         <button onclick="_wtClose()" style="flex:1;padding:14px;border-radius:12px;background:none;
           border:1px solid rgba(255,255,255,0.2);color:#ccc;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.95rem;cursor:pointer;">ביטול</button>
-        <button onclick="wtFinishNow()" style="flex:1;padding:14px;border-radius:12px;background:rgba(255,107,0,0.15);
-          border:1px solid rgba(255,107,0,0.5);color:var(--orange);font-family:'Heebo',sans-serif;font-weight:900;font-size:0.95rem;cursor:pointer;">סיימתי</button>
+        <button onclick="wtFinishNow()" style="flex:1;padding:14px;border-radius:12px;background:rgba(var(--orange-rgb,255,107,0),0.15);
+          border:1px solid rgba(var(--orange-rgb,255,107,0),0.5);color:var(--orange);font-family:'Heebo',sans-serif;font-weight:900;font-size:0.95rem;cursor:pointer;">סיימתי</button>
       </div>
     </div>`;
     document.body.appendChild(m);
@@ -4630,7 +4631,7 @@
       <div style="font-size:1.35rem;font-weight:900;color:#fff;margin-top:10px;">הזמן נגמר!</div>
       <div style="font-size:0.9rem;color:#aaa;margin-top:4px;">כמה חזרות עשית?</div>
       <input id="wt-reps" type="number" inputmode="numeric" min="0" placeholder="0"
-        style="${inp}font-size:2.6rem;margin-top:16px;border-color:rgba(255,107,0,0.55);"
+        style="${inp}font-size:2.6rem;margin-top:16px;border-color:rgba(var(--orange-rgb,255,107,0),0.55);"
         onkeydown="if(event.key==='Enter')wtSave()"/>
       <div style="font-size:0.78rem;color:#888;margin-top:16px;">משקל (ק״ג)</div>
       <input id="wt-kg" type="number" inputmode="decimal" min="0" step="0.5" value="${kg || ''}"
@@ -4819,13 +4820,13 @@
     const filled = saved.exercises.reduce((a, ex) => a + (ex.sets || []).filter(s => s.completed || s.weight || s.reps).length, 0);
     const b = document.createElement('div');
     b.id = 'resume-workout-banner';
-    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(78px + var(--sab,0px));z-index:2500;background:linear-gradient(135deg,rgba(255,107,0,0.96),rgba(255,140,0,0.96));border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,0.4);display:flex;align-items:center;gap:10px;font-family:\'Heebo\',sans-serif;';
+    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(78px + var(--sab,0px));z-index:2500;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.96),rgba(255,140,0,0.96));border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,0.4);display:flex;align-items:center;gap:10px;font-family:\'Heebo\',sans-serif;';
     b.innerHTML = `
       <div style="flex:1;color:#fff;">
         <div style="font-weight:900;font-size:0.92rem;">⏸ אימון פעיל: ${esc(saved.dayName || '')}</div>
         <div style="font-size:0.72rem;opacity:0.9;">${filled} סטים מולאו · לא נשלח עדיין</div>
       </div>
-      <button onclick="resumeWorkout()" style="background:#fff;color:#FF6B00;border:none;border-radius:8px;padding:8px 14px;font-family:'Heebo',sans-serif;font-weight:900;font-size:0.84rem;cursor:pointer;">המשך ▶</button>
+      <button onclick="resumeWorkout()" style="background:#fff;color:var(--orange);border:none;border-radius:8px;padding:8px 14px;font-family:'Heebo',sans-serif;font-weight:900;font-size:0.84rem;cursor:pointer;">המשך ▶</button>
       <button onclick="cancelActiveWorkout()" style="background:rgba(0,0,0,0.25);color:#fff;border:none;border-radius:8px;padding:8px 10px;font-family:'Heebo',sans-serif;font-weight:700;font-size:0.78rem;cursor:pointer;">בטל</button>`;
     document.body.appendChild(b);
   }
@@ -4982,7 +4983,7 @@
   function celebratePR(prs) {
     const top = prs.slice().sort((a, b) => b.orm - a.orm);
     const shareText = `💥 שיא אישי חדש! ${top.map(p => `${p.exercise} — ${Math.round(p.orm)} ק״ג (1RM משוער)`).join(' · ')} 💪 #FitJourney`;
-    const colors = ['#FF6B00', '#FFD700', '#4ade80', '#38bdf8', '#f472b6', '#c4b5fd'];
+    const colors = ['var(--orange)', '#FFD700', '#4ade80', '#38bdf8', '#f472b6', '#c4b5fd'];
     let ov = document.getElementById('pr-celebrate'); if (ov) ov.remove();
     ov = document.createElement('div');
     ov.id = 'pr-celebrate';
@@ -5026,7 +5027,7 @@
     if (!t) {
       t = document.createElement('div');
       t.id = 'dash-toast';
-      t.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9999;background:linear-gradient(135deg,#FF6B00,#FF8C00);color:#fff;font-family:Heebo,sans-serif;font-size:0.95rem;font-weight:700;padding:14px 20px;border-radius:10px;box-shadow:0 4px 24px rgba(255,107,0,0.4);opacity:0;transition:opacity 0.3s;pointer-events:none;max-width:320px;';
+      t.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9999;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;font-family:Heebo,sans-serif;font-size:0.95rem;font-weight:700;padding:14px 20px;border-radius:10px;box-shadow:0 4px 24px rgba(var(--orange-rgb,255,107,0),0.4);opacity:0;transition:opacity 0.3s;pointer-events:none;max-width:320px;';
       document.body.appendChild(t);
     }
     t.textContent = msg;
@@ -5205,7 +5206,7 @@
       <div onclick="closeGuide()" style="position:fixed;inset:0;z-index:3200;background:rgba(0,0,0,0.8);
         display:flex;align-items:flex-end;justify-content:center;">
         <div onclick="event.stopPropagation()" style="width:100%;max-width:520px;max-height:88vh;
-          overflow-y:auto;background:#121212;border:1px solid rgba(255,107,0,0.35);
+          overflow-y:auto;background:#121212;border:1px solid rgba(var(--orange-rgb,255,107,0),0.35);
           border-radius:20px 20px 0 0;padding:18px 16px calc(20px + var(--sab,0px));">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px;">
             <div style="font-weight:900;font-size:1.1rem;color:var(--orange);">📖 איך זה עובד</div>
@@ -5292,13 +5293,13 @@
         `<button onclick="clientUnfreeze()" style="background:linear-gradient(135deg,#38bdf8,#0ea5e9);color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(56,189,248,0.45);white-space:nowrap;">☀️ הפשר ליווי</button>`;
     } else {
       const days = clientData?.coaching_end ? Math.max(0, coachingDaysLeft(clientData.coaching_end)) : null;
-      renew.style.background  = 'linear-gradient(135deg,rgba(255,107,0,0.16),rgba(255,215,0,0.06))';
+      renew.style.background  = 'linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.16),rgba(255,215,0,0.06))';
       renew.style.borderColor = 'rgba(255,140,0,0.5)';
       renew.style.boxShadow   = '0 4px 18px rgba(0,0,0,0.3)';
       renew.innerHTML =
         `<div><div style="font-size:0.72rem;color:var(--muted);">⏳ נותרו לסיום הליווי</div>` +
         `<div style="margin-top:2px;"><span style="font-size:1.5rem;font-weight:900;color:${days !== null && days <= 7 ? '#f87171' : 'var(--orange)'};">${days !== null ? days : '—'}</span> <span style="color:var(--orange);font-weight:800;">ימים</span></div></div>` +
-        `<button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(255,107,0,0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>`;
+        `<button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(var(--orange-rgb,255,107,0),0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>`;
     }
     // 💳 debt on the home — only when there's an open balance
     const debtEl = document.getElementById('hl-debt');
@@ -6089,7 +6090,7 @@ ${foodList || 'אין פריטים'}
             const sum = dayTypeKcal(nutritionPlanLocal, v);
             const tgt = +dayTargets[v] || 0;
             const on = nutriDayType === v;
-            return `<button onclick="setNutriDay('${v}')" style="flex:1;min-width:98px;padding:9px 8px;border-radius:10px;font-family:'Heebo',sans-serif;font-weight:800;cursor:pointer;line-height:1.35;border:1px solid ${on?'var(--orange)':'rgba(255,255,255,0.14)'};background:${on?'rgba(255,107,0,0.15)':'rgba(255,255,255,0.03)'};color:${on?'var(--orange)':'var(--muted)'};">
+            return `<button onclick="setNutriDay('${v}')" style="flex:1;min-width:98px;padding:9px 8px;border-radius:10px;font-family:'Heebo',sans-serif;font-weight:800;cursor:pointer;line-height:1.35;border:1px solid ${on?'var(--orange)':'rgba(255,255,255,0.14)'};background:${on?'rgba(var(--orange-rgb,255,107,0),0.15)':'rgba(255,255,255,0.03)'};color:${on?'var(--orange)':'var(--muted)'};">
               <span style="display:block;font-size:0.79rem;">${l}</span>
               <span style="display:block;font-size:0.95rem;font-weight:900;color:${on?'var(--orange)':'#ccc'};">${(tgt||sum).toLocaleString()}</span>
               ${tgt && tgt !== sum ? `<span style="display:block;font-size:0.63rem;font-weight:400;color:#6e7479;">בתפריט ${sum.toLocaleString()}</span>` : ''}
@@ -6123,7 +6124,7 @@ ${foodList || 'אין פריטים'}
               <button onclick="pickMeal('${pickKey}',${vi})" style="min-height:44px;padding:10px 8px;
                 border-radius:12px;cursor:pointer;font-family:'Heebo',sans-serif;font-size:0.82rem;font-weight:800;
                 border:1px solid ${vi===picked?'var(--orange)':'rgba(255,255,255,0.14)'};
-                background:${vi===picked?'rgba(255,107,0,0.16)':'rgba(255,255,255,0.04)'};
+                background:${vi===picked?'rgba(var(--orange-rgb,255,107,0),0.16)':'rgba(255,255,255,0.04)'};
                 color:${vi===picked?'var(--orange)':'#aaa'};transition:background .2s,border-color .2s;">
                 ${vi===picked?'✓ ':''}${esc(v.label||('אופציה '+(vi+1)))}</button>`).join('')}
           </div>` : '';
@@ -6162,13 +6163,13 @@ ${foodList || 'אין פריטים'}
               const aCal = Math.round(af.calories*g/100), aP = Math.round(af.protein*g/100);
               const chosen = alt && alt.name===af.name;
               return `<div onclick="selectAlt(${mi},${ii},${af.id})"
-                style="cursor:pointer;padding:8px 12px;border-radius:8px;border:1px solid ${chosen?'var(--orange)':'rgba(255,255,255,0.07)'};background:${chosen?'rgba(255,107,0,0.08)':'rgba(255,255,255,0.02)'};margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;">
+                style="cursor:pointer;padding:8px 12px;border-radius:8px;border:1px solid ${chosen?'var(--orange)':'rgba(255,255,255,0.07)'};background:${chosen?'rgba(var(--orange-rgb,255,107,0),0.08)':'rgba(255,255,255,0.02)'};margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;">
                 <span style="font-weight:700;">${esc(af.name)}</span>
                 <span style="color:var(--muted);font-size:0.75rem;">${g}g · ${aCal} קק"ל · P${aP}g${chosen?' ✓':''}</span>
               </div>`;
             }).join('');
             const clearBtn = alt?`<button onclick="clearAlt(${mi},${ii})" style="margin-top:4px;padding:4px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:var(--muted);font-size:0.75rem;cursor:pointer;font-family:'Heebo',sans-serif;">↩ חזור למקורי</button>`:'';
-            altPanelHtml = `<div style="margin-top:6px;padding:10px 12px;background:rgba(0,0,0,0.5);border:1px solid rgba(255,107,0,0.2);border-radius:10px;">
+            altPanelHtml = `<div style="margin-top:6px;padding:10px 12px;background:rgba(0,0,0,0.5);border:1px solid rgba(var(--orange-rgb,255,107,0),0.2);border-radius:10px;">
               <div style="font-size:0.72rem;color:var(--muted);margin-bottom:8px;">בחר חלופה — הקלוריות והערכים יתעדכנו לפי המוצר:</div>
               ${rows}${clearBtn}
             </div>`;
@@ -6178,7 +6179,7 @@ ${foodList || 'אין פריטים'}
               <span style="${alt?'color:var(--orange);font-weight:700;':''}">${esc(dName)} <span style="color:var(--muted);font-size:0.78rem;">${dQty}</span></span>
               <div style="display:flex;align-items:center;gap:8px;">
                 <span style="color:var(--muted);font-size:0.75rem;">${Math.round(dCal)} קק"ל${dProt?' · P'+Math.round(dProt)+'g':''}</span>
-                ${hasAlts?`<button onclick="toggleAltPanel('${pKey}')" style="padding:2px 8px;background:${panelOpen?'rgba(255,107,0,0.15)':'rgba(255,255,255,0.05)'};border:1px solid ${panelOpen?'rgba(255,107,0,0.4)':'rgba(255,255,255,0.12)'};border-radius:14px;color:${panelOpen?'var(--orange)':'var(--muted)'};font-size:0.7rem;cursor:pointer;font-family:'Heebo',sans-serif;">${alt?'🔄 שונה':'🔄 חלופות'}</button>`:''}
+                ${hasAlts?`<button onclick="toggleAltPanel('${pKey}')" style="padding:2px 8px;background:${panelOpen?'rgba(var(--orange-rgb,255,107,0),0.15)':'rgba(255,255,255,0.05)'};border:1px solid ${panelOpen?'rgba(var(--orange-rgb,255,107,0),0.4)':'rgba(255,255,255,0.12)'};border-radius:14px;color:${panelOpen?'var(--orange)':'var(--muted)'};font-size:0.7rem;cursor:pointer;font-family:'Heebo',sans-serif;">${alt?'🔄 שונה':'🔄 חלופות'}</button>`:''}
               </div>
             </div>
             ${altPanelHtml}
@@ -6218,7 +6219,7 @@ ${foodList || 'אין פריטים'}
             ${isLogged
               ? 'background:rgba(74,222,128,0.14);color:#4ade80;border:1px solid rgba(74,222,128,0.45);'
               : (nOpts > 1 || srcBadge)
-                ? 'background:rgba(255,107,0,0.14);color:var(--orange);border:1px solid rgba(255,107,0,0.45);'
+                ? 'background:rgba(var(--orange-rgb,255,107,0),0.14);color:var(--orange);border:1px solid rgba(var(--orange-rgb,255,107,0),0.45);'
                 : 'background:rgba(255,255,255,0.05);color:#999;border:1px solid rgba(255,255,255,0.12);'}">
             ${isLogged ? '✓ נאכל' : nOpts > 1 ? nOpts + ' אפשרויות' : srcBadge ? '🔀 בחירת מקורות' : 'בחר וסמן'}
           </div>
@@ -6302,7 +6303,7 @@ ${foodList || 'אין פריטים'}
     body.innerHTML = tabs +
       `<div style="font-size:0.78rem;color:var(--muted);margin-bottom:12px;">📅 ${today}</div>
       <div class="macro-bars">
-        ${macroBar('קלוריות', tot.cal, tgt.target_calories, '#FF6B00')}
+        ${macroBar('קלוריות', tot.cal, tgt.target_calories, 'var(--orange)')}
         ${macroBar('חלבון',   tot.p,   tgt.target_protein,  '#4ade80')}
         ${macroBar('פחמימה', tot.c,   tgt.target_carbs,    '#60a5fa')}
         ${macroBar('שומן',   tot.f,   tgt.target_fat,      '#facc15')}
@@ -6321,8 +6322,8 @@ ${foodList || 'אין פריטים'}
       <button class="manual-food-toggle" onclick="toggleManualFood()">${manualFoodOpen ? '▲ סגור' : '+ הוסף מזון ידני (לא במאגר)'}</button>
       ${manualFoodOpen ? `<div class="manual-form-wrap">
         <div style="display:flex;gap:6px;margin-bottom:10px;">
-          <button onclick="setManualMode('per100')" style="flex:1;padding:8px;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.8rem;font-weight:800;cursor:pointer;border:1px solid ${manualMode==='per100'?'var(--orange)':'rgba(255,255,255,0.14)'};background:${manualMode==='per100'?'rgba(255,107,0,0.15)':'rgba(255,255,255,0.03)'};color:${manualMode==='per100'?'var(--orange)':'var(--muted)'};">ערכים ל-100 גרם</button>
-          <button onclick="setManualMode('unit')" style="flex:1;padding:8px;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.8rem;font-weight:800;cursor:pointer;border:1px solid ${manualMode==='unit'?'var(--orange)':'rgba(255,255,255,0.14)'};background:${manualMode==='unit'?'rgba(255,107,0,0.15)':'rgba(255,255,255,0.03)'};color:${manualMode==='unit'?'var(--orange)':'var(--muted)'};">ערכים למנה / יחידה</button>
+          <button onclick="setManualMode('per100')" style="flex:1;padding:8px;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.8rem;font-weight:800;cursor:pointer;border:1px solid ${manualMode==='per100'?'var(--orange)':'rgba(255,255,255,0.14)'};background:${manualMode==='per100'?'rgba(var(--orange-rgb,255,107,0),0.15)':'rgba(255,255,255,0.03)'};color:${manualMode==='per100'?'var(--orange)':'var(--muted)'};">ערכים ל-100 גרם</button>
+          <button onclick="setManualMode('unit')" style="flex:1;padding:8px;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.8rem;font-weight:800;cursor:pointer;border:1px solid ${manualMode==='unit'?'var(--orange)':'rgba(255,255,255,0.14)'};background:${manualMode==='unit'?'rgba(var(--orange-rgb,255,107,0),0.15)':'rgba(255,255,255,0.03)'};color:${manualMode==='unit'?'var(--orange)':'var(--muted)'};">ערכים למנה / יחידה</button>
         </div>
         <input class="manual-inp" id="mf-name" placeholder="שם המאכל" type="text" style="margin-bottom:8px;"/>
         <div class="manual-row-lbl">${manualMode==='per100' ? 'ערכים ל-100 גרם:' : 'ערכים למנה / יחידה אחת:'}</div>
@@ -6366,8 +6367,8 @@ ${foodList || 'אין פריטים'}
       <div style="font-weight:900;font-size:0.92rem;color:var(--gold);">סיכום יומי</div>
       <div style="font-size:0.74rem;color:#999;margin-top:2px;">${Math.round(eaten)} קק"ל · ${done}/${all}</div>
       <div style="display:inline-block;margin-top:7px;padding:3px 10px;border-radius:999px;
-        font-size:0.68rem;font-weight:900;background:rgba(255,107,0,0.14);color:var(--orange);
-        border:1px solid rgba(255,107,0,0.45);">📸 צור תמונה</div>
+        font-size:0.68rem;font-weight:900;background:rgba(var(--orange-rgb,255,107,0),0.14);color:var(--orange);
+        border:1px solid rgba(var(--orange-rgb,255,107,0),0.45);">📸 צור תמונה</div>
     </button>`;
   }
 
@@ -6520,7 +6521,7 @@ ${foodList || 'אין פריטים'}
       return `<button onclick="pickMeal('${pickKey}',${vi})"
         style="width:100%;text-align:right;cursor:pointer;font-family:'Heebo',sans-serif;
           margin-bottom:8px;padding:11px 13px;border-radius:12px;min-height:44px;
-          background:${on ? 'rgba(255,107,0,0.12)' : 'rgba(255,255,255,0.03)'};
+          background:${on ? 'rgba(var(--orange-rgb,255,107,0),0.12)' : 'rgba(255,255,255,0.03)'};
           border:1px solid ${on ? 'var(--orange)' : 'rgba(255,255,255,0.1)'};">
         <div style="font-weight:900;font-size:0.85rem;color:${on ? 'var(--orange)' : '#ddd'};">
           ${on ? '✓ ' : ''}${esc(v.label || ('אופציה ' + (vi + 1)))}</div>
@@ -6550,7 +6551,7 @@ ${foodList || 'אין פריטים'}
           display:flex;align-items:center;justify-content:center;padding:18px;">
         <div onclick="event.stopPropagation()"
           style="width:100%;max-width:420px;max-height:86vh;overflow-y:auto;
-            background:#141414;border:1px solid rgba(255,107,0,0.4);border-radius:18px;
+            background:#141414;border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:18px;
             padding:16px 16px calc(16px + var(--sab,0px));">
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
             <div>
@@ -7388,7 +7389,7 @@ ${foodList || 'אין פריטים'}
     if (_weighOpen) {
       el.innerHTML = `
         <div style="display:flex;align-items:center;gap:8px;background:rgba(255,255,255,0.04);
-          border:1px solid rgba(255,107,0,0.45);border-radius:12px;padding:8px 12px;">
+          border:1px solid rgba(var(--orange-rgb,255,107,0),0.45);border-radius:12px;padding:8px 12px;">
           <span style="font-size:1.15rem;">⚖️</span>
           <input id="weigh-inp" type="number" inputmode="decimal" step="0.1" min="20" max="500"
             value="${w != null ? w : ''}" placeholder="משקל היום"
@@ -8209,7 +8210,7 @@ ${foodList || 'אין פריטים'}
   let _lastPrivateSeen  = 0;
   let _lastGroupSeen    = 0;
 
-  const AVATAR_COLORS = ['#FF6B00','#3B82F6','#10B981','#8B5CF6','#F59E0B','#EF4444','#06B6D4','#EC4899','#84CC16','#F97316'];
+  const AVATAR_COLORS = ['var(--orange)','#3B82F6','#10B981','#8B5CF6','#F59E0B','#EF4444','#06B6D4','#EC4899','#84CC16','#F97316'];
   function avatarColor(email) {
     let h = 0; for (const c of (email||'')) h = ((h<<5)-h)+c.charCodeAt(0);
     return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
@@ -8415,12 +8416,12 @@ ${foodList || 'אין פריטים'}
       if (m.sender_email === 'system' || m.sender_name === 'SYSTEM' || m.sender_name === 'טבלת השיאים') {
         html += `<div style="text-align:center;padding:6px 0;">
           <div style="display:inline-block;max-width:90%;border-radius:14px;overflow:hidden;box-shadow:0 2px 14px rgba(255,215,0,0.1);">
-            <div style="background:linear-gradient(135deg,rgba(255,215,0,0.12),rgba(255,107,0,0.08));border:1px solid rgba(255,215,0,0.3);border-bottom:none;padding:5px 14px;display:flex;align-items:center;justify-content:center;gap:6px;">
+            <div style="background:linear-gradient(135deg,rgba(255,215,0,0.12),rgba(var(--orange-rgb,255,107,0),0.08));border:1px solid rgba(255,215,0,0.3);border-bottom:none;padding:5px 14px;display:flex;align-items:center;justify-content:center;gap:6px;">
               <span style="font-size:0.88rem;">🏆</span>
               <span style="font-size:0.7rem;font-weight:900;color:#FFD700;letter-spacing:0.03em;">טבלת השיאים</span>
               <span style="font-size:0.88rem;">🏆</span>
             </div>
-            <div style="background:linear-gradient(135deg,rgba(255,215,0,0.06),rgba(255,107,0,0.04));border:1px solid rgba(255,215,0,0.2);padding:11px 18px;font-size:0.84rem;color:var(--white);white-space:pre-wrap;text-align:center;line-height:1.8;">${(m.content||'').replace(/@(\S+)/g,'<span style="color:#FF6B00;font-weight:900;">@$1</span>')}</div>
+            <div style="background:linear-gradient(135deg,rgba(255,215,0,0.06),rgba(var(--orange-rgb,255,107,0),0.04));border:1px solid rgba(255,215,0,0.2);padding:11px 18px;font-size:0.84rem;color:var(--white);white-space:pre-wrap;text-align:center;line-height:1.8;">${(m.content||'').replace(/@(\S+)/g,'<span style="color:var(--orange);font-weight:900;">@$1</span>')}</div>
           </div>
           <div style="font-size:0.62rem;color:#555;margin-top:3px;">${time}</div>
         </div>`;
@@ -8706,7 +8707,8 @@ ${foodList || 'אין פריטים'}
 
     const R = 20, CY = 51, C = 2 * Math.PI * R;
     const clock  = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
-    const accent = done ? '#4ade80' : (running ? '#FF6B00' : '#f87171');
+    /* צבע אמיתי ולא var(): הוא נכנס לתכונות stroke של SVG */
+    const accent = done ? '#4ade80' : (running ? (getComputedStyle(document.documentElement).getPropertyValue('--orange').trim() || '#FF6B00') : '#f87171');
 
     /* לב שבתוכו שעון. הגיאומטריה נגזרת מצורת הלב: השקע העליון יושב ב-y=31,
        ולכן החוגה ממורכזת ב-51 ברדיוס 20 — קצה עליון ב-31 בדיוק, בלי לבלוט
@@ -8758,7 +8760,7 @@ ${foodList || 'אין פריטים'}
     if (hl) {
       hl.style.display = 'block';
       hl.innerHTML = `
-        <div onclick="toggleCardio()" style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.04);border:1px solid ${running ? 'rgba(255,107,0,0.45)' : 'rgba(255,255,255,0.08)'};border-radius:12px;padding:8px 14px;cursor:pointer;">
+        <div onclick="toggleCardio()" style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.04);border:1px solid ${running ? 'rgba(var(--orange-rgb,255,107,0),0.45)' : 'rgba(255,255,255,0.08)'};border-radius:12px;padding:8px 14px;cursor:pointer;">
           <svg viewBox="0 0 120 120" width="34" height="34" class="${running ? 'cardio-beat' : ''}" style="flex-shrink:0;">
             <path d="M60,106 C18,78 6,56 6,39 A27,27 0 0,1 60,31 A27,27 0 0,1 114,39 C114,56 102,78 60,106 Z"
                   fill="rgba(248,113,113,0.12)" stroke="${accent}" stroke-width="6" stroke-linejoin="round"/>
@@ -8767,7 +8769,7 @@ ${foodList || 'אין פריטים'}
                     stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 ${CY})"/>
           </svg>
           <div style="flex:1;height:8px;background:rgba(255,255,255,0.08);border-radius:5px;overflow:hidden;">
-            <div style="width:${(pct * 100).toFixed(0)}%;height:100%;background:linear-gradient(90deg,${accent},${done ? '#22c55e' : '#FF8C00'});border-radius:5px;transition:width .4s;"></div>
+            <div style="width:${(pct * 100).toFixed(0)}%;height:100%;background:linear-gradient(90deg,${accent},${done ? '#22c55e' : 'var(--orange2,#FF8C00)'});border-radius:5px;transition:width .4s;"></div>
           </div>
           <span style="color:${accent};white-space:nowrap;">
             <span style="font-weight:900;font-size:0.9rem;">${running ? clock : mins + '/' + target}</span>
@@ -8890,7 +8892,7 @@ ${foodList || 'אין פריטים'}
     if (!checkinIsDue()) { el.style.display = 'none'; el.innerHTML = ''; return; }
     el.style.display = 'block';
     el.innerHTML = `<button onclick="goCheckin()" style="width:100%;display:flex;align-items:center;gap:11px;text-align:right;
-      background:linear-gradient(135deg,rgba(255,215,0,0.16),rgba(255,107,0,0.08));border:1px solid rgba(255,215,0,0.5);
+      background:linear-gradient(135deg,rgba(255,215,0,0.16),rgba(var(--orange-rgb,255,107,0),0.08));border:1px solid rgba(255,215,0,0.5);
       border-radius:14px;padding:12px 14px;cursor:pointer;color:#fff;font-family:'Heebo',sans-serif;">
       <span style="font-size:1.6rem;">⚖️</span>
       <span style="flex:1;"><b style="display:block;font-size:0.92rem;">הגיע הזמן לעדכון השבועי</b>
@@ -9292,7 +9294,7 @@ ${foodList || 'אין פריטים'}
 
     const notes = (cycleData.details || '').trim();
     document.getElementById('cycle-notes-wrap').innerHTML = notes ? `
-      <div style="margin-top:14px;padding:11px 13px;background:rgba(255,107,0,0.06);border:1px solid rgba(255,107,0,0.22);border-radius:10px;">
+      <div style="margin-top:14px;padding:11px 13px;background:rgba(var(--orange-rgb,255,107,0),0.06);border:1px solid rgba(var(--orange-rgb,255,107,0),0.22);border-radius:10px;">
         <div style="font-size:0.7rem;font-weight:700;color:var(--muted);margin-bottom:5px;">📝 הערות מהמאמן</div>
         <div style="font-size:0.85rem;color:#ddd;line-height:1.7;white-space:pre-wrap;">${esc(notes)}</div>
       </div>` : '';
@@ -9548,7 +9550,7 @@ ${foodList || 'אין פריטים'}
           value="${cur}"
           data-mkey="${f.key}"
           style="width:100%;padding:5px 7px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:var(--white);font-family:'Heebo',sans-serif;font-size:0.82rem;text-align:center;"
-          oninput="this.style.borderColor='rgba(255,107,0,0.5)'"
+          oninput="this.style.borderColor='rgba(var(--orange-rgb,255,107,0),0.5)'"
         />
       </div>`;
     }).join('');
@@ -9656,7 +9658,7 @@ ${foodList || 'אין פריטים'}
   setTimeout(function(){
     var l=document.getElementById('loader');
     if(l && getComputedStyle(l).display!=='none' && l.style.opacity!=='0'){
-      l.innerHTML='<div style="text-align:center;color:#ff8080;font-family:Heebo,sans-serif;padding:24px;line-height:1.6;">⚠️ הטעינה נכשלה — בדוק חיבור לאינטרנט<br><button onclick="location.reload()" style="margin-top:14px;padding:10px 24px;background:#FF6B00;color:#fff;border:none;border-radius:8px;font-family:Heebo;font-weight:700;font-size:1rem;cursor:pointer;">רענן</button></div>';
+      l.innerHTML='<div style="text-align:center;color:#ff8080;font-family:Heebo,sans-serif;padding:24px;line-height:1.6;">⚠️ הטעינה נכשלה — בדוק חיבור לאינטרנט<br><button onclick="location.reload()" style="margin-top:14px;padding:10px 24px;background:var(--orange);color:#fff;border:none;border-radius:8px;font-family:Heebo;font-weight:700;font-size:1rem;cursor:pointer;">רענן</button></div>';
     }
   },14000);
 </script>
@@ -9694,7 +9696,7 @@ ${foodList || 'אין פריטים'}
 </div>
 <!-- ═══ HEALTH DECLARATION MODAL — הצהרת בריאות ═══ -->
 <div id="health-decl-modal" style="display:none;position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,0.92);align-items:center;justify-content:center;padding:14px;">
-  <div style="background:linear-gradient(160deg,#17181c 0%,#0d0e11 100%);border:1px solid rgba(255,107,0,0.4);border-radius:20px;max-width:480px;width:100%;max-height:92vh;display:flex;flex-direction:column;position:relative;">
+  <div style="background:linear-gradient(160deg,#17181c 0%,#0d0e11 100%);border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:20px;max-width:480px;width:100%;max-height:92vh;display:flex;flex-direction:column;position:relative;">
     <button onclick="closeHealthDecl()" style="position:absolute;top:12px;left:14px;background:none;border:none;color:#666;font-size:1.3rem;cursor:pointer;z-index:1;">✕</button>
     <div style="text-align:center;padding:20px 20px 8px;">
       <div style="font-weight:900;font-size:1.15rem;color:#fff;">📝 הצהרת בריאות</div>
@@ -9722,7 +9724,7 @@ ${foodList || 'אין פריטים'}
       </div>
     </div>
     <div style="padding:12px 18px 16px;border-top:1px solid rgba(255,255,255,0.06);">
-      <button id="hd-submit" onclick="submitHealthDecl()" style="width:100%;padding:13px;background:linear-gradient(135deg,#FF6B00,#FF8C00);color:#fff;border:none;border-radius:12px;font-family:'Heebo';font-weight:800;font-size:1rem;cursor:pointer;">✍️ אשר וחתום</button>
+      <button id="hd-submit" onclick="submitHealthDecl()" style="width:100%;padding:13px;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:12px;font-family:'Heebo';font-weight:800;font-size:1rem;cursor:pointer;">✍️ אשר וחתום</button>
     </div>
   </div>
 </div>
@@ -9755,8 +9757,8 @@ ${foodList || 'אין פריטים'}
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.05);">
         <div style="font-size:0.82rem;color:#ddd;flex:1;">${q}</div>
         <div style="display:flex;gap:6px;flex-shrink:0;">
-          <label style="display:flex;align-items:center;gap:3px;font-size:0.78rem;color:#aaa;cursor:pointer;"><input type="radio" name="hdq${i}" value="כן" style="accent-color:#FF6B00;">כן</label>
-          <label style="display:flex;align-items:center;gap:3px;font-size:0.78rem;color:#aaa;cursor:pointer;"><input type="radio" name="hdq${i}" value="לא" checked style="accent-color:#FF6B00;">לא</label>
+          <label style="display:flex;align-items:center;gap:3px;font-size:0.78rem;color:#aaa;cursor:pointer;"><input type="radio" name="hdq${i}" value="כן" style="accent-color:var(--orange);">כן</label>
+          <label style="display:flex;align-items:center;gap:3px;font-size:0.78rem;color:#aaa;cursor:pointer;"><input type="radio" name="hdq${i}" value="לא" checked style="accent-color:var(--orange);">לא</label>
         </div>
       </div>`).join('');
     document.getElementById('hd-name').value = clientData?.name || '';
@@ -9809,7 +9811,7 @@ ${foodList || 'אין פריטים'}
 
 <!-- ═══ LEAGUE MODAL — ליגת הקבוצה ═══ -->
 <div id="league-modal" style="display:none;position:fixed;inset:0;z-index:9997;background:rgba(0,0,0,0.9);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closeLeague()">
-  <div style="background:linear-gradient(160deg,#17181c 0%,#0d0e11 100%);border:1px solid rgba(255,107,0,0.4);border-radius:20px;box-shadow:0 0 60px rgba(255,107,0,0.25);max-width:440px;width:100%;max-height:85vh;display:flex;flex-direction:column;position:relative;">
+  <div style="background:linear-gradient(160deg,#17181c 0%,#0d0e11 100%);border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:20px;box-shadow:0 0 60px rgba(var(--orange-rgb,255,107,0),0.25);max-width:440px;width:100%;max-height:85vh;display:flex;flex-direction:column;position:relative;">
     <button onclick="closeLeague()" style="position:absolute;top:12px;left:14px;background:none;border:none;color:#666;font-size:1.3rem;cursor:pointer;z-index:1;">✕</button>
     <div style="text-align:center;padding:22px 20px 12px;">
       <div style="font-size:2rem;">🏆</div>
@@ -9875,7 +9877,7 @@ ${foodList || 'אין פריטים'}
       if (r.prs) stats.push(`🏆 ${r.prs}`);
       if (r.streak >= 2) stats.push(`🔥 רצף ${r.streak}`);
       if (r.steps >= 1000) stats.push(`🚶 ${(r.steps/1000).toFixed(1)}K צעדים`);
-      return `<div style="display:flex;align-items:center;gap:10px;padding:10px 10px;margin-bottom:6px;border-radius:12px;background:${isMe?'rgba(255,107,0,0.1)':'rgba(255,255,255,0.03)'};border:1px solid ${isMe?'rgba(255,107,0,0.4)':'rgba(255,255,255,0.06)'};">
+      return `<div style="display:flex;align-items:center;gap:10px;padding:10px 10px;margin-bottom:6px;border-radius:12px;background:${isMe?'rgba(var(--orange-rgb,255,107,0),0.1)':'rgba(255,255,255,0.03)'};border:1px solid ${isMe?'rgba(var(--orange-rgb,255,107,0),0.4)':'rgba(255,255,255,0.06)'};">
         <div style="width:26px;text-align:center;font-size:1.05rem;flex-shrink:0;">${rankIcon}</div>
         <div style="flex:1;min-width:0;">
           <div style="font-weight:800;font-size:0.9rem;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc2(r.name)}${medal}${isMe?' <span style="font-size:0.62rem;color:var(--orange);">(אני)</span>':''}</div>
