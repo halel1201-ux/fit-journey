@@ -8510,6 +8510,10 @@ ${exLines || 'אין'}
         exerciseList: buildExerciseListForPrompt(prompt),
         hasFile, isPL,
       }), _pendingPlanFiles);
+      /* קובץ מלא (כמו תוכנית של 5 אימונים עם כל הדגשים) לא נכנס בתשובה אחת.
+         כל קריאה מקבלת עד 6,000 טוקנים — יותר מזה עובר את 150 השניות של השרת —
+         וההמשך מגיע בקריאות נוספות עד שכל הימים שבקובץ חזרו */
+      const MAX_OUT = hasFile ? 6000 : 4096, MAX_ROUNDS = hasFile ? 8 : 3;
       const aiHeaders = {
         'Content-Type': 'application/json',
         'x-api-key': CLAUDE_KEY,
@@ -8521,7 +8525,7 @@ ${exLines || 'אין'}
         headers: aiHeaders,
         body: JSON.stringify({
           model: 'claude-sonnet-4-6',
-          max_tokens: 4096,
+          max_tokens: MAX_OUT,
           /* אם הקובץ המשותף לא נטען (מטמון ישן, רשת שנפלה) אומרים
              זאת במפורש במקום ליפול על ReferenceError. */
           messages: [{ role: 'user', content: userContent }]
@@ -8537,7 +8541,7 @@ ${exLines || 'אין'}
          עוברת את 150 השניות של השרת, ולכן משלימים בקריאות המשך קצרות — כל
          אחת מחזירה רק את הימים שעוד לא הגיעו. */
       let cut = data.stop_reason === 'max_tokens';
-      for (let round = 0; round < 3 && (cut || (daysWanted && plan.length < daysWanted)); round++) {
+      for (let round = 0; round < MAX_ROUNDS && (cut || (daysWanted && plan.length < daysWanted)); round++) {
         statusEl.textContent = `ממשיך לבנות... ${plan.length} ימים עד עכשיו`;
         const names = plan.map(d => String(d.day || d.name || '').trim()).filter(Boolean);
         const ask = `התשובה נקטעה. החזר עכשיו רק את ימי האימון שעוד לא החזרת (כבר הוחזרו: ${names.join(' · ')}). ` +
@@ -8545,7 +8549,7 @@ ${exLines || 'אין'}
                    : (daysWanted ? `בסך הכל צריכים להיות ${daysWanted} ימים. ` : 'אם כל הימים כבר הוחזרו, החזר מערך ריק []. ')) +
           'אותו פורמט JSON בדיוק (מערך של ימים), בלי לחזור על ימים שכבר הוחזרו.';
         const r2 = await aiFetch('', { method: 'POST', headers: aiHeaders, body: JSON.stringify({
-          model: 'claude-sonnet-4-6', max_tokens: 4096,
+          model: 'claude-sonnet-4-6', max_tokens: MAX_OUT,
           messages: [{ role: 'user', content: userContent },
                      { role: 'assistant', content: JSON.stringify(plan) },
                      { role: 'user', content: ask }] }) });
