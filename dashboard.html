@@ -118,7 +118,7 @@
       background: #fff; border-radius: 50%; transition: transform 0.25s;
     }
     .notif-switch input:checked + .notif-switch-slider {
-      background: linear-gradient(135deg, var(--orange), #FF8C00);
+      background: linear-gradient(135deg, var(--orange),var(--orange2,#FF8C00));
     }
     .notif-switch input:checked + .notif-switch-slider::before {
       transform: translateX(20px);
@@ -266,7 +266,7 @@
     .renewal-price { font-size: 2rem; font-weight: 900; color: var(--gold); line-height: 1; }
     .renewal-period { font-size: 0.8rem; color: var(--muted); margin: 4px 0 14px; }
     .renewal-desc { font-size: 0.83rem; color: #ccc; line-height: 1.7; margin-bottom: 16px; white-space: pre-wrap; }
-    .btn-renewal { width: 100%; padding: 12px; background: linear-gradient(135deg, var(--orange), #FF8C00); color: #fff; font-family: 'Heebo', sans-serif; font-size: 0.95rem; font-weight: 700; border: none; border-radius: 8px; cursor: pointer; transition: opacity 0.2s, transform 0.15s; }
+    .btn-renewal { width: 100%; padding: 12px; background: linear-gradient(135deg, var(--orange),var(--orange2,#FF8C00)); color: #fff; font-family: 'Heebo', sans-serif; font-size: 0.95rem; font-weight: 700; border: none; border-radius: 8px; cursor: pointer; transition: opacity 0.2s, transform 0.15s; }
     .renewal-card.featured .btn-renewal { box-shadow: 0 0 20px rgba(255,107,0,0.35); }
     .btn-renewal:hover { opacity: 0.9; transform: translateY(-1px); }
     .btn-renewal:disabled { opacity: 0.5; transform: none; cursor: not-allowed; }
@@ -285,7 +285,7 @@
     .content-lock-overlay .lock-icon { font-size: 2rem; }
     .content-lock-overlay .lock-title { font-size: 0.95rem; font-weight: 900; color: #fff; }
     .content-lock-overlay .lock-sub { font-size: 0.75rem; color: #888; max-width: 200px; line-height: 1.5; }
-    .btn-lock-renew { margin-top: 6px; padding: 10px 22px; background: linear-gradient(135deg,var(--orange),#FF8C00); border: none; border-radius: 8px; color: #fff; font-family: 'Heebo', sans-serif; font-size: 0.88rem; font-weight: 700; cursor: pointer; box-shadow: 0 0 16px rgba(255,107,0,0.35); }
+    .btn-lock-renew { margin-top: 6px; padding: 10px 22px; background: linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00)); border: none; border-radius: 8px; color: #fff; font-family: 'Heebo', sans-serif; font-size: 0.88rem; font-weight: 700; cursor: pointer; box-shadow: 0 0 16px rgba(255,107,0,0.35); }
     /* PERIOD CARD */
     .period-card { background: rgba(236,72,153,0.06); border: 1px solid rgba(236,72,153,0.25); border-radius: 14px; padding: 16px 18px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .period-info { flex: 1; min-width: 0; }
@@ -418,7 +418,7 @@
     .btn-skip-rest:hover { background: rgba(255,107,0,0.1); }
     /* SESSION FOOTER */
     .session-ftr { flex-shrink: 0; padding: 14px 16px 22px; border-top: 1px solid rgba(255,255,255,0.07); background: rgba(9,9,9,0.95); }
-    .btn-finish { width: 100%; padding: 14px; background: linear-gradient(135deg, var(--orange), #FF8C00); border: none; color: var(--white); font-family: 'Heebo', sans-serif; font-size: 1.05rem; font-weight: 900; border-radius: 10px; cursor: pointer; transition: opacity 0.2s; box-shadow: 0 4px 24px rgba(255,107,0,0.25); }
+    .btn-finish { width: 100%; padding: 14px; background: linear-gradient(135deg, var(--orange),var(--orange2,#FF8C00)); border: none; color: var(--white); font-family: 'Heebo', sans-serif; font-size: 1.05rem; font-weight: 900; border-radius: 10px; cursor: pointer; transition: opacity 0.2s; box-shadow: 0 4px 24px rgba(255,107,0,0.25); }
     .btn-finish:hover { opacity: 0.88; }
     .btn-finish:disabled { opacity: 0.4; cursor: not-allowed; }
 
@@ -484,7 +484,7 @@
     .mc-slot-h span { font-weight:400; color:#8a8f95; }
     .mc-list { display:flex; flex-direction:column; gap:6px; }
     .mc-opt { display:block; width:100%; min-height:48px; padding:9px 12px; border-radius:12px; text-align:right; cursor:pointer; font-family:'Heebo',sans-serif; color:#ddd; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); transition:background .2s,border-color .2s; }
-    .mc-opt.on { background:rgba(255,107,0,0.12); border-color:var(--orange); }
+    .mc-opt.on { background:rgba(var(--orange-rgb,255,107,0),0.12); border-color:var(--orange); }
     .mc-opt:disabled { cursor:default; }
     .mc-opt:disabled:not(.on) { opacity:0.4; }
     .mc-r1 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
@@ -546,7 +546,7 @@
     .weight-info .wlbl { font-size:0.72rem; font-weight:700; color:var(--muted); margin-bottom:2px; }
     .weight-info .wval { font-size:1rem; font-weight:900; color:var(--white); }
     .weight-info .wval span { font-size:0.78rem; color:var(--muted); font-weight:400; }
-    .btn-weight { padding:9px 18px; background:linear-gradient(135deg,var(--orange),#FF8C00); border:none; border-radius:8px; color:var(--white); font-family:'Heebo',sans-serif; font-size:0.85rem; font-weight:700; cursor:pointer; transition:opacity 0.2s; white-space:nowrap; }
+    .btn-weight { padding:9px 18px; background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00)); border:none; border-radius:8px; color:var(--white); font-family:'Heebo',sans-serif; font-size:0.85rem; font-weight:700; cursor:pointer; transition:opacity 0.2s; white-space:nowrap; }
     .btn-weight:hover { opacity:0.88; }
 
     /* WATER CARD */
@@ -769,14 +769,14 @@
   .chat-msg.me  { align-items:flex-end; }
   .chat-msg.them { align-items:flex-start; }
   .chat-bubble { max-width:80%; padding:9px 14px; border-radius:12px; font-size:0.87rem; line-height:1.55; word-break:break-word; }
-  .chat-msg.me   .chat-bubble { background:linear-gradient(135deg,var(--orange),#FF8C00); color:#fff; border-radius:12px 12px 4px 12px; }
+  .chat-msg.me   .chat-bubble { background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00)); color:#fff; border-radius:12px 12px 4px 12px; }
   .chat-msg.them .chat-bubble { background:#1e1e1e; border:1px solid rgba(255,255,255,0.08); border-radius:12px 12px 12px 4px; }
   .chat-meta { font-size:0.62rem; color:#555; margin-top:3px; }
   /* ── CHAT FAB ── */
   .chat-fab {
     position:fixed; bottom:calc(84px + var(--sab,0px)); left:20px; z-index:200;
     width:54px; height:54px; border-radius:50%; border:none; cursor:pointer;
-    background:linear-gradient(135deg,var(--orange),#FF8C00);
+    background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));
     display:none; align-items:center; justify-content:center; font-size:1.3rem;
     box-shadow:0 4px 24px rgba(255,107,0,0.5);
     transition:transform 0.2s,box-shadow 0.2s;
@@ -820,7 +820,7 @@
   .chat-ov-inp-row { flex-shrink:0; padding:10px 12px; background:#0d0d0d; border-top:1px solid rgba(255,255,255,0.07); display:flex; gap:8px; align-items:center; padding-bottom:calc(10px + var(--sab,0px)); }
   .chat-ov-inp { flex:1; padding:11px 16px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:24px; color:var(--white); font-family:'Heebo',sans-serif; font-size:0.93rem; outline:none; transition:border-color 0.2s; }
   .chat-ov-inp:focus { border-color:rgba(255,107,0,0.45); }
-  .btn-ov-send { width:42px; height:42px; border-radius:50%; background:linear-gradient(135deg,var(--orange),#FF8C00); border:none; color:#fff; font-size:1.1rem; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:opacity 0.2s; box-shadow:0 2px 12px rgba(255,107,0,0.35); }
+  .btn-ov-send { width:42px; height:42px; border-radius:50%; background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00)); border:none; color:#fff; font-size:1.1rem; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:opacity 0.2s; box-shadow:0 2px 12px rgba(255,107,0,0.35); }
   .btn-ov-send:disabled { opacity:0.4; cursor:not-allowed; }
   .btn-ov-file { width:38px; height:38px; border-radius:50%; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:var(--muted); font-size:1rem; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:all 0.18s; }
   .btn-ov-file:hover { border-color:rgba(255,107,0,0.4); color:var(--orange); }
@@ -849,7 +849,7 @@
     <div class="nav-greeting">שלום, <span id="client-name">—</span></div>
   </div>
   <div style="display:flex;gap:8px;align-items:center;">
-    <a id="btn-admin-link" href="admin.html" style="display:none;padding:7px 18px;background:linear-gradient(135deg,var(--orange),#FF8C00);border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:700;text-decoration:none;">פאנל ניהול</a>
+    <a id="btn-admin-link" href="admin.html" style="display:none;padding:7px 18px;background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:700;text-decoration:none;">פאנל ניהול</a>
     <style>
       .coach-sw{position:relative;display:inline-block;width:42px;height:24px;flex:none;}
       .coach-sw input{opacity:0;width:0;height:0;position:absolute;}
@@ -876,7 +876,7 @@
     .hl-tile:hover{transform:translateY(-2px);border-color:rgba(255,140,0,0.5);background:rgba(255,255,255,0.08);}
     .hl-tile .hl-ic{font-size:31px;line-height:1;} .hl-tile .hl-lbl{font-size:0.92rem;font-weight:900;}
     .hl-book{background:rgba(255,255,255,0.06);color:#cbd;border:1px solid rgba(255,255,255,0.1);border-radius:10px;font-family:'Heebo',sans-serif;font-weight:700;font-size:0.8rem;padding:7px 14px;cursor:pointer;white-space:nowrap;}
-    .hl-book.act{background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border-color:transparent;}
+    .hl-book.act{background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border-color:transparent;}
   </style>
   <div id="home-launcher" style="padding-top:4px;">
     <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;">
@@ -909,7 +909,7 @@
     </div>
     <div id="hl-renew" style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(135deg,rgba(255,107,0,0.16),rgba(255,215,0,0.06));border:1px solid rgba(255,140,0,0.5);border-radius:16px;padding:14px 16px;box-shadow:0 4px 18px rgba(0,0,0,0.3);">
       <div><div style="font-size:0.72rem;color:var(--muted);">⏳ נותרו לסיום הליווי</div><div style="margin-top:2px;"><span id="hl-cd-num" style="font-size:1.5rem;font-weight:900;color:var(--orange);">—</span> <span style="color:var(--orange);font-weight:800;">ימים</span></div></div>
-      <button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(255,107,0,0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>
+      <button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(255,107,0,0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>
     </div>
     <div id="hl-debt" style="display:none;margin-top:14px;"></div>
     <div id="hl-extra" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;"></div>
@@ -2029,7 +2029,7 @@
         const renewBtn = document.createElement('button');
         renewBtn.id = 'btn-renew-inline';
         renewBtn.textContent = '🔄 חדש ליווי';
-        renewBtn.style.cssText = 'margin-top:10px;padding:9px 22px;background:linear-gradient(135deg,var(--orange),#FF8C00);border:none;border-radius:8px;color:#fff;font-family:\'Heebo\',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;box-shadow:0 0 14px rgba(255,107,0,0.4);animation:pulse-cta 2s ease-in-out infinite;';
+        renewBtn.style.cssText = 'margin-top:10px;padding:9px 22px;background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));border:none;border-radius:8px;color:#fff;font-family:\'Heebo\',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;box-shadow:0 0 14px rgba(255,107,0,0.4);animation:pulse-cta 2s ease-in-out infinite;';
         renewBtn.onclick = () => document.getElementById('renewal-section')?.scrollIntoView({ behavior:'smooth', block:'start' });
         timerInfo.appendChild(renewBtn);
       }
@@ -4577,7 +4577,7 @@
       <div id="wt-left" style="font-size:5.4rem;font-weight:900;color:#fff;line-height:1.1;margin:22px 0 10px;
         font-variant-numeric:tabular-nums;">${_wtFmt(seconds)}</div>
       <div style="height:8px;background:rgba(255,255,255,0.08);border-radius:5px;overflow:hidden;margin:0 6px;">
-        <div id="wt-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--orange),#FFD700);transition:width .2s linear;"></div>
+        <div id="wt-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--orange),var(--orange-light,#FFD700));transition:width .2s linear;"></div>
       </div>
       ${kg ? `<div style="margin-top:22px;font-size:0.8rem;color:#888;">המשקל לסט</div>
       <div style="font-size:1.9rem;font-weight:900;color:#FFD700;">${kg} ק״ג</div>` : ''}
@@ -4637,7 +4637,7 @@
         style="${inp}font-size:1.3rem;margin-top:5px;"/>
       <div id="wt-err" style="font-size:0.8rem;color:#f87171;min-height:20px;margin-top:8px;"></div>
       <button onclick="wtSave()" style="width:100%;padding:15px;border-radius:12px;border:0;margin-top:4px;
-        background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;font-family:'Heebo',sans-serif;
+        background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;font-family:'Heebo',sans-serif;
         font-weight:900;font-size:1rem;cursor:pointer;">שמור וסמן סט ✓</button>
       <button onclick="_wtClose()" style="width:100%;padding:11px;border-radius:12px;background:none;border:0;
         margin-top:6px;color:#888;font-family:'Heebo',sans-serif;font-size:0.85rem;cursor:pointer;">אמלא אחר כך</button>`;
@@ -5298,7 +5298,7 @@
       renew.innerHTML =
         `<div><div style="font-size:0.72rem;color:var(--muted);">⏳ נותרו לסיום הליווי</div>` +
         `<div style="margin-top:2px;"><span style="font-size:1.5rem;font-weight:900;color:${days !== null && days <= 7 ? '#f87171' : 'var(--orange)'};">${days !== null ? days : '—'}</span> <span style="color:var(--orange);font-weight:800;">ימים</span></div></div>` +
-        `<button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(255,107,0,0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>`;
+        `<button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(255,107,0,0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>`;
     }
     // 💳 debt on the home — only when there's an open balance
     const debtEl = document.getElementById('hl-debt');
@@ -6584,7 +6584,7 @@ ${foodList || 'אין פריטים'}
               font-family:'Heebo',sans-serif;font-weight:900;font-size:0.95rem;
               cursor:${(!isLogged && !canLog) ? 'not-allowed' : 'pointer'};
               background:${isLogged ? 'rgba(74,222,128,0.12)'
-                : (!canLog ? 'rgba(255,255,255,0.05)' : 'linear-gradient(135deg,var(--orange),#FF8C00)')};
+                : (!canLog ? 'rgba(255,255,255,0.05)' : 'linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00))')};
               border:1px solid ${isLogged ? 'rgba(74,222,128,0.5)'
                 : (!canLog ? 'rgba(255,255,255,0.12)' : 'transparent')};
               color:${isLogged ? '#4ade80' : (!canLog ? '#777' : '#fff')};">
@@ -8360,7 +8360,7 @@ ${foodList || 'אין פריטים'}
       document.getElementById('chat-ov-title').textContent = 'המאמן שלי';
       document.getElementById('chat-ov-sub').textContent = 'צ\'אט פרטי';
       document.getElementById('chat-ov-avatar').textContent = coachName[0].toUpperCase();
-      document.getElementById('chat-ov-avatar').style.background = 'linear-gradient(135deg,var(--orange),#FF8C00)';
+      document.getElementById('chat-ov-avatar').style.background = 'linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00))';
       document.getElementById('chat-ov-inp').placeholder = 'הודעה פרטית למאמן...';
     } else {
       _lastGroupSeen = Date.now();
@@ -9063,6 +9063,19 @@ ${foodList || 'אין פריטים'}
       root.style.setProperty('--orange', b.brand_color);
       // Derive slightly lighter shade for gradients
       root.style.setProperty('--orange2', b.brand_color);
+      /* גם כרכיבי RGB: גוונים שקופים (רקע של בחירה, מסגרות בתצוגת החוברת)
+         נבנים מהם, וכך גם הם צובעים בצבע של המאמן ולא בכתום */
+      const hx = String(b.brand_color).replace('#', '');
+      const full = hx.length === 3 ? hx.split('').map(c => c + c).join('') : hx;
+      if (/^[0-9a-f]{6}$/i.test(full))
+        root.style.setProperty('--orange-rgb', [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16)).join(','));
+      /* הקצה הבהיר של מעברי הצבע (מספר האימון, פס ההתקדמות) היה זהב קבוע,
+         ואצל מאמן בכחול יצא כחול-זהב. גוון בהיר של צבע המאמן במקום */
+      if (/^[0-9a-f]{6}$/i.test(full))
+        root.style.setProperty('--orange-light', '#' + [0, 2, 4].map(i => {
+          const c = parseInt(full.slice(i, i + 2), 16);
+          return Math.round(c + (255 - c) * 0.45).toString(16).padStart(2, '0');
+        }).join(''));
     }
 
     // 2. Logo → replace "FJ" in navbar
@@ -9549,7 +9562,7 @@ ${foodList || 'אין פריטים'}
           <div style="text-align:center;font-size:0.72rem;color:var(--orange);font-weight:700;">עדכון</div>
         </div>
         ${rows}
-        <button onclick="saveMeasurements()" style="width:100%;margin-top:12px;padding:10px;background:linear-gradient(135deg,var(--orange),#FF8C00);border:none;border-radius:8px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:900;cursor:pointer;">
+        <button onclick="saveMeasurements()" style="width:100%;margin-top:12px;padding:10px;background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));border:none;border-radius:8px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:900;cursor:pointer;">
           שמור מדידות
         </button>
       </div>`;
@@ -9899,7 +9912,7 @@ ${foodList || 'אין פריטים'}
   <!-- Header -->
   <div class="chat-ov-hdr" id="chat-ov-hdr">
     <button class="chat-ov-back" onclick="closeChat()">←</button>
-    <div class="chat-ov-avatar" id="chat-ov-avatar" style="background:linear-gradient(135deg,var(--orange),#FF8C00);">מ</div>
+    <div class="chat-ov-avatar" id="chat-ov-avatar" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));">מ</div>
     <div class="chat-ov-info">
       <div class="chat-ov-title" id="chat-ov-title">המאמן שלי</div>
       <div class="chat-ov-sub" id="chat-ov-sub">צ'אט פרטי</div>
@@ -9984,7 +9997,7 @@ ${foodList || 'אין פריטים'}
         <textarea id="exnotes-input" rows="2" placeholder="הערה חדשה... (למשל: יכולתי להרים עוד — לנסות שיפוע 1)" style="flex:1;box-sizing:border-box;padding:10px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:10px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.86rem;resize:none;outline:none;"></textarea>
         <button id="exnotes-mic" onclick="startExVoice()" title="הכתבה קולית" style="flex-shrink:0;width:46px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:10px;color:#ccc;font-size:1.2rem;cursor:pointer;">🎤</button>
       </div>
-      <button onclick="addExerciseNote()" id="exnotes-add-btn" style="width:100%;padding:11px;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:10px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;cursor:pointer;">＋ הוסף</button>
+      <button onclick="addExerciseNote()" id="exnotes-add-btn" style="width:100%;padding:11px;background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:10px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;cursor:pointer;">＋ הוסף</button>
     </div>
   </div>
 </div>

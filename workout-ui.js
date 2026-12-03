@@ -28,9 +28,9 @@
   /* ── עיצוב: הטוקנים של פאנל המאמן (שחור, כתום, זהב; כרטיס ‎.04/‎.08/16) ── */
   const CSS = `
 :root{ --w-card:rgba(255,255,255,.04); --w-card2:rgba(255,255,255,.07); --w-line:rgba(255,255,255,.08); --w-line2:rgba(255,255,255,.12);
-  --w-text2:#D6D6D6; --w-muted:#8f8f8f; --w-hint:#8C8C8C; --w-acc:#FF6B00; --w-acc2:#FF8C00; --w-gold:#FFD700; --w-ink:#140800;
-  --w-tint:rgba(255,107,0,.12); --w-bord:rgba(255,107,0,.40); --w-glow:rgba(255,107,0,.35); --w-gold-b:rgba(255,215,0,.30); --w-gold-t:rgba(255,215,0,.06);
-  --w-grad:linear-gradient(135deg,#FF6B00,#FFD700); --w-btn:linear-gradient(135deg,#FF6B00,#FF8C00);
+  --w-text2:#D6D6D6; --w-muted:#8f8f8f; --w-hint:#8C8C8C; --w-acc:var(--orange,#FF6B00); --w-acc2:var(--orange2,#FF8C00); --w-gold:#FFD700; --w-ink:#140800;
+  --w-tint:rgba(var(--orange-rgb,255,107,0),.12); --w-bord:rgba(var(--orange-rgb,255,107,0),.40); --w-glow:rgba(var(--orange-rgb,255,107,0),.35); --w-gold-b:rgba(255,215,0,.30); --w-gold-t:rgba(255,215,0,.06);
+  --w-grad:linear-gradient(135deg,var(--orange,#FF6B00),var(--orange-light,#FFD700)); --w-btn:linear-gradient(135deg,var(--orange,#FF6B00),var(--orange2,#FF8C00));
   --w-ok:#70DD70; --w-ok-t:rgba(60,200,60,.08); --w-ok-b:rgba(60,200,60,.30); }
 .wui-gnum, .wui-hl{ background:var(--w-grad); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; color:transparent; }
 .wui-gnum{ font-weight:900; font-variant-numeric:tabular-nums; padding-inline:.06em .12em; filter:drop-shadow(0 0 12px var(--w-glow)); }
@@ -112,7 +112,7 @@
 .wui-lab .wui-arrow{ font-size:15px; line-height:1; color:var(--w-muted); padding-inline-start:4px; }
 .s-row.wui-row.done .wui-num, .s-row.wui-row.done .wui-tl{ color:var(--w-ok); }
 .wui-chip{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:10px; border:1px solid var(--w-line2); color:var(--w-muted); }
-.wui-chip.k-work{ color:var(--w-acc); border-color:rgba(255,107,0,.3); background:rgba(255,107,0,.1); }
+.wui-chip.k-work{ color:var(--w-acc); border-color:rgba(var(--orange-rgb,255,107,0),.3); background:rgba(var(--orange-rgb,255,107,0),.1); }
 .wui-chip.k-drop, .wui-chip.k-myo, .wui-chip.k-rp, .wui-chip.k-combo{ color:var(--w-gold); border-color:var(--w-gold-b); background:var(--w-gold-t); }
 .wui-chip.k-iso, .wui-chip.k-isob{ color:var(--w-ink); background:var(--w-btn); border-color:transparent; font-weight:800; }
 .wui-chip.k-warm{ color:#64b4ff; border-color:rgba(100,180,255,.35); }
