@@ -5720,6 +5720,13 @@ ${exLines || 'אין'}
             </select>
             <span style="font-size:0.7rem;color:#777;">(המתאמן בוחר מקור אחד לכל מאקרו, בכמות שקולה)</span>
           </label>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:0.8rem;color:#ccc;min-height:32px;flex-wrap:wrap;">
+            🎯 ארוחות:
+            <select id="nutri-ai-mode" onchange="saveNutriAiMode(this.value)" style="padding:4px 8px;background:rgba(255,255,255,0.06);border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.8rem;cursor:pointer;">
+              <option value="">רגילות</option><option value="flex">גמישות</option>
+            </select>
+            <span style="font-size:0.7rem;color:#777;">(גמישות: טווח לכל מאקרו, והמתאמן משלב מקורות בכל שורה)</span>
+          </label>
           <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer;font-size:0.8rem;color:#ccc;min-height:32px;">
             <input type="checkbox" id="nutri-ai-variants" checked style="width:17px;height:17px;accent-color:var(--orange);cursor:pointer;"/>
             🔀 שהסוכן יבנה גם אופציות מלאות לכל ארוחה
@@ -8545,25 +8552,27 @@ ${exLines || 'אין'}
     const statusEl = document.getElementById('ai-status');
     if (!statusEl) return;
     const total = run.index.length, got = total - run.missing.length;
+    /* שורה לכל דבר, כל אחת בצבע שלה: ✓ ירוק, הערה כתומה, חסר אדום */
+    const RED = '#ff7070', AMBER = '#ffb020', GREEN = '#70dd70';
     const parts = [];
     if (run.missing.length) {
       const names = run.missing.map(n => {
         const e = run.index.find(x => x.n === n) || {};
         return 'אימון ' + n + (e.title ? ' (' + esc(e.title) + ')' : '');
       });
-      parts.push(`⚠ ${got} מתוך ${total} אימונים מהקובץ · לא חולצו: ${names.join(', ')}`);
+      parts.push([RED, `⚠ ${got} מתוך ${total} אימונים מהקובץ · לא חולצו: ${names.join(', ')}`]);
     } else {
-      parts.push(`✓ ${got} מתוך ${total} אימונים מהקובץ · ${run.exercises} תרגילים`);
+      parts.push([GREEN, `✓ ${got} מתוך ${total} אימונים מהקובץ · ${run.exercises} תרגילים`]);
     }
-    if (run.picker && run.picker !== total) parts.push(`בקובץ ${total} אימונים (בחלונית נבחרו ${run.picker}) · נבנו כל ה-${total}`);
-    run.notes.forEach(n => parts.push(esc(n)));
+    if (run.picker && run.picker !== total) parts.push([AMBER, `בקובץ ${total} אימונים (בחלונית נבחרו ${run.picker})` + (run.missing.length ? '' : ` · נבנו כל ה-${total}`)]);
+    run.notes.forEach(n => parts.push([AMBER, esc(n)]));
     if (unmatched && unmatched.length) {
-      parts.push(`⚠ ${unmatched.length} תרגילים לא זוהו במאגר (${esc(unmatched.slice(0, 3).join(', '))}${unmatched.length > 3 ? ` ועוד ${unmatched.length - 3}` : ''}). בדוק ידנית 🎬`);
+      parts.push([AMBER, `⚠ ${unmatched.length} תרגילים לא זוהו במאגר (${esc(unmatched.slice(0, 3).join(', '))}${unmatched.length > 3 ? ` ועוד ${unmatched.length - 3}` : ''}). בדוק ידנית 🎬`]);
     }
-    if (run.cuesNote) parts.push('הדגשים הועתקו מהקובץ, בלי תוספות');
-    statusEl.style.color = run.missing.length ? '#ff7070' : (run.notes.length || (unmatched && unmatched.length) || run.picker && run.picker !== total) ? '#ffb020' : '#70dd70';
-    statusEl.innerHTML = parts.join('<br>') + (run.missing.length
-      ? ` <button type="button" class="btn-sm btn-outline" id="plan-fill-missing" onclick="completeMissingPlanDays()"
+    if (run.cuesNote) parts.push(['var(--muted)', 'הדגשים הועתקו מהקובץ, בלי תוספות']);
+    statusEl.style.color = parts[0][0];
+    statusEl.innerHTML = parts.map(([c, t]) => `<span style="display:block;color:${c};">${t}</span>`).join('') + (run.missing.length
+      ? `<button type="button" class="btn-sm btn-outline" id="plan-fill-missing" onclick="completeMissingPlanDays()"
            style="margin-top:6px;border-color:var(--orange);color:var(--orange);">השלם ימים חסרים</button>` : '');
   }
 
@@ -9862,6 +9871,17 @@ ${buildFoodListForPrompt()}`;
     toast(`${amount} טוקנים הוחזרו — ${label} לא נוצר`, 'ok');
   }
 
+  /* ארוחות רגילות או גמישות בתפריט שהסוכן בונה. ברירת המחדל רגילות (גם
+     מאמנים אחרים משתמשים בפלטפורמה), והבחירה האחרונה של כל מאמן נזכרת. */
+  const nutriAiModeKey = () => 'fj_nutri_meal_mode_' + (coachEmail || '');
+  function restoreNutriAiMode() {
+    const sel = document.getElementById('nutri-ai-mode');
+    if (!sel || sel._for === coachEmail) return;
+    sel._for = coachEmail;
+    try { sel.value = localStorage.getItem(nutriAiModeKey()) === 'flex' ? 'flex' : ''; } catch (_) {}
+  }
+  function saveNutriAiMode(v) { try { localStorage.setItem(nutriAiModeKey(), v === 'flex' ? 'flex' : ''); } catch (_) {} }
+
   async function generateNutritionWithAI() {
     if (!requireEdit() || planLoadBlocked(activeEmail)) return;
     const forEmail = activeEmail;   // התפריט שייך למי שהכרטיס שלו פתוח עכשיו
@@ -9902,7 +9922,11 @@ ${buildFoodListForPrompt()}`;
        אחרי התפריט, ארוחה אחרי ארוחה (requestMealVariants), וכל קריאה קצרה.
        בחילוץ מקובץ ובמצב שימור הן נשארות באותה קריאה: שם הן מועתקות ממה
        שהמאמן נתן, והקריאות של האופציות לא רואות את המקור. */
-    const splitVariants  = wantVariants && !hasFile && !preserveMode;
+    /* ארוחה גמישה אין לה אופציות מלאות: המקורות של כל שורה הם הבחירה, ולכן
+       קריאות האופציות לא נשלחות בכלל (גם הבנייה מתקצרת). */
+    const flexMode = (document.getElementById('nutri-ai-mode') || {}).value === 'flex' &&
+      typeof MC === 'object' && typeof MC.flexFromMeal === 'function';
+    const splitVariants  = wantVariants && !hasFile && !preserveMode && !flexMode;
     const inlineVariants = wantVariants && !splitVariants;
     /* חוק 3 — בחירת מקור. הסוכן מחזיר שמות בלבד והמערכת מחשבת כמויות
        (applyAgentChoices). בחילוץ מקובץ ובמצב שימור המקורות הם רק מה
@@ -9935,6 +9959,7 @@ ${goalLine ? '\n' + goalLine : ''}`;
 ${(hasFile || preserveMode) ? '' : '0. אם המאמן שלח מבנה תפריט קיים (מזונות מופיעים בבקשה) — שמור עליו במדויק, רק מלא ערכים חסרים.\n'}1. ארוחת בוקר — פרווה או חלבית בלבד (אסור לשלב בשר/עוף/דג)
 2. לא לשלב מוצרי חלב עם בשר/עוף/דג באותה ארוחה (כשרות)
 ${srcRule}
+3א. ארוחה שהמאמן ביקש שתהיה קבועה ("ארוחה קבועה", "בלי החלפות"): הוסף לה "mode":"fixed", בלי protein_options / carbs_options / fat_options, ולכל היותר אופציה חלופית אחת ב-variants.
 ${(hasFile || preserveMode) ? '' : `4.התאם כמויות וערכים מדויקים למשקל הגוף וליעדי המאקרו. השתמש במזונות מהמאגר בלבד.
 
 ## עקרונות התזונה של HF — חובה לבנות תפריט חדש לפיהם:
@@ -10051,6 +10076,8 @@ ${buildFoodListForPrompt()}
          נכנסת לתפריט ומופיעה למתאמן כאריח שאפשר לסמן. */
       const _clean = dropNonMeals(plan);
       plan = _clean.plan;
+      /* מהסוכן מתקבל רק "fixed". ארוחה גמישה נבנית כאן, לא בתשובה שלו */
+      plan.forEach(m => { if (m && m.mode !== 'fixed') delete m.mode; if (m) delete m.flex; });
       const dropNote = _clean.dropped ? ` · ${_clean.dropped} שורות ריקות הוסרו` : '';
 
       const tg  = { calories:targetCal, protein:targetProt, carbs:targetCarb, fat:targetFat };
@@ -10095,6 +10122,15 @@ ${buildFoodListForPrompt()}
          ובכל אופציה שלה בחירה בחלבון, בפחמימה ובשומן. לא בחילוץ ובשימור:
          שם רק מה שהמאמן כתב */
       if (!fromCoachText && nSrc >= 2 && typeof topUpChoices === 'function') ch.added += topUpChoices(plan, nSrc);
+      /* 4. ארוחות גמישות: כל ארוחה עם שני מקורות מובילים לפחות. הטווחים מהסכומים
+            של הארוחה עצמה (±12%), והאופציות שבאו מהקובץ הופכות לאריחים. ארוחה בלי
+            שורות (לפני אימון: פריכיות ודבש) וארוחה קבועה נשארות כמו שהן. */
+      let flexN = 0;
+      if (flexMode) for (const m of plan) {
+        if (m.mode === 'fixed' || MC.ROLES.filter(r => MC.leadItemIdx(m.items || [], r) >= 0).length < 2) continue;
+        MC.flexFromMeal(m, 12, srcLookup, foodKosherType);
+        flexN++;
+      }
 
       /* המאמן עבר למתאמן אחר בזמן הבנייה. saveNutrition ו-syncMenuToClientTargets
          קוראים את activeEmail ברגע הריצה, ולכן התפריט והיעדים נכתבו על
@@ -10119,7 +10155,7 @@ ${buildFoodListForPrompt()}
       nutritionPlan = plan;
       renderNutritionEditor();
       statusEl.style.color = chk.bad.length ? '#e0b040' : '#70dd70';
-      statusEl.textContent = `✓ ${plan.length} ארוחות${ch.groups ? ` · ${ch.groups} קבוצות בחירה · ${ch.added} מקורות` : ''}${vr.kept ? ` · ${vr.kept} אופציות` : ''}${fixNote}${varNote}${dropNote}` +
+      statusEl.textContent = `✓ ${plan.length} ארוחות${ch.groups ? ` · ${ch.groups} קבוצות בחירה · ${ch.added} מקורות` : ''}${vr.kept && !flexN ? ` · ${vr.kept} אופציות` : ''}${flexN ? ` · ${flexN} ארוחות גמישות` : ''}${fixNote}${varNote}${dropNote}` +
         (chk.bad.length ? ` — שים לב: ${chk.bad.map(b=>`${b.label} ${b.got}/${b.target}`).join(', ')}` : '');
       /* סגן: אין לו כתיבה לתפריט וליעדים, והשמירה השקטה דילגה עליו בלי
          מילה — והמסך הודיע "נשמרו" על כלום. אצלו התפריט נשלח כהצעה. */

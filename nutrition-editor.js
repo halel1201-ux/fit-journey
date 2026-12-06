@@ -158,6 +158,7 @@
 
   function renderNutritionEditor() {
     renderGoalSwitch();   // לפני היציאה המוקדמת — גם לתפריט ריק יש סוכן
+    if (typeof restoreNutriAiMode === 'function') restoreNutriAiMode();   // בורר רגילות/גמישות של המאמן
     syncVariableMenu();   // תפריט עם אופציות מדליק את הסוויץ' מעצמו
     const el = document.getElementById('nutrition-editor');
     if (!el) return;
@@ -192,6 +193,7 @@
         ${bar('חלבון',   totProt, tgProt, '#4ade80')}
         ${bar('פחמימה',  totCarb, tgCarb, '#60a5fa')}
         ${bar('שומן',    totFat,  tgFat,  '#facc15')}
+        ${mcOk() && typeof MC.isFlex === 'function' ? daySplitLine() : ''}
       </div>`;
 
     const vmSwitch = `<div style="display:flex;align-items:center;gap:9px;margin-bottom:10px;padding:8px 12px;border-radius:10px;background:rgba(96,180,255,0.06);border:1px solid rgba(96,180,255,0.2);">
@@ -200,6 +202,7 @@
       <span style="font-size:0.72rem;color:#777;">כמה אופציות לארוחה — המתאמן בוחר אחת ביום</span>
       ${mcOk() && legacyItems().length ? `<button class="btn-sm btn-outline" style="font-size:0.72rem;border-color:rgba(255,107,0,0.5);color:var(--orange);" title="כל החלופות הישנות בתפריט הופכות למקורות לבחירה עם כמויות שקולות" onclick="convertAllLegacy()">⚡ הפוך את כל החלופות</button>` : ''}
       ${mcOk() && nutritionPlan.length ? `<button class="btn-sm btn-outline" style="font-size:0.72rem;border-color:rgba(var(--orange-rgb,255,107,0),0.5);color:var(--orange);" title="בכל ארוחה: מקורות לבחירה בחלבון, בפחמימה ובשומן, בכמויות שקולות" onclick="fillAllChoices()">🔀 השלם מקורות לבחירה</button>` : ''}
+      ${mcOk() && typeof MC.isFlex === 'function' && nutritionPlan.some(m => !m.mode) ? `<button class="btn-sm btn-outline" style="font-size:0.72rem;border-color:rgba(var(--orange-rgb,255,107,0),0.5);color:var(--orange);" title="כל ארוחה רגילה עם שני מקורות לפחות: טווח לכל מאקרו, והמתאמן משלב מקורות" onclick="convertMenuToFlex()">🎯 הפוך את התפריט לגמיש</button>` : ''}
       ${_mergeUndo ? `<button class="btn-sm btn-outline" style="margin-inline-start:auto;font-size:0.72rem;border-color:rgba(248,113,113,0.5);color:#f87171;" onclick="undoMerge()">↩ בטל איחוד</button>` : ''}
       ${(() => { const ks = mergeableKinds(); if (!ks.length) return '';
         const lbl = k => (MEAL_KINDS.find(x => x[0] === k) || [, k])[1];
@@ -219,20 +222,23 @@
             ${[['any','כל יום']].concat(DAY_KINDS).map(([v,l])=>`<option value="${v}" ${(meal.day_type||'any')===v?'selected':''}>${l}</option>`).join('')}
           </select>
           <div style="display:flex;gap:5px;">
-            ${mi < nutritionPlan.length - 1 ? `<button class="btn-sm btn-outline" style="padding:4px 9px;font-size:0.75rem;border-color:rgba(255,215,0,0.45);color:var(--gold);" title="מזג את הארוחה הבאה לכאן כאופציה — המתאמן יבחר אחת" onclick="mergeMealDown(${mi})">🔗 מזג כאופציה</button>` : ''}
+            ${mi < nutritionPlan.length - 1 && !isFlexMeal(meal) && !isFlexMeal(nutritionPlan[mi + 1]) ? `<button class="btn-sm btn-outline" style="padding:4px 9px;font-size:0.75rem;border-color:rgba(255,215,0,0.45);color:var(--gold);" title="מזג את הארוחה הבאה לכאן כאופציה — המתאמן יבחר אחת" onclick="mergeMealDown(${mi})">🔗 מזג כאופציה</button>` : ''}
             ${(meal.variants||[]).length ? `<button class="btn-sm btn-outline" style="padding:4px 9px;font-size:0.75rem;border-color:rgba(248,113,113,0.45);color:#f87171;" title="מפצל את האופציות בחזרה לארוחות נפרדות" onclick="splitMealOptions(${mi})">⤴ פצל אופציות</button>` : ''}
             <button class="btn-sm btn-outline" style="padding:4px 9px;font-size:0.75rem;" onclick="copyMeal(${mi})">📋 העתק ארוחה</button>
             <button class="btn-sm btn-red" onclick="removeMeal(${mi})">הסר ארוחה</button>
           </div>
         </div>
         <div class="meal-body">
+          ${mealModeHtml(mi, meal)}
+          ${isFlexMeal(meal) ? flexStripHtml(mi, meal) : ''}
           <div class="nutri-header"><span>מזון</span><span>כמות</span><span>קל׳</span><span>חלבון</span><span>פחמימה</span><span>שומן</span><span></span></div>
           <div>${(meal.items||[]).map((item,ii)=>itemRow(mi,ii,item)).join('')}</div>
           <button class="add-link" onclick="addItem(${mi})">+ הוסף מזון</button>
-          ${variableMenu ? variantBlock(mi, meal) : ''}
-          ${mealChipsBlock(mi, meal)}
+          ${isFlexMeal(meal) ? '' : (variableMenu || meal.mode === 'fixed') ? variantBlock(mi, meal) : ''}
+          ${meal.mode === 'fixed' ? '' : mealChipsBlock(mi, meal)}
         </div>
       </div>`).join('');
+    if (mcOk() && typeof MC.isFlex === 'function' && nutritionPlan.some(isFlexMeal)) scheduleFlexAudit();
   }
   /* הצ'יפים שמתחת לארוחה. עם בחירת מקור כל צ'יפ מוסיף מקור לפריט
      המוביל של המאקרו; בלי הקובץ (מטמון ישן) — החלופות כמו קודם. */
@@ -261,6 +267,12 @@
     /* פריט עם מקורות לבחירה מקבל את פאנל המקורות. פריט עם חלופות
        ישנות (שמות בלבד) ממשיך לראות אותן כמו קודם, עם כפתור המרה. */
     const hasSrc = mcOk() && MC.hasChoices(item), nSrc = hasSrc ? MC.sources(item).length : 0;
+    /* ארוחה גמישה: הכמות והערכים של שורה מובילה מחושבים מהטווחים, ולכן
+       אינם להקלדה. ארוחה קבועה: אין בה בחירת מקורות. */
+    const mealM = nutritionPlan[mi] || {};
+    const ro = isFlexMeal(mealM) && flexLeadIdx(mealM).includes(ii);
+    const roA = ro ? ' readonly tabindex="-1" class="fx-ro" title="מחושב מהטווחים של הארוחה"' : '';
+    const noSrcBtn = mealM.mode === 'fixed' && !hasSrc && !alts.length;
     const legacyPanel = !mcOk() || (alts.length > 0 && !hasSrc);
     const unitPicker=exp?`
       <div style="background:rgba(255,107,0,0.06);border:1px solid rgba(255,107,0,0.2);border-radius:8px;padding:8px 12px;margin-top:4px;">
@@ -307,12 +319,12 @@
           <input value="${esc(item.food)}" oninput="nutritionPlan[${mi}].items[${ii}].food=this.value;(typeof showFoodSuggCoach==='function'?showFoodSuggCoach:showFoodSuggAdmin)(this,${mi},${ii});nutriTouched()" onblur="setTimeout(typeof hideFoodSuggCoach==='function'?hideFoodSuggCoach:hideFoodSuggAdmin,160)" autocomplete="off" placeholder="מזון" style="flex:1;min-width:0;padding:6px 8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.8rem;outline:none;"/>
           <button onclick="toggleItemExpand(${mi},${ii})" style="padding:3px 7px;background:${exp?'rgba(255,107,0,0.2)':'rgba(255,255,255,0.04)'};border:1px solid ${exp?'rgba(255,107,0,0.45)':'rgba(255,255,255,0.1)'};border-radius:5px;color:${exp?'var(--orange)':'#666'};cursor:pointer;font-size:0.65rem;flex-shrink:0;">${exp?'▲':'▼'}</button>
         </div>
-        <div class="mi-cell"><label>כמות</label><input value="${esc(item.quantity)}" oninput="onQuantityInput(${mi},${ii},this.value)" placeholder="כמות"/></div>
-        <div class="mi-cell"><label>קלוריות</label><input value="${item.calories||''}" oninput="nutritionPlan[${mi}].items[${ii}].calories=+this.value;nutriTouched()" placeholder="קל׳" type="number"/></div>
-        <div class="mi-cell"><label>חלבון</label><input value="${item.protein||''}"  oninput="nutritionPlan[${mi}].items[${ii}].protein=+this.value;nutriTouched()"  placeholder="P"   type="number"/></div>
-        <div class="mi-cell"><label>פחמימה</label><input value="${item.carbs||''}"    oninput="nutritionPlan[${mi}].items[${ii}].carbs=+this.value;nutriTouched()"    placeholder="C"   type="number"/></div>
-        <div class="mi-cell"><label>שומן</label><input value="${item.fat||''}"      oninput="nutritionPlan[${mi}].items[${ii}].fat=+this.value;nutriTouched()"      placeholder="F"   type="number"/></div>
-        ${hasSrc
+        <div class="mi-cell"><label>כמות</label><input value="${esc(item.quantity)}" oninput="onQuantityInput(${mi},${ii},this.value)" placeholder="כמות"${roA}/></div>
+        <div class="mi-cell"><label>קלוריות</label><input value="${item.calories||''}" oninput="nutritionPlan[${mi}].items[${ii}].calories=+this.value;nutriTouched()" placeholder="קל׳" type="number"${roA}/></div>
+        <div class="mi-cell"><label>חלבון</label><input value="${item.protein||''}"  oninput="nutritionPlan[${mi}].items[${ii}].protein=+this.value;nutriTouched()"  placeholder="P"   type="number"${roA}/></div>
+        <div class="mi-cell"><label>פחמימה</label><input value="${item.carbs||''}"    oninput="nutritionPlan[${mi}].items[${ii}].carbs=+this.value;nutriTouched()"    placeholder="C"   type="number"${roA}/></div>
+        <div class="mi-cell"><label>שומן</label><input value="${item.fat||''}"      oninput="nutritionPlan[${mi}].items[${ii}].fat=+this.value;nutriTouched()"      placeholder="F"   type="number"${roA}/></div>
+        ${noSrcBtn ? '' : hasSrc
           ? `<button onclick="toggleItemAlt(${mi},${ii})" style="padding:3px 7px;background:rgba(255,107,0,0.14);border:1px solid rgba(255,107,0,0.5);border-radius:5px;color:var(--orange);cursor:pointer;font-size:0.65rem;font-weight:800;flex-shrink:0;" title="${nSrc} מקורות לבחירת המתאמן">🔀 ${nSrc}</button>`
           : `<button onclick="toggleItemAlt(${mi},${ii})" style="padding:3px 7px;background:${altOpen||alts.length?'rgba(96,180,255,0.12)':'rgba(255,255,255,0.04)'};border:1px solid ${altOpen||alts.length?'rgba(96,180,255,0.4)':'rgba(255,255,255,0.1)'};border-radius:5px;color:${altOpen||alts.length?'#60b4ff':'#555'};cursor:pointer;font-size:0.65rem;flex-shrink:0;" title="${alts.length || !mcOk() ? 'הוסף חלופות' : 'מקורות לבחירת המתאמן'}">🔄${alts.length?' '+alts.length:''}</button>`}
         <button class="btn-sm btn-red" onclick="removeItem(${mi},${ii})">✕</button>
@@ -458,6 +470,8 @@
     if (!requireEdit()) return;
     const a = nutritionPlan[mi], b = nutritionPlan[mi + 1];
     if (!a || !b) return;
+    if (isFlexMeal(a) || isFlexMeal(b)) { toast('ארוחה גמישה לא ממוזגת כאופציה · אפשר להוסיף את המזון שלה כמקורות', 'err'); return; }
+    if (a.mode === 'fixed' && (a.variants || []).length + 1 + (b.variants || []).length > 1) { toast('ארוחה קבועה: עד 2 אופציות', 'err'); return; }
     /* סוג היום נשמר על הארוחה ולא על האופציה. מיזוג של "יום אימון"
        עם "יום מנוחה" היה מוחק את ההבחנה בשקט, ולכן הוא נחסם. */
     if ((a.day_type || 'any') !== (b.day_type || 'any')) {
@@ -620,6 +634,8 @@
 
   function addVariant(mi) {
     const m = nutritionPlan[mi];
+    if (isFlexMeal(m)) { toast('בארוחה גמישה אין אופציות מלאות · המתאמן משלב מקורות בכל שורה', 'err'); return; }
+    if (m.mode === 'fixed' && (m.variants || []).length >= 1) { toast('ארוחה קבועה: עד 2 אופציות', 'err'); return; }
     m.variants = m.variants || [];
     /* הגרסה החדשה מתחילה כהעתק של הבסיס — כך המאמן מחליף רק את מה
        שהוא רוצה, במקום להקליד ארוחה שלמה מאפס. */
@@ -776,7 +792,7 @@
                    style="width:58px;padding:4px 6px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:6px;color:#fff;font-family:'Heebo';font-size:0.72rem;"/>`
               : `<span style="font-size:0.72rem;color:var(--gold);min-width:62px;">${esc(it.quantity || '—')}</span>
                  <span style="font-size:0.68rem;color:#777;">${Math.round(it.calories || 0)}קל׳</span>`}
-            ${mcOk() ? (MC.hasChoices(it)
+            ${mcOk() && meal.mode !== 'fixed' ? (MC.hasChoices(it)
               ? `<button onclick="toggleVarItemSrc(${mi},${vi},${ii})" style="padding:3px 7px;background:rgba(var(--orange-rgb,255,107,0),0.14);border:1px solid rgba(var(--orange-rgb,255,107,0),0.5);border-radius:5px;color:var(--orange);cursor:pointer;font-size:0.65rem;font-weight:800;flex-shrink:0;" title="${MC.sources(it).length} מקורות לבחירת המתאמן באופציה הזאת">🔀 ${MC.sources(it).length}</button>`
               : `<button onclick="toggleVarItemSrc(${mi},${vi},${ii})" style="padding:3px 7px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:5px;color:#777;cursor:pointer;font-size:0.65rem;flex-shrink:0;" title="מקורות לבחירת המתאמן באופציה הזאת">🔀</button>`) : ''}
           </div>${mcOk() && it._altOpen ? srcPanelHtml(mi, ii, vi) : ''}`;
@@ -788,9 +804,9 @@
       ${vars.length ? roleDatalist('protein') + roleDatalist('carbs') + roleDatalist('fat') : ''}
       ${vars.length ? `<div style="font-size:0.7rem;color:#7ec8ff;font-weight:700;">🔀 ${optionCount(meal)} אופציות — המתאמן יבחר אחת</div>` : ''}
       ${rows}
-      ${(meal.items || []).length
+      ${(meal.items || []).length && !(meal.mode === 'fixed' && vars.length >= 1)
         ? `<button class="add-link" style="color:#7ec8ff;" onclick="addVariant(${mi})">+ הוסף אופציה</button>`
-        : ''}
+        : meal.mode === 'fixed' && vars.length ? '<div style="font-size:0.7rem;color:#8a8f95;margin-top:6px;">ארוחה קבועה: עד 2 אופציות</div>' : ''}
     </div>`;
   }
 
@@ -1422,6 +1438,38 @@
       '.src-sugg-row:hover{background:rgba(255,107,0,0.08);}' +
       '.src-foot{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;}' +
       '.src-full{font-size:0.72rem;color:#8a8f95;padding:4px 0;}' +
+      /* סוג הארוחה ופס הטווחים של ארוחה גמישה — בצבע המאמן */
+      '.meal-mode{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;}' +
+      '.mm-seg{display:inline-flex;border:1px solid rgba(255,255,255,0.14);border-radius:9px;overflow:hidden;}' +
+      '.mm-seg button{padding:6px 13px;min-height:32px;background:rgba(255,255,255,0.03);border:0;border-inline-start:1px solid rgba(255,255,255,0.1);color:#aaa;font-family:\'Heebo\',sans-serif;font-size:0.76rem;font-weight:800;cursor:pointer;}' +
+      '.mm-seg button:first-child{border-inline-start:0;}' +
+      '.mm-seg button.on{background:rgba(var(--orange-rgb,255,107,0),0.16);color:var(--orange);}' +
+      '.mm-hint{font-size:0.7rem;color:#8a8f95;}' +
+      '.fx-strip{border:1px solid rgba(var(--orange-rgb,255,107,0),0.35);background:rgba(var(--orange-rgb,255,107,0),0.04);border-radius:10px;padding:9px 11px;margin:0 0 10px;}' +
+      '.fx-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px;}' +
+      '.fx-title{font-size:0.8rem;font-weight:800;color:var(--orange);}' +
+      '.fx-unit{margin-inline-start:auto;display:inline-flex;border:1px solid rgba(255,255,255,0.14);border-radius:8px;overflow:hidden;}' +
+      '.fx-unit button{padding:4px 10px;min-height:28px;background:transparent;border:0;color:#999;font-family:\'Heebo\',sans-serif;font-size:0.72rem;font-weight:800;cursor:pointer;}' +
+      '.fx-unit button.on{background:rgba(var(--orange-rgb,255,107,0),0.16);color:var(--orange);}' +
+      '.fx-r{display:flex;align-items:center;gap:6px;margin:0 0 6px;flex-wrap:wrap;}' +
+      '.fx-l{min-width:52px;font-size:0.76rem;font-weight:800;color:#ccc;}' +
+      '.fx-r input{width:58px;padding:6px 6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);border-radius:7px;color:#fff;font-family:\'Heebo\',sans-serif;font-size:0.82rem;text-align:center;outline:none;}' +
+      '.fx-r input:focus{border-color:var(--orange);}' +
+      '.fx-dash,.fx-u{font-size:0.74rem;color:#999;}' +
+      '.fx-tol{min-width:0;margin-inline-start:8px;}' +
+      '.fx-quick{padding-bottom:6px;border-bottom:1px dashed rgba(255,255,255,0.1);}' +
+      '.fx-calc{font-size:0.72rem;color:#9a9fa5;}' +
+      '.fx-calc b{color:#e8eaed;}' +
+      '.fx-note{font-size:0.74rem;color:#9a9fa5;margin:2px 0 6px;}' +
+      '.fx-note.warn,.fx-a.warn{color:#f0b429;}' +
+      '.fx-moved{margin:2px 0 6px;border-color:rgba(240,180,41,0.5);color:#f0b429;}' +
+      '.fx-audit{margin-top:4px;font-size:0.74rem;}' +
+      '.fx-a{font-weight:800;color:#9a9fa5;}' +
+      '.fx-a.ok{color:#4ade80;}' +
+      '.fx-bad{margin:5px 0 0;padding-inline-start:18px;color:#e8c27a;font-size:0.72rem;line-height:1.55;}' +
+      '.fx-tip{font-size:0.7rem;color:#8a8f95;margin-top:4px;}' +
+      '.fx-day{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.07);font-size:0.74rem;color:#bbb;}' +
+      '.item-row input.fx-ro{opacity:0.75;background:rgba(var(--orange-rgb,255,107,0),0.06)!important;cursor:default;}' +
       /* בטלפון: הכמות בשורה משלה, וארבעת הערכים בשורה אחת מתחתיה */
       '@media (max-width:768px){.src-r2 .q{flex:1 1 100%;}.src-r2 label{flex:1 1 0;min-width:0;}.src-r2 label input{width:100%;}}';
     document.head.appendChild(s);
@@ -1473,7 +1521,9 @@
         <span class="src-title">🔀 מקורות לבחירת המתאמן (${srcs.length}/${MC.MAX_SOURCES})</span>
         <span class="src-role">שווה ערך לפי ${roleSel}</span>
       </div>
-      <div class="src-sub">${srcs.length > 1
+      <div class="src-sub">${noVi(vi) && isFlexMeal(nutritionPlan[mi])
+        ? 'ארוחה גמישה: הכמות של כל מקור נקבעת לפי הצירוף שהמתאמן בוחר, כך שהארוחה נשארת בטווחים. הכמות כאן היא שווה הערך, לגרסה ישנה של האפליקציה.'
+        : srcs.length > 1
         ? `המתאמן בוחר אחד. הכמויות מחושבות לאותה כמות ${ROLE_LABEL[role]}, וההפרש בקלוריות מוצג ליד כל מקור.`
         : `מוסיפים 1–3 מקורות, והמתאמן בוחר אחד מהם בכל פעם. הכמות מחושבת לאותה כמות ${ROLE_LABEL[role]}.`}</div>
       ${rows}${add}${foot ? `<div class="src-foot">${foot}</div>` : ''}`;
@@ -1495,6 +1545,234 @@
       (m.items || []).forEach((it, ii) => { if (MC.syncChoices(it, srcLookup) > 0) refreshSrcBox(mi, ii); });
       (m.variants || []).forEach((v, vi) => (v.items || []).forEach((it, ii) => { if (MC.syncChoices(it, srcLookup) > 0) refreshSrcBox(mi, ii, vi); }));
     });
+  }
+
+  /* ═══ 🎯 ארוחה גמישה וארוחה קבועה — צד המאמן ═══
+     לכל ארוחה שלושה סוגים (meal.mode):
+       בלי mode — רגילה, כמו היום: מקורות שקולים ועד 3 אופציות מלאות.
+       'flex'   — גמישה: טווח לכל מאקרו (meal.flex.t) ורשימת מקורות לכל שורה.
+                  המתאמן משלב, והגרמים מחושבים לכל צירוף (MC.flexSolve).
+       'fixed'  — קבועה: ארוחה אחת או שתיים שלמות, בלי בחירת מקורות.
+     הטווחים נשמרים בגרמים. % מהיום הוא רק דרך להקליד אותם: היעדים היומיים
+     נכתבים מחדש מסכומי התפריט (syncMenuToClientTargets), ולכן חישוב בזמן
+     הצגה היה מעגלי. flex.base זוכר מול אילו יעדים חושב ה-%. */
+  const isFlexMeal = m => mcOk() && typeof MC.isFlex === 'function' && MC.isFlex(m);
+  const MODE_LABEL = [['', 'רגילה'], ['flex', 'גמישה'], ['fixed', 'קבועה']];
+  /* היעדים היומיים מהכרטיס שעל המסך */
+  function flexDaily() {
+    const v = id => parseInt((document.getElementById(id) || {}).value, 10) || 0;
+    return { protein: v('e-prot'), carbs: v('e-carb'), fat: v('e-fat') };
+  }
+  function flexLeadIdx(meal) {
+    return isFlexMeal(meal) ? MC.flexRows(meal).rows.map(r => r.ii) : [];
+  }
+
+  function setMealMode(mi, mode) {
+    if (!mcOk() || !requireEdit()) return;
+    const m = nutritionPlan[mi];
+    if (!m || (m.mode || '') === mode) return;
+    if (mode === 'flex') {
+      if (!MC.ROLES.some(r => MC.leadItemIdx(m.items || [], r) >= 0)) {
+        srcSay('אין בארוחה מקור חלבון, פחמימה או שומן שאפשר לבנות ממנו שורה'); return;
+      }
+      if ((m.variants || []).length && !confirm('בארוחה גמישה אין אופציות מלאות: המתאמן משלב מקורות בכל שורה.' + String.fromCharCode(10, 10) +
+          'להפוך את האופציות לאריחים? המזון של כל אופציה ייכנס כמקור לשורה שלו (עד 4 בשורה).')) return;
+      if (m.mode === 'fixed') delete m.mode;
+      MC.flexFromMeal(m, 12, srcLookup, kosherFn());
+      renderNutritionEditor(); nutriTouched();
+      srcSay('✓ הארוחה גמישה · הטווחים נקבעו לפי הסכומים שלה, ±12%', 'ok');
+      return;
+    }
+    if (mode === 'fixed') {
+      if ((m.variants || []).length > 1) { srcSay('ארוחה קבועה: עד 2 אופציות. הסר אופציה כדי להמשיך'); return; }
+      const lists = [m.items || [], ...((m.variants || []).map(v => v.items || []))];
+      const withSrc = lists.some(l => l.some(it => MC.hasChoices(it)));
+      if (withSrc && !confirm('בארוחה קבועה אין בחירת מקורות. להסיר את המקורות מהארוחה?')) return;
+      lists.forEach(l => l.forEach(it => { delete it.choices; delete it.eq; it._altOpen = false; }));
+      delete m.flex; m.mode = 'fixed';
+      renderNutritionEditor(); nutriTouched();
+      return;
+    }
+    /* חזרה לרגילה: המקורות נשארים, ומעכשיו הם שקולים כמו היום */
+    delete m.mode; delete m.flex;
+    renderNutritionEditor(); nutriTouched();
+  }
+
+  /* כל שינוי בארוחה גמישה: הצירוף של המקור הראשון נכתב לפריטים המובילים
+     (זה מה שהסכומים, היעדים וגרסה ישנה של האפליקציה רואים), והשדות על
+     המסך מתעדכנים בלי לצייר מחדש — כדי שהסמן לא יברח מהשדה. */
+  function syncFlexMeals() {
+    if (!mcOk() || typeof MC.flexApplyDefault !== 'function') return;
+    let any = false;
+    (nutritionPlan || []).forEach((m, mi) => {
+      if (!isFlexMeal(m)) return;
+      any = true;
+      MC.flexApplyDefault(m, srcLookup);
+      flexLeadIdx(m).forEach(ii => {
+        const it = m.items[ii], row = document.getElementById(`item-${mi}-${ii}`);
+        if (row) {
+          const ins = row.querySelectorAll('input');
+          [['quantity', 1], ['calories', 2], ['protein', 3], ['carbs', 4], ['fat', 5]].forEach(([k, i]) => {
+            if (ins[i] && document.activeElement !== ins[i]) ins[i].value = it[k] || (k === 'quantity' ? '' : '');
+          });
+        }
+        refreshSrcBox(mi, ii);
+      });
+    });
+    if (any) scheduleFlexAudit();
+  }
+
+  function setFlexRange(mi, role, edge, val) {
+    const m = nutritionPlan[mi];
+    if (!isFlexMeal(m) || !MC.ROLES.includes(role)) return;
+    const t = m.flex.t;
+    const cur = Array.isArray(t[role]) ? t[role].slice() : [0, 0];
+    const raw = String(val || '').trim(), n = Math.max(0, Math.round(+raw * 10) / 10);
+    if (!raw) { delete t[role]; }
+    else {
+      cur[edge] = n;
+      if (!cur[1 - edge]) cur[1 - edge] = n;
+      if (cur[0] > cur[1]) cur.reverse();
+      t[role] = cur;
+    }
+    delete m.flex.split;   // הקלדה בגרמים מבטלת את ה-% שממנו חושבו
+    MC.flexApplyDefault(m, srcLookup);
+    renderNutritionEditor(); nutriTouched();
+  }
+  /* גרמים ↔ % מהיום. במעבר ל-% האחוזים מחושבים מהטווחים הקיימים */
+  function setFlexUnit(mi, unit) {
+    const m = nutritionPlan[mi];
+    if (!isFlexMeal(m)) return;
+    if (unit === 'pct') {
+      const d = flexDaily(), split = {};
+      MC.ROLES.forEach(r => { const t = m.flex.t[r]; if (Array.isArray(t) && d[r]) split[r] = Math.round((t[0] + t[1]) / 2 / d[r] * 100); });
+      m.flex.split = split; m.flex.base = d;
+    } else { delete m.flex.split; delete m.flex.base; }
+    renderNutritionEditor(); nutriTouched();
+  }
+  /* role = 'all' ממלא את שלושת המאקרו (שדה מהיר), 'tol' = הרוחב ± */
+  function setFlexPct(mi, role, val) {
+    const m = nutritionPlan[mi];
+    if (!isFlexMeal(m)) return;
+    const f = m.flex, n = Math.max(0, Math.min(100, Math.round(+val * 10) / 10 || 0));
+    f.split = f.split || {};
+    if (role === 'tol') f.tol = Math.max(0, Math.min(40, Math.round(+val) || 0));
+    else if (role === 'all') MC.flexRows(m).rows.forEach(r => { f.split[r.role] = n; });
+    else if (n) f.split[role] = n; else delete f.split[role];
+    flexApplyPct(m);
+    renderNutritionEditor(); nutriTouched();
+  }
+  function flexApplyPct(m) {
+    const d = flexDaily();
+    m.flex.base = d;
+    m.flex.t = MC.flexTargets(m.flex.split || {}, d, m.flex.tol);
+    MC.flexApplyDefault(m, srcLookup);
+  }
+  /* היעדים בכרטיס זזו מאז שה-% חושב (יותר מ-3%) */
+  function flexBaseMoved(m) {
+    const f = m.flex || {}, b = f.base || {}, d = flexDaily();
+    return !!f.split && Object.keys(f.split).some(r => (+b[r] || 0) && Math.abs((d[r] || 0) - b[r]) / b[r] > 0.03);
+  }
+  function refreshFlexPct(mi) {
+    const m = nutritionPlan[mi];
+    if (!isFlexMeal(m) || !m.flex.split) return;
+    flexApplyPct(m);
+    renderNutritionEditor(); nutriTouched();
+    srcSay('✓ הטווחים עודכנו לפי היעדים היומיים', 'ok');
+  }
+
+  /* הכפתור בראש העורך: כל ארוחה רגילה עם שני מקורות מובילים לפחות הופכת
+     לגמישה בלחיצה אחת. ארוחות עם אופציות — שאלה אחת לכולן. */
+  function convertMenuToFlex() {
+    if (!mcOk() || !requireEdit()) return;
+    const cand = nutritionPlan.filter(m => !m.mode && MC.ROLES.filter(r => MC.leadItemIdx(m.items || [], r) >= 0).length >= 2);
+    if (!cand.length) { srcSay('אין ארוחות רגילות עם שני מקורות לפחות (חלבון, פחמימה או שומן) להפוך', 'ok'); return; }
+    const withOpts = cand.filter(m => (m.variants || []).length);
+    let ok = true;
+    if (withOpts.length) ok = confirm(`${cand.length} ארוחות יהפכו לגמישות. ב-${withOpts.length} מהן יש אופציות מלאות.` + String.fromCharCode(10, 10) +
+      'להפוך את האופציות לאריחים? (ביטול: הארוחות עם האופציות יישארו רגילות)');
+    let n = 0;
+    cand.forEach(m => { if ((m.variants || []).length && !ok) return; MC.flexFromMeal(m, 12, srcLookup, kosherFn()); n++; });
+    renderNutritionEditor(); nutriTouched();
+    srcSay(`✓ ${n} ארוחות גמישות · הטווחים לפי הסכומים של כל ארוחה, ±12%`, 'ok');
+  }
+
+  /* ── בדיקת הצירופים ── 300ms אחרי שינוי: כל הצירופים של כל ארוחה גמישה
+     (עד 64), ומה שלא נכנס בטווחים מוצג למאמן לפני שהמתאמן נתקל בו. */
+  let _flexAuditTimer = null;
+  function scheduleFlexAudit() {
+    clearTimeout(_flexAuditTimer);
+    _flexAuditTimer = setTimeout(runFlexAudit, 300);
+  }
+  function flexAuditHtml(meal) {
+    const a = MC.flexAudit(meal);
+    if (!a.n) return '';
+    if (!Object.keys(a.t || {}).length) return '<span class="fx-a warn">הגדר טווח לפחות למאקרו אחד</span>';
+    if (!a.bad.length) return `<span class="fx-a ok">✓ ${a.n === 1 ? 'הצירוף בטווח' : `כל ${a.n} הצירופים בטווח`}</span>`;
+    const short = MC.shortName || (x => x);
+    const lines = a.bad.slice(0, 6).map(b => '<li>' + b.names.map(x => esc(short(x))).join(' + ') + ': ' +
+      Object.keys(b.status).filter(r => b.status[r] !== 'ok').map(r => `${ROLE_LABEL[r]} ${srcR1(b.total[r])} (טווח <span dir="ltr">${a.t[r][0]}–${a.t[r][1]}</span>)`).join(', ') + '</li>').join('');
+    return `<span class="fx-a warn">⚠ ${a.bad.length} מתוך ${a.n} צירופים חורגים מהטווחים</span><ul class="fx-bad">${lines}` +
+      (a.bad.length > 6 ? `<li>ועוד ${a.bad.length - 6}</li>` : '') + '</ul>' +
+      '<div class="fx-tip">אפשר להסיר את המקור שגורם לחריגה, או להרחיב את הטווח. המתאמן יראה את החריגה אם יבחר בצירוף כזה.</div>';
+  }
+  function runFlexAudit() {
+    (nutritionPlan || []).forEach((m, mi) => {
+      const el = document.getElementById(`flexaudit-${mi}`);
+      if (el && isFlexMeal(m)) el.innerHTML = flexAuditHtml(m);
+    });
+  }
+
+  /* הפס של ארוחה גמישה: טווחים בגרמים או % מהיום, ובדיקת הצירופים */
+  function flexStripHtml(mi, meal) {
+    const f = meal.flex, t = f.t || {}, pct = !!f.split, d = flexDaily();
+    const rows = MC.flexRows(meal).rows.map(r => r.role);
+    const roles = MC.ROLES.filter(r => rows.includes(r) || t[r]);
+    const hasDaily = MC.ROLES.some(r => d[r]);
+    const toggle = `<span class="fx-unit">${[['g', 'גרמים'], ['pct', '% מהיום']].map(([u, l]) =>
+      `<button type="button" class="${(u === 'pct') === pct ? 'on' : ''}" onclick="setFlexUnit(${mi},'${u}')">${l}</button>`).join('')}</span>`;
+    /* dir=ltr: בלי זה המקף הניטרלי הופך את "35–45" ל-"45–35" */
+    const rangeTxt = r => Array.isArray(t[r]) ? `<span dir="ltr">${t[r][0]}–${t[r][1]}</span> ג׳` : 'בלי טווח';
+    let body;
+    if (!pct) {
+      body = roles.map(r => `<div class="fx-r"><span class="fx-l" style="color:${SRC_COL[r]};">${ROLE_LABEL[r]}</span>` +
+        `<input type="number" inputmode="decimal" min="0" value="${Array.isArray(t[r]) ? t[r][0] : ''}" aria-label="${ROLE_LABEL[r]} מינימום" onchange="setFlexRange(${mi},'${r}',0,this.value)"/>` +
+        `<span class="fx-dash">–</span><input type="number" inputmode="decimal" min="0" value="${Array.isArray(t[r]) ? t[r][1] : ''}" aria-label="${ROLE_LABEL[r]} מקסימום" onchange="setFlexRange(${mi},'${r}',1,this.value)"/>` +
+        `<span class="fx-u">ג׳</span></div>`).join('');
+    } else if (!hasDaily) {
+      body = '<div class="fx-note warn">הגדר יעדי מאקרו יומיים בכרטיס, ואז ה-% יהפוך לגרמים</div>';
+    } else {
+      const sp = f.split || {};
+      const all = roles.every(r => sp[r] === sp[roles[0]]) ? (sp[roles[0]] || '') : '';
+      body = `<div class="fx-r fx-quick"><span class="fx-l">לכל המאקרו</span><input type="number" inputmode="decimal" min="0" max="100" value="${all}" aria-label="אחוז אחד לכל המאקרו" onchange="setFlexPct(${mi},'all',this.value)"/><span class="fx-u">%</span>` +
+        `<span class="fx-l fx-tol">±</span><input type="number" inputmode="numeric" min="0" max="40" value="${f.tol === undefined ? 12 : f.tol}" aria-label="רוחב הטווח באחוזים" onchange="setFlexPct(${mi},'tol',this.value)"/><span class="fx-u">%</span></div>` +
+        roles.map(r => `<div class="fx-r"><span class="fx-l" style="color:${SRC_COL[r]};">${ROLE_LABEL[r]}</span>` +
+          `<input type="number" inputmode="decimal" min="0" max="100" value="${sp[r] || ''}" aria-label="${ROLE_LABEL[r]} אחוז מהיום" onchange="setFlexPct(${mi},'${r}',this.value)"/><span class="fx-u">%</span>` +
+          `<span class="fx-calc">${d[r] ? `מתוך ${d[r]} ג׳ → <b>${rangeTxt(r)}</b>` : 'אין יעד יומי'}</span></div>`).join('') +
+        (flexBaseMoved(meal) ? `<button type="button" class="src-btn fx-moved" onclick="refreshFlexPct(${mi})">היעדים היומיים השתנו · עדכן טווחים</button>` : '');
+    }
+    return `<div class="fx-strip">
+        <div class="fx-head"><span class="fx-title">🎯 טווחים לארוחה</span>${toggle}</div>
+        ${body}
+        <div class="fx-audit" id="flexaudit-${mi}"><span class="fx-a">בודק צירופים…</span></div>
+      </div>`;
+  }
+  /* בורר הסוג, בראש כל ארוחה */
+  function mealModeHtml(mi, meal) {
+    if (!mcOk() || typeof MC.isFlex !== 'function') return '';
+    const cur = meal.mode === 'flex' || meal.mode === 'fixed' ? meal.mode : '';
+    const hint = cur === 'flex' ? 'טווח לכל מאקרו, והמתאמן משלב מקורות'
+      : cur === 'fixed' ? 'ארוחה אחת או שתיים, בלי בחירת מקורות' : 'מקורות שקולים, ואופציות מלאות';
+    return `<div class="meal-mode"><span class="mm-seg" role="group" aria-label="סוג הארוחה">${MODE_LABEL.map(([v, l]) =>
+      `<button type="button" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}" onclick="setMealMode(${mi},'${v}')">${l}</button>`).join('')}</span>` +
+      `<span class="mm-hint">${hint}</span></div>`;
+  }
+  /* שורת החלוקה בראש העורך: סכום ה-% של הארוחות שהוגדרו כך */
+  function daySplitLine() {
+    const ms = (nutritionPlan || []).filter(m => isFlexMeal(m) && m.flex.split);
+    if (!ms.length) return '';
+    const sum = r => Math.round(ms.reduce((a, m) => a + (+m.flex.split[r] || 0), 0));
+    return `<div class="fx-day">חלוקת היום: ${MC.ROLES.map(r => `${ROLE_LABEL[r]} <b style="color:${Math.abs(sum(r) - 100) <= 2 ? '#4ade80' : '#f0b429'};">${sum(r)}%</b>`).join(' · ')}</div>`;
   }
 
   function addMeal()       { nutritionPlan.push({meal:'',items:[]}); renderNutritionEditor(); nutriTouched(); }
@@ -1566,6 +1844,7 @@
     /* לפני הכול: מקורות לבחירה שהבסיס שלהם זז מתעדכנים, כדי שהעותק
        שנשמר כבר יכיל אותם מעודכנים */
     syncAllChoices();
+    syncFlexMeals();
     refreshNutriTotals();
     if (!activeEmail || !canEdit) return;
     /* הטעינה של הכרטיס נכשלה: השמירה חסומה ממילא, ואין טעם לתזמן אותה */
