@@ -6448,28 +6448,76 @@ ${foodList || 'אין פריטים'}
     showDashToast('מכין תמונה…');
     try {
       const blob = await renderNutritionShareImage(d);
-      const file = new File([blob], 'nutrition-summary.png', { type: 'image/png' });
-      /* השיתוף קודם להעתקת התיוג: באייפון כתיבה ללוח לפני navigator.share
-         עלולה לנצל את מחוות הלחיצה, ואז השיתוף נדחה (NotAllowedError)
-         והמתאמן קיבל "שגיאה ביצירת התמונה". התיוג ממילא בטקסט של השיתוף. */
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'סיכום תזונה',
-          text: `סגרתי את התפריט של היום 🍽️ ${d.streak ? d.streak + ' ימים ברצף ' : ''}${FJ_TAG}` });
-        if (await copyTagHandle()) showDashToast('📋 ' + FJ_TAG + ' הועתק — הדבק בסטורי כדי לתייג אותנו 🎁');
-      } else {
-        const copied = await copyTagHandle();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = 'nutrition-summary.png';
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-        showDashToast(copied
-          ? '✓ התמונה נשמרה · 📋 ' + FJ_TAG + ' הועתק — הדבק בסטורי ותייג אותנו 🎁'
-          : 'התמונה נשמרה — אפשר לשתף אותה באינסטגרם');
-      }
+      openSharePreview({ blob, title: 'סיכום תזונה', filename: 'nutrition-summary.png',
+        text: `סגרתי את התפריט של היום 🍽️ ${d.streak ? d.streak + ' ימים ברצף ' : ''}${FJ_TAG}` });
     } catch (e) {
-      if (e && e.name !== 'AbortError') showDashToast('שגיאה ביצירת התמונה לשיתוף');
+      showDashToast('שגיאה ביצירת התמונה לשיתוף');
     }
+  }
+
+  /* ══ 📸 תצוגת התמונה לפני שיתוף ══
+     "צור תמונה" לא הראה כלום: בלי navigator.share התמונה ירדה דרך
+     <a download>, ובאפליקציה (Capacitor) ובאייפון ממסך הבית הורדה כזו
+     לא עושה דבר שרואים. עכשיו התמונה נפתחת בתוך האפליקציה, ומתחתיה
+     שתף, שמור והעתק תיוג. לחיצה ארוכה על התמונה עובדת בכל מקום.
+     navigator.share נקרא ישר בלחיצה על "שתף", בלי await לפניו: באייפון
+     שיתוף שמחכה למשהו אחר מאבד את מחוות הלחיצה ונדחה. */
+  function openSharePreview(o) {
+    closeSharePreview();
+    const file = new File([o.blob], o.filename, { type: 'image/png' });
+    const url = URL.createObjectURL(o.blob);
+    const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    const wrap = document.createElement('div');
+    wrap.id = 'share-preview';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-label', o.title);
+    wrap._url = url;
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,0.92);display:flex;align-items:center;justify-content:center;' +
+      'padding:calc(12px + var(--sat,0px)) 16px calc(12px + var(--sab,0px));box-sizing:border-box;';
+    wrap.onclick = e => { if (e.target === wrap) closeSharePreview(); };
+    const btn = 'min-height:48px;border-radius:12px;font-family:Heebo,sans-serif;font-weight:900;font-size:0.92rem;cursor:pointer;';
+    wrap.innerHTML =
+      '<div style="width:100%;max-width:380px;max-height:100%;display:flex;flex-direction:column;align-items:center;gap:10px;">' +
+        '<div style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
+          '<b style="font-size:1rem;color:var(--orange);font-family:Heebo,sans-serif;">' + esc(o.title) + '</b>' +
+          '<button type="button" aria-label="סגור" onclick="closeSharePreview()" style="flex-shrink:0;width:40px;height:40px;border-radius:10px;cursor:pointer;' +
+            'background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#bbb;font-size:1rem;">✕</button>' +
+        '</div>' +
+        '<img src="' + url + '" alt="' + esc(o.title) + '" style="display:block;max-width:100%;max-height:62vh;width:auto;border-radius:14px;' +
+          'border:1px solid rgba(var(--orange-rgb,255,107,0),0.45);-webkit-touch-callout:default;user-select:auto;"/>' +
+        '<div style="font-size:0.74rem;color:#9a9fa5;text-align:center;font-family:Heebo,sans-serif;">אפשר גם ללחוץ לחיצה ארוכה על התמונה ולשמור</div>' +
+        '<div style="width:100%;display:grid;grid-template-columns:' + (canShare ? '1fr 1fr' : '1fr') + ';gap:8px;">' +
+          (canShare ? '<button type="button" id="sp-share" style="' + btn + 'grid-column:1/-1;border:none;color:#fff;' +
+            'background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));">📤 שתף</button>' : '') +
+          '<button type="button" id="sp-save" style="' + btn + 'background:rgba(var(--orange-rgb,255,107,0),0.12);border:1px solid rgba(var(--orange-rgb,255,107,0),0.5);color:var(--orange);">⬇ שמור תמונה</button>' +
+          '<button type="button" id="sp-tag" style="' + btn + 'background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.14);color:#ddd;">📋 העתק תיוג</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    const share = document.getElementById('sp-share');
+    if (share) share.onclick = () => {
+      /* השיתוף קודם להעתקת התיוג: באייפון כתיבה ללוח לפני navigator.share
+         עלולה לנצל את מחוות הלחיצה. התיוג ממילא בטקסט של השיתוף. */
+      navigator.share({ files: [file], title: o.title, text: o.text })
+        .then(async () => { if (await copyTagHandle()) showDashToast('📋 ' + FJ_TAG + ' הועתק · הדבק בסטורי כדי לתייג אותנו 🎁'); })
+        .catch(e => { if (e && e.name !== 'AbortError') showDashToast('השיתוף לא נפתח · אפשר לשמור את התמונה ולשתף מהגלריה'); });
+    };
+    document.getElementById('sp-save').onclick = () => {
+      const a = document.createElement('a');
+      a.href = url; a.download = o.filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      showDashToast('אם התמונה לא ירדה, לחיצה ארוכה עליה שומרת אותה');
+    };
+    document.getElementById('sp-tag').onclick = async () => {
+      showDashToast(await copyTagHandle() ? '📋 ' + FJ_TAG + ' הועתק · הדבק בסטורי כדי לתייג אותנו 🎁' : 'התיוג שלנו: ' + FJ_TAG);
+    };
+  }
+  function closeSharePreview() {
+    const w = document.getElementById('share-preview');
+    if (!w) return;
+    if (w._url) URL.revokeObjectURL(w._url);
+    w.remove();
   }
 
   function mealIcon(name) {
@@ -7757,33 +7805,12 @@ ${foodList || 'אין פריטים'}
     const prevTxt = btn.textContent;
     btn.disabled = true; btn.textContent = 'מכין תמונה...';
     try {
+      /* התמונה נפתחת בתוך האפליקציה עם שתף / שמור / העתק תיוג (openSharePreview) */
       const blob = await renderWorkoutShareImage(lastVolumeShareData);
-      const file = new File([blob], 'workout-summary.png', { type: 'image/png' });
-      // 🏷️ מעתיקים את התיוג ללוח — אינסטגרם לא מאפשרת תיוג אוטומטי,
-      // אז המשתמש רק מדביק אותו בסטורי בלחיצה אחת.
-      /* השיתוף קודם להעתקת התיוג: באייפון כתיבה ללוח לפני navigator.share
-         עלולה לנצל את מחוות הלחיצה, ואז השיתוף נדחה (NotAllowedError)
-         והמתאמן קיבל "שגיאה ביצירת התמונה". התיוג ממילא בטקסט של השיתוף. */
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: 'נפח אימון',
-          text: `סיימתי אימון ${lastVolumeShareData.dayName || ''} 💪 ${FJ_TAG}`
-        });
-        if (await copyTagHandle()) showDashToast('📋 ' + FJ_TAG + ' הועתק — הדבק בסטורי כדי לתייג אותנו 🎁');
-      } else {
-        const copied = await copyTagHandle();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = 'workout-summary.png';
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-        showDashToast(copied
-          ? '✓ התמונה נשמרה · 📋 ' + FJ_TAG + ' הועתק — הדבק בסטורי ותייג אותנו 🎁'
-          : 'התמונה נשמרה — אפשר לשתף אותה באינסטגרם');
-      }
+      openSharePreview({ blob, title: 'נפח אימון', filename: 'workout-summary.png',
+        text: `סיימתי אימון ${lastVolumeShareData.dayName || ''} 💪 ${FJ_TAG}` });
     } catch (e) {
-      if (e?.name !== 'AbortError') showDashToast('שגיאה ביצירת התמונה לשיתוף');
+      showDashToast('שגיאה ביצירת התמונה לשיתוף');
     }
     btn.disabled = false; btn.textContent = prevTxt;
   }
