@@ -5722,15 +5722,15 @@ ${exLines || 'אין'}
           </label>
           <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:0.8rem;color:#ccc;min-height:32px;flex-wrap:wrap;">
             🎯 ארוחות:
-            <select id="nutri-ai-mode" onchange="saveNutriAiMode(this.value)" style="padding:4px 8px;background:rgba(255,255,255,0.06);border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.8rem;cursor:pointer;">
-              <option value="">רגילות</option><option value="flex">גמישות</option>
+            <select id="nutri-ai-mode" onchange="saveNutriAiMode(this.value)" aria-label="סוג הארוחות בתפריט" style="padding:4px 8px;background:rgba(255,255,255,0.06);border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.8rem;cursor:pointer;">
+              <option value="flex" selected>גמישות</option><option value="regular">רגילות</option>
             </select>
             <span style="font-size:0.7rem;color:#777;">(גמישות: טווח לכל מאקרו, והמתאמן משלב מקורות בכל שורה)</span>
           </label>
-          <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer;font-size:0.8rem;color:#ccc;min-height:32px;">
-            <input type="checkbox" id="nutri-ai-variants" checked style="width:17px;height:17px;accent-color:var(--orange);cursor:pointer;"/>
+          <label id="nutri-ai-variants-row" style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer;font-size:0.8rem;color:#ccc;min-height:32px;flex-wrap:wrap;">
+            <input type="checkbox" id="nutri-ai-variants" onchange="saveNutriAiOpts(this.checked)" style="width:17px;height:17px;accent-color:var(--orange);cursor:pointer;"/>
             🔀 שהסוכן יבנה גם אופציות מלאות לכל ארוחה
-            <span style="font-size:0.7rem;color:#777;">(ארוחה חלופית שלמה, לא רק החלפת מוצר)</span>
+            <span id="nutri-ai-variants-hint" style="font-size:0.7rem;color:#777;">(ארוחה חלופית שלמה, לא רק החלפת מוצר)</span>
           </label>
           <div style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;">
             <button class="btn-sm btn-orange" id="nutri-ai-btn" onclick="generateNutritionWithAI()">✨ בנה תפריט</button>
@@ -9871,16 +9871,38 @@ ${buildFoodListForPrompt()}`;
     toast(`${amount} טוקנים הוחזרו — ${label} לא נוצר`, 'ok');
   }
 
-  /* ארוחות רגילות או גמישות בתפריט שהסוכן בונה. ברירת המחדל רגילות (גם
-     מאמנים אחרים משתמשים בפלטפורמה), והבחירה האחרונה של כל מאמן נזכרת. */
+  /* ארוחות גמישות או רגילות בתפריט שהסוכן בונה. ברירת המחדל גמישות: הבעלים
+     רוצה את האריחים בכל מקום, ולא אופציות מלאות. מאמן שעבר לרגילות (או
+     שהדליק אופציות מלאות) — הבחירה שלו נזכרת. ארוחה שהמאמן ביקש קבועה
+     נשארת עם 1–2 אופציות (השורה בפרומפט), וגם תפריטים קיימים עם אופציות
+     לא משתנים. */
   const nutriAiModeKey = () => 'fj_nutri_meal_mode_' + (coachEmail || '');
+  const nutriAiOptsKey = () => 'fj_nutri_full_opts_' + (coachEmail || '');
   function restoreNutriAiMode() {
     const sel = document.getElementById('nutri-ai-mode');
     if (!sel || sel._for === coachEmail) return;
     sel._for = coachEmail;
-    try { sel.value = localStorage.getItem(nutriAiModeKey()) === 'flex' ? 'flex' : ''; } catch (_) {}
+    const cb = document.getElementById('nutri-ai-variants');
+    try {
+      sel.value = localStorage.getItem(nutriAiModeKey()) === 'regular' ? 'regular' : 'flex';
+      if (cb) cb.checked = localStorage.getItem(nutriAiOptsKey()) === '1';
+    } catch (_) { sel.value = 'flex'; if (cb) cb.checked = false; }
+    syncNutriAiOpts();
   }
-  function saveNutriAiMode(v) { try { localStorage.setItem(nutriAiModeKey(), v === 'flex' ? 'flex' : ''); } catch (_) {} }
+  function saveNutriAiMode(v) {
+    try { localStorage.setItem(nutriAiModeKey(), v === 'regular' ? 'regular' : 'flex'); } catch (_) {}
+    syncNutriAiOpts();
+  }
+  function saveNutriAiOpts(on) { try { localStorage.setItem(nutriAiOptsKey(), on ? '1' : '0'); } catch (_) {} }
+  /* בארוחות גמישות אין אופציות מלאות, ולכן התיבה כבויה ומוסברת */
+  function syncNutriAiOpts() {
+    const flex = (document.getElementById('nutri-ai-mode') || {}).value !== 'regular';
+    const cb = document.getElementById('nutri-ai-variants'), row = document.getElementById('nutri-ai-variants-row');
+    const hint = document.getElementById('nutri-ai-variants-hint');
+    if (cb) cb.disabled = flex;
+    if (row) row.style.opacity = flex ? '0.5' : '';
+    if (hint) hint.textContent = flex ? '(בארוחות גמישות אין אופציות מלאות: המתאמן משלב מקורות)' : '(ארוחה חלופית שלמה, לא רק החלפת מוצר)';
+  }
 
   async function generateNutritionWithAI() {
     if (!requireEdit() || planLoadBlocked(activeEmail)) return;
@@ -9924,10 +9946,12 @@ ${buildFoodListForPrompt()}`;
        שהמאמן נתן, והקריאות של האופציות לא רואות את המקור. */
     /* ארוחה גמישה אין לה אופציות מלאות: המקורות של כל שורה הם הבחירה, ולכן
        קריאות האופציות לא נשלחות בכלל (גם הבנייה מתקצרת). */
-    const flexMode = (document.getElementById('nutri-ai-mode') || {}).value === 'flex' &&
+    const flexMode = (document.getElementById('nutri-ai-mode') || {}).value !== 'regular' &&
       typeof MC === 'object' && typeof MC.flexFromMeal === 'function';
     const splitVariants  = wantVariants && !hasFile && !preserveMode && !flexMode;
-    const inlineVariants = wantVariants && !splitVariants;
+    /* בארוחות גמישות לא מבקשים אופציות מלאות בכלל: "אופציה 2" שהמאמן כתב
+       בעצמו (מצב שימור) עדיין נקלטת לפי חוקי השימוש, והופכת לאריחים. */
+    const inlineVariants = wantVariants && !splitVariants && !flexMode;
     /* חוק 3 — בחירת מקור. הסוכן מחזיר שמות בלבד והמערכת מחשבת כמויות
        (applyAgentChoices). בחילוץ מקובץ ובמצב שימור המקורות הם רק מה
        שהמאמן כתב: שם הטקסט שלו הוא מקור האמת, ומקור שהסוכן ממציא היה
@@ -10004,7 +10028,7 @@ ${(hasFile || preserveMode) ? '' : `4.התאם כמויות וערכים מדו�
         headers: { 'Content-Type':'application/json','x-api-key':CLAUDE_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true' },
         body: JSON.stringify({
           model: 'claude-sonnet-4-6',
-          max_tokens: inlineVariants ? 8192 : 4096,
+          max_tokens: (inlineVariants || (flexMode && (hasFile || preserveMode))) ? 8192 : 4096,
           messages: [{ role: 'user', content: _withFile(
 `${nutriHead}
 

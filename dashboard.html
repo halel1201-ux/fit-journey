@@ -503,6 +503,11 @@
     .mc-t3 { font-size:0.64rem; color:#8a8f95; line-height:1.2; }
     .mc-t3.d { color:#f0a24b; font-weight:800; }
     .mc-row-note { font-size:0.7rem; color:#8a8f95; margin-top:5px; }
+    /* 🔒 שורה חסומה: אף מקור בה לא נדרש בצירוף שנבחר */
+    .mc-tile.lock { cursor:not-allowed; border-style:dashed; background:rgba(255,255,255,0.015); }
+    .mc-tile.lock .mc-t1 { color:#9a9fa5; }
+    .mc-tile.lock .mc-t2 { font-size:0.72rem; font-weight:800; color:#8a8f95; }
+    .mc-row-note.lock { color:#f0b429; font-weight:700; }
     .mc-extra-h { font-size:0.72rem; font-weight:800; color:#9a9fa5; margin:4px 0 0; }
     .mc-warn { margin:4px 0 2px; padding:8px 10px; border-radius:10px; font-size:0.74rem; line-height:1.45; color:#f6c768;
       background:rgba(240,180,41,0.08); border:1px solid rgba(240,180,41,0.35); }
@@ -5875,14 +5880,14 @@ ${foodList || 'אין פריטים'}
         '<div class="mc-row-h"><i style="background:' + SRC_DOT[r.role] + '"></i>' + MC.ROLE_HE[r.role] +
           (r.head ? '<span class="mc-row-v ' + (r.headCls || '') + '">' + r.head + '</span>' : '') + '</div>' +
         '<div class="mc-tiles" style="--n:' + r.tiles.length + '" data-n="' + r.tiles.length + '">' + r.tiles.map(t =>
-          '<button class="mc-tile' + (t.on ? ' on' : '') + (t.zero ? ' zero' : '') + '" ' + (o.locked ? 'disabled ' : '') +
-            'aria-pressed="' + !!t.on + '" aria-label="' + esc(t.name) + ', ' + esc(t.zero ? 'לא נדרש' : t.qty + (t.sub && !t.subCls ? ' ' + t.sub : '')) + '" ' +
+          '<button class="mc-tile' + (t.on ? ' on' : '') + (t.zero ? ' zero' : '') + (t.lock ? ' lock' : '') + '" ' + (o.locked || t.lock ? 'disabled ' : '') +
+            'aria-pressed="' + !!t.on + '" aria-label="' + esc(t.name) + ', ' + esc(t.lock ? 'חסום' : t.zero ? 'לא נדרש' : t.qty + (t.sub && !t.subCls ? ' ' + t.sub : '')) + '" ' +
             'onclick="pickSource(' + mi + ',' + r.ii + ',' + t.si + ')">' +
             '<span class="mc-t1">' + (t.on ? '✓ ' : '') + esc(short(t.name)) + '</span>' +
-            '<span class="mc-t2">' + (t.zero ? 'לא נדרש' : esc(t.qty)) + '</span>' +
-            (t.sub && !t.zero ? '<span class="mc-t3' + (t.subCls ? ' ' + t.subCls : '') + '">' + t.sub + '</span>' : '') +
+            '<span class="mc-t2">' + (t.lock ? '🔒 חסום' : t.zero ? 'לא נדרש' : esc(t.qty)) + '</span>' +
+            (t.sub && !t.zero && !t.lock ? '<span class="mc-t3' + (t.subCls ? ' ' + t.subCls : '') + '">' + t.sub + '</span>' : '') +
           '</button>').join('') + '</div>' +
-        (r.note ? '<div class="mc-row-note">' + r.note + '</div>' : '') +
+        (r.note ? '<div class="mc-row-note' + (r.noteCls ? ' ' + r.noteCls : '') + '">' + r.note + '</div>' : '') +
       '</div>').join('') + (o.after || '') + '</div>';
   }
   /* "1.5 כפות (15 גרם)" → האריח: "1.5 כפות" בשורה אחת והגרמים מתחת */
@@ -5909,20 +5914,44 @@ ${foodList || 'אין פריטים'}
      שורת יומן היא "לא נדרש" באותו צירוף. */
   const isFlexMeal = meal => !!(window.MC && MC.isFlex && MC.isFlex(meal));
   function flexView(meal, logRows) {
-    const fr = MC.flexRows(meal), prefs = srcPrefs(), sel = {}, picks = {};
-    let missing = null;
+    const fr = MC.flexRows(meal), prefs = srcPrefs(), sel = {}, picks = {}, blocked = {};
     const lr = logRows ? logRows.slice() : null;
     fr.rows.forEach(r => {
       const k = lr ? MC.pickFromLogs(r.item, lr)
         : r.srcs.length === 1 ? 0 : MC.pickIndex(r.item, prefs[MC.prefKey(meal, r.item)]);
       sel[r.role] = k; picks[r.role] = Math.max(0, k);
-      if (!lr && k < 0 && !missing) missing = r.role;
     });
-    return { fr, sel, picks, missing, res: MC.flexSolve(meal, picks) };
+    const res = MC.flexSolve(meal, picks);
+    /* 🔒 שורה שאף מקור בה לא נדרש בצירוף הנוכחי נחסמת: סלמון או פרגית כבר
+       מביאים את השומן של הארוחה, ושמן או טחינה היו מוציאים אותה מהטווח.
+       אין מה לבחור בה, בחירה קודמת בה נמחקת, ו"אכלתי" לא מחכה לה. חזרה לחזה
+       עוף מחזירה את השורה. כל שורה, לא רק שומן. */
+    if (!lr) fr.rows.forEach((r, i) => {
+      const cur = res.rows[i];
+      if (!cur || cur.fixed) return;
+      const none = r.srcs.every((s, k) => {
+        const x = k === picks[r.role] ? cur : MC.flexSolve(meal, Object.assign({}, picks, { [r.role]: k })).rows[i];
+        return x && x.zero && !x.fixed;
+      });
+      if (!none) return;
+      blocked[r.role] = true;
+      const key = MC.prefKey(meal, r.item);
+      if (prefs[key] !== undefined) {
+        delete prefs[key];
+        try { localStorage.setItem('fj_src_' + currentEmail, JSON.stringify(prefs)); } catch (e) {}
+      }
+      sel[r.role] = -1;
+    });
+    const miss = fr.rows.find(r => !lr && !blocked[r.role] && sel[r.role] < 0);
+    return { fr, sel, picks, blocked, missing: miss ? miss.role : null, res };
   }
+  /* "השומן נחסם: השומן של הארוחה כבר מגיע מהסלמון" — בלי פועל שתלוי במין של המזון */
+  const BLOCK_SAY = { protein: ['החלבון נחסם', 'החלבון של הארוחה כבר מגיע'],
+                      carbs:   ['הפחמימה נחסמה', 'הפחמימה של הארוחה כבר מגיעה'],
+                      fat:     ['השומן נחסם', 'השומן של הארוחה כבר מגיע'] };
   const nf = v => { const r = Math.round((+v || 0) * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
   function flexTableHtml(mi, meal, fv, logRows) {
-    const { fr, sel, picks, res } = fv, t = res.t || {};
+    const { fr, sel, picks, res } = fv, blocked = fv.blocked || {}, t = res.t || {};
     const short = MC.shortName || (x => x);
     const logged = !!logRows;
     /* אחרי הסימון: הסכומים והגרמים מהיומן, כמו שנרשמו */
@@ -5941,17 +5970,22 @@ ${foodList || 'אין פריטים'}
           x = { quantity: l ? Math.round(+l.grams || 0) + ' גרם' : '', zero: false };
         } else x = si === picks[r.role] ? res.rows[i] : MC.flexSolve(meal, Object.assign({}, picks, { [r.role]: si })).rows[i];
         const [qty, g] = tileQty(x.quantity);
-        return { si, name: s.food, qty, sub: g, on: si === sel[r.role], zero: !!x.zero };
+        return { si, name: s.food, qty, sub: g, on: si === sel[r.role], zero: !!x.zero, lock: !!blocked[r.role] };
       });
       /* המקור שנבחר לא נדרש בצירוף הזה: אומרים מאיפה המאקרו כבר מגיע */
-      let note = '';
+      let note = '', noteCls = '';
       const cur = res.rows[i];
+      const fromOf = () => res.rows.filter((x, j) => j !== i && !x.zero).sort((a, b) => (+b[r.role] || 0) - (+a[r.role] || 0))[0];
       if (logged && sel[r.role] < 0) note = 'לא נדרש בארוחה הזו';
-      else if (cur && cur.zero) {
-        const from = res.rows.filter((x, j) => j !== i && !x.zero).sort((a, b) => (+b[r.role] || 0) - (+a[r.role] || 0))[0];
+      else if (blocked[r.role]) {
+        const from = fromOf(), say = BLOCK_SAY[r.role];
+        note = '🔒 ' + say[0] + ': ' + (from ? say[1] + ' מה' + esc(short(from.food)) : 'לא נדרש בצירוף שבחרת');
+        noteCls = 'lock';
+      } else if (cur && cur.zero) {
+        const from = fromOf();
         note = 'לא נדרש' + (from ? ' · ה' + MC.ROLE_HE[r.role] + ' כבר מגיע מ' + esc(short(from.food)) : '');
       }
-      return { role: r.role, ii: r.ii, tiles, note, head, headCls: range ? (st === 'ok' ? 'ok' : 'warn') : '' };
+      return { role: r.role, ii: r.ii, tiles, note, noteCls, head, headCls: range ? (st === 'ok' ? 'ok' : 'warn') : '' };
     });
     /* צירוף שלא נכנס בטווחים: מותר לאכול אותו, והמתאמן רואה את זה (ברירת המחדל לשאלה 3) */
     const out = Object.keys(res.status).filter(m => res.status[m] !== 'ok');
