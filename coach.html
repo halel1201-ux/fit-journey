@@ -9558,6 +9558,10 @@ BCAA אבקה|40|4|6|0
     return { plan: kept, dropped: before - kept.length };
   }
 
+  /* רשימות המקורות של אופציה (protein_options וכו' בתוך אובייקט האופציה)
+     נשמרות כאן, כדי ש-applyAgentChoices שרץ אחרי ינקה אותן ויהפוך אותן
+     למקורות. קודם הן נמחקו בדרך, ולכן לאופציה 2 ו-3 לא היו מקורות.
+     ארוחה קבועה: אופציה חלופית אחת לכל היותר. */
   function normalizeAgentVariants(plan) {
     let kept = 0, dropped = 0;
     for (const m of plan) {
@@ -9566,17 +9570,20 @@ BCAA אבקה|40|4|6|0
       for (const v of m.variants) {
         const items = Array.isArray(v && v.items) ? v.items.filter(x => x && x.food) : [];
         if (!items.length) { dropped++; continue; }
-        good.push({
+        const nv = {
           label: (v.label || '').trim() || ('אופציה ' + (good.length + 2)),
           items: items.map(x => ({
             food: String(x.food), quantity: x.quantity || '',
             calories: +x.calories || 0, protein: +x.protein || 0,
             carbs: +x.carbs || 0, fat: +x.fat || 0, role: itemRole(x),
           })),
-        });
+        };
+        for (const r of ['protein', 'carbs', 'fat']) if (Array.isArray(v[r + '_options'])) nv[r + '_options'] = v[r + '_options'];
+        good.push(nv);
         kept++;
       }
-      if (good.length) m.variants = good.slice(0, 3); else delete m.variants;
+      const cap = m.mode === 'fixed' ? 1 : 3;
+      if (good.length) m.variants = good.slice(0, cap); else delete m.variants;
     }
     return { kept, dropped };
   }
@@ -9624,11 +9631,20 @@ BCAA אבקה|40|4|6|0
     let added = 0, dropped = 0, groups = 0;
     if (typeof MC !== 'object') return { added, dropped, groups };
     const max = Math.min(MC.MAX_SOURCES, Math.max(0, +maxTotal || 0));
+    /* כל אופציה מלאה מקבלת את הקבוצות שלה: הרשימות של הארוחה הולכות
+       ל-items, והרשימות שבתוך אופציה הולכות לפריטים שלה. ארוחה קבועה
+       אינה מקבלת מקורות, והרשימות שלה רק נמחקות. */
+    const hosts = [];
     for (const meal of plan) {
-      const items = meal.items || [];
+      hosts.push({ host: meal, items: meal.items || [], fixed: meal.mode === 'fixed' });
+      for (const v of (Array.isArray(meal.variants) ? meal.variants : []))
+        if (v && Array.isArray(v.items)) hosts.push({ host: v, items: v.items, fixed: meal.mode === 'fixed' });
+    }
+    for (const { host, items, fixed } of hosts) {
       for (const role of MC.ROLES) {
-        const pool = meal[role + '_options'];
-        delete meal[role + '_options'];
+        const pool = host[role + '_options'];
+        delete host[role + '_options'];
+        if (fixed && Array.isArray(pool)) { dropped += pool.length; continue; }
         if (!Array.isArray(pool) || !pool.length || max < 2) continue;
         const li = MC.leadItemIdx(items, role);
         if (li < 0) { dropped += pool.length; continue; }
@@ -9973,6 +9989,7 @@ ${hasFile ? `## 📄 מצב: חילוץ מקובץ מצורף
 2. שמור על כל מה שכתוב בדיוק מוחלט: שמות ארוחות, שמות מזונות, כמויות, יחידות
 3. כמה מקורות לאותו מאקרו באותה ארוחה, מופרדים ב"/" או ב"או" (או "אפשרות"/"חלופה" למזון בודד): זו בחירת מקור ולא ארוחה חלופית.
    הראשון נכנס ל-items, והשאר ל-protein_options / carbs_options / fat_options כאובייקטים {"food":"טונה במים","quantity":"קופסה (120 גרם)"} עם הכמות בדיוק כפי שנכתבה.
+   כשזה קורה בתוך אופציה חלופית (variant), הרשימות האלה נכתבות בתוך אובייקט האופציה, ליד ה-items שלה.
 4. אל תמציא ואל תוסיף מזונות שלא מופיעים בקובץ
 5. חשב ערכים תזונתיים (calories/protein/carbs/fat) רק אם חסרים — לפי המאגר הבא
 6. אם כמות לא ברורה — השתמש ב-100g כברירת מחדל
@@ -9995,7 +10012,7 @@ ${hasFile ? `## 📄 מצב: חילוץ מקובץ מצורף
 7. כמה מקורות לאותו מאקרו בתוך ארוחה אחת, מופרדים ב"/" או ב"או" ("150 גרם חזה עוף / קופסת טונה / 170 גרם שניצל"):
    זו בחירת מקור ולא אופציה נפרדת. הראשון נכנס ל-items, והשאר ל-protein_options / carbs_options / fat_options
    כאובייקטים {"food":"טונה במים","quantity":"קופסה (120 גרם)"} עם הכמות בדיוק כפי שנכתבה.
-   רק "אופציה" מפורשת היא variant.
+   רק "אופציה" מפורשת היא variant. כמה מקורות בתוך אופציה: הרשימות בתוך אובייקט האופציה, ליד ה-items שלה.
 
 ` : ''}${nutriRules}
 ${inlineVariants ? nutriVariants : ''}
@@ -10059,13 +10076,10 @@ ${buildFoodListForPrompt()}
             רץ אחרי סבב התיקון, ולכן הכמויות מחושבות מהבסיס הסופי. בחילוץ
             ובשימור — כל מה שהמאמן כתב (עד 4), בלי קשר לבורר. */
       await ensureLibs();
-      const ch = applyAgentChoices(plan, fromCoachText ? 4 : nSrc);
-      /* מה שהסוכן לא החזיר (לרוב רשימת הפחמימה) משלימים מהמאגר — בכל ארוחה
-         בחירה בחלבון, בפחמימה ובשומן. לא בחילוץ ובשימור: שם רק מה שהמאמן כתב */
-      if (!fromCoachText && nSrc >= 2 && typeof topUpChoices === 'function') ch.added += topUpChoices(plan, nSrc);
 
       /* 3. אופציות מלאות: במצב יצירה הן נבנות כאן, ארוחה אחרי ארוחה על התפריט
-            הסופי, ואחר כך מנוקות כמו אלה שהגיעו באותה קריאה */
+            הסופי, ואחר כך מנוקות כמו אלה שהגיעו באותה קריאה. לפני המקורות,
+            כדי שגם כל אופציה תקבל קבוצות משלה. */
       let varNote = '';
       if (splitVariants) {
         statusEl.style.color = 'var(--muted)';
@@ -10076,6 +10090,11 @@ ${buildFoodListForPrompt()}
         else if (got < plan.length) varNote = ` · אופציות מלאות ל-${got} מתוך ${plan.length} ארוחות`;
       }
       const vr = normalizeAgentVariants(plan);
+      const ch = applyAgentChoices(plan, fromCoachText ? 4 : nSrc);
+      /* מה שהסוכן לא החזיר (לרוב רשימת הפחמימה) משלימים מהמאגר — בכל ארוחה
+         ובכל אופציה שלה בחירה בחלבון, בפחמימה ובשומן. לא בחילוץ ובשימור:
+         שם רק מה שהמאמן כתב */
+      if (!fromCoachText && nSrc >= 2 && typeof topUpChoices === 'function') ch.added += topUpChoices(plan, nSrc);
 
       /* המאמן עבר למתאמן אחר בזמן הבנייה. saveNutrition ו-syncMenuToClientTargets
          קוראים את activeEmail ברגע הריצה, ולכן התפריט והיעדים נכתבו על
