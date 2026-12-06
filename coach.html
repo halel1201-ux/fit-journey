@@ -8473,6 +8473,139 @@ ${exLines || 'אין'}
     return parts.join(' · ');
   }
 
+  /* התוכנית שחזרה מהסוכן → ימי העורך. המיפוי משותף לבנייה ולהשלמת ימים
+     חסרים מקובץ, כדי ששני המסלולים יצמידו סרטון ודגשים באותה דרך בדיוק. */
+  function aiDaysToTraining(plan) {
+    /* סופר-סטים שנכתבו בהערה מתורגמים לחיבור אמיתי לפני שהתוכנית נבנית */
+    linkSupersetsFromNotes(plan);
+    const unmatched = [];
+    const days = plan.map(day => ({
+      ...day,
+      name: day.name || day.day || '',
+      exercises: (day.exercises || []).map(ex => {
+        const rawName = ex.name || '';
+        /* lib: השם מהמאגר שהסוכן הצמיד לתרגיל — כך גם תרגיל בשם של
+           המאמן, שאינו במאגר, מקבל סרטון. השם עצמו לא משתנה. */
+        let libMatch = findLibraryMatch(rawName) || (ex.lib ? findLibraryMatch(ex.lib) : null);
+        // Aggressive fallback: lower threshold to 0.1 for near-misses
+        if (!libMatch && rawName && exerciseLibrary.length) {
+          const key = rawName.trim().toLowerCase();
+          const keyWords = key.split(/[\s\-\/,()]+/).filter(w => w.length > 1);
+          let best = null, bestScore = 0;
+          for (const e of exerciseLibrary) {
+            const exWords = e.name.trim().toLowerCase().split(/[\s\-\/,()]+/).filter(w => w.length > 1);
+            const overlap = keyWords.filter(w => exWords.some(ew => ew.startsWith(w) || w.startsWith(ew))).length;
+            if (overlap > 0) {
+              const score = overlap / Math.max(keyWords.length, exWords.length);
+              if (score > bestScore) { bestScore = score; best = e; }
+            }
+          }
+          if (bestScore >= 0.1) libMatch = best;
+        }
+        if (!libMatch) unmatched.push(rawName);
+        return {
+          name:        rawName,   // 🔒 לעולם לא מחליפים את התרגיל שהמאמן כתב — רק מצמידים סרטון/דגשים
+          sets:        parseSetsToArray(ex.sets || ex.sets_reps),
+          description: ex.description || ex.notes || '',
+          video_url:   ex.video_url || (libMatch ? libMatch.video : ''),
+          demo_ex_id:  libMatch ? libMatch.id : null,
+          cues:        libMatch ? libMatch.cues : (ex.cues || null),
+          rest_time:   ex.rest_time || 90,
+          /* שני שדות שהמיפוי השמיט, ולכן מה שהסוכן החזיר בהם נעלם:
+             linked_next הוא מה שמחבר סופר-סט, ו-technique הוא הטכניקה
+             שהעורך מציג. בלעדיהם הסוכן היה יכול להחזיר אותם כמה שירצה —
+             הם נמחקו בדרך אל התוכנית. */
+          linked_next: !!ex.linked_next,
+          technique:   ex.technique || null,
+        };
+      })
+    }));
+    return { days, unmatched };
+  }
+
+  /* קריאה אחת לסוכן בצורה ש-extractPlanByDays מצפה לה: { ok, status, data }.
+     aiFetch כבר מחליף בין ai ל-ai-b ומנסה שוב 546 מוקדם ו-429. */
+  const PLAN_AI_HEADERS = {
+    'Content-Type': 'application/json',
+    'x-api-key': CLAUDE_KEY,
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true'
+  };
+  async function planAiCall(body) {
+    const r = await aiFetch('', { method: 'POST', headers: PLAN_AI_HEADERS, body: JSON.stringify(body) });
+    let data = null;
+    try { data = await r.json(); } catch (_) {}
+    return { ok: r.ok, status: r.status, data };
+  }
+
+  /* תוכנית מקובץ שחסרים בה אימונים: מה שצריך כדי להשלים רק אותם, בלי
+     לספור שוב ובלי לחייב שוב. נשמר עד הבנייה הבאה או עד מעבר מתאמן. */
+  let _planFileRun = null;
+  function planFileStatus(run, unmatched) {
+    const statusEl = document.getElementById('ai-status');
+    if (!statusEl) return;
+    const total = run.index.length, got = total - run.missing.length;
+    const parts = [];
+    if (run.missing.length) {
+      const names = run.missing.map(n => {
+        const e = run.index.find(x => x.n === n) || {};
+        return 'אימון ' + n + (e.title ? ' (' + esc(e.title) + ')' : '');
+      });
+      parts.push(`⚠ ${got} מתוך ${total} אימונים מהקובץ · לא חולצו: ${names.join(', ')}`);
+    } else {
+      parts.push(`✓ ${got} מתוך ${total} אימונים מהקובץ · ${run.exercises} תרגילים`);
+    }
+    if (run.picker && run.picker !== total) parts.push(`בקובץ ${total} אימונים (בחלונית נבחרו ${run.picker}) · נבנו כל ה-${total}`);
+    run.notes.forEach(n => parts.push(esc(n)));
+    if (unmatched && unmatched.length) {
+      parts.push(`⚠ ${unmatched.length} תרגילים לא זוהו במאגר (${esc(unmatched.slice(0, 3).join(', '))}${unmatched.length > 3 ? ` ועוד ${unmatched.length - 3}` : ''}). בדוק ידנית 🎬`);
+    }
+    if (run.cuesNote) parts.push('הדגשים הועתקו מהקובץ, בלי תוספות');
+    statusEl.style.color = run.missing.length ? '#ff7070' : (run.notes.length || (unmatched && unmatched.length) || run.picker && run.picker !== total) ? '#ffb020' : '#70dd70';
+    statusEl.innerHTML = parts.join('<br>') + (run.missing.length
+      ? ` <button type="button" class="btn-sm btn-outline" id="plan-fill-missing" onclick="completeMissingPlanDays()"
+           style="margin-top:6px;border-color:var(--orange);color:var(--orange);">השלם ימים חסרים</button>` : '');
+  }
+
+  /* "השלם ימים חסרים": רק המספרים שחסרו, עם הספירה והקובץ שבזיכרון, בלי
+     חיוב נוסף. כל יום נכנס אחרי היום שקדם לו בקובץ, גם אם המאמן כבר
+     ערך את התוכנית. */
+  async function completeMissingPlanDays() {
+    const run = _planFileRun;
+    const statusEl = document.getElementById('ai-status');
+    if (!run || !run.missing.length) return;
+    if (run.email !== activeEmail) { toast('ההשלמה שייכת למתאמן אחר · בנה מחדש בכרטיס הזה', 'err'); return; }
+    const btn = document.getElementById('plan-fill-missing');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ משלים...'; }
+    const r = await extractPlanByDays({
+      call: planAiCall, fileBlocks: run.fileBlocks, ctx: run.ctx, parse: t => parseAiJson(t, 'תוכנית אימון'),
+      index: run.index, only: run.missing.slice(),
+      onProgress: p => { if (statusEl && p.phase === 'days') statusEl.textContent = `משלים אימונים חסרים: ${p.done} מתוך ${p.total}…`; },
+    });
+    if (run !== _planFileRun || run.email !== activeEmail) return;   // בינתיים נבנתה תוכנית אחרת
+    if (r && r.plan.length) {
+      const mapped = aiDaysToTraining(r.plan);
+      const newN = r.index.filter(e => r.days[e.n]).map(e => e.n);
+      newN.forEach((n, k) => {
+        const day = mapped.days[k];
+        run.refs[n] = day;
+        /* אחרי היום הקרוב שלפניו בקובץ; אם אין — לפני היום הקרוב שאחריו */
+        let at = -1;
+        for (let m = n - 1; m >= 1 && at < 0; m--) { const i = trainingPlan.indexOf(run.refs[m]); if (i >= 0) at = i + 1; }
+        for (let m = n + 1; m <= run.index.length && at < 0; m++) { const i = trainingPlan.indexOf(run.refs[m]); if (i >= 0) at = i; }
+        trainingPlan.splice(at < 0 ? trainingPlan.length : at, 0, day);
+      });
+      run.missing = run.missing.filter(n => !r.days[n]);
+      run.notes = run.notes.concat(r.notes);
+      run.exercises = Object.values(run.refs).reduce((a, d) => a + ((d && d.exercises) || []).length, 0);
+      run.unmatched = run.unmatched.concat(mapped.unmatched);
+      renderTrainingEditor();
+      if (run.autosaved) await saveTraining(true);
+    }
+    planFileStatus(run, run.unmatched);
+    if (!r || !r.plan.length) toast('ההשלמה לא הצליחה · נסה שוב בעוד דקה', 'err');
+  }
+
   async function generatePlanWithAI() {
     if (!requireEdit() || planLoadBlocked(activeEmail)) return;
     const forEmail = activeEmail;   // הבנייה שייכת למי שהכרטיס שלו פתוח עכשיו
@@ -8484,84 +8617,106 @@ ${exLines || 'אין'}
 
     btn.disabled = true; btn.textContent = '⏳ בונה...';
     statusEl.style.color = 'var(--muted)'; statusEl.textContent = `Claude חושב... (${TOKEN_COST_PLAN} טוקנים)`;
+    _planFileRun = null;
 
     try {
-      const defaultTmpl = loadDefaultTemplate();
+      const hasFile = _pendingPlanFiles.length > 0;
+      /* התבנית נכתבה כ"חובה" ולכן גברה גם על "5 אימונים" מפורש. עם קובץ
+         היא לא נכנסת בכלל: הקובץ הוא התבנית. */
+      const defaultTmpl = hasFile ? '' : loadDefaultTemplate();
       const useDefault  = defaultTmpl && !hasCustomStructure(prompt);
-      /* התבנית נכתבה כ"חובה" ולכן גברה גם על "5 אימונים" מפורש */
       const daysWanted  = planDaysWanted();
       const templateSection = useDefault
         ? `\n\n## תבנית ברירת מחדל — חובה לפעול לפיה:\n${defaultTmpl}` +
           (daysWanted ? `\n(מספר האימונים שנבחר, ${daysWanted}, גובר על מספר הימים בתבנית. אם בתבנית מספר ימים אחר — התאם אותה ל-${daysWanted} ימים.)` : '')
         : '';
-      const hasFile = _pendingPlanFiles.length > 0;
       /* חוקי הפאוורליפטינג מחליפים את חוקי ההיפרטרופיה ולא מתווספים
          להם, ולכן הם נכנסים לפרומפט רק כשזו באמת המטרה: או שהוגדרה
          בכרטיס המתאמן, או שהמאמן ביקש זאת בטקסט. */
       const _c = clients.find(x => x.email === activeEmail);
       const isPL = (_c && _c.goal === 'powerlifting') ||
         /פאוור\s?ליפטינג|powerlifting|כוח מרבי|1RM|תחרות כוח/i.test(prompt || '');
-      const userContent = _withFile((typeof buildPlanPrompt === 'function'
-        ? buildPlanPrompt
-        : () => { throw new Error('קובץ בניית התוכנית לא נטען — רענן את הדף'); })({
-        prompt,
-        pickerLine: planPickerLine(),
-        templateSection,
-        exerciseList: buildExerciseListForPrompt(prompt),
-        hasFile, isPL,
-      }), _pendingPlanFiles);
-      /* קובץ מלא (כמו תוכנית של 5 אימונים עם כל הדגשים) לא נכנס בתשובה אחת.
-         כל קריאה מקבלת עד 6,000 טוקנים — יותר מזה עובר את 150 השניות של השרת —
-         וההמשך מגיע בקריאות נוספות עד שכל הימים שבקובץ חזרו */
-      const MAX_OUT = hasFile ? 6000 : 4096, MAX_ROUNDS = hasFile ? 8 : 3;
-      const aiHeaders = {
-        'Content-Type': 'application/json',
-        'x-api-key': CLAUDE_KEY,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true'
-      };
-      const res = await aiFetch('', {
-        method: 'POST',
-        headers: aiHeaders,
-        body: JSON.stringify({
-          model: 'claude-sonnet-4-6',
-          max_tokens: MAX_OUT,
-          /* אם הקובץ המשותף לא נטען (מטמון ישן, רשת שנפלה) אומרים
-             זאת במפורש במקום ליפול על ReferenceError. */
-          messages: [{ role: 'user', content: userContent }]
-        })
-      });
-      if (!res.ok) throw await aiHttpError(res);
-      const data = await res.json();
-      const text = data.content[0].text.trim();
-      let plan = parseAiJson(text, 'תוכנית אימון');
-      if (!Array.isArray(plan) || !plan.length) throw new Error('תוכנית ריקה');
-      /* תשובה שנקטעה (max_tokens) נחלצת עד היום השלם האחרון: תוכנית של 5
-         אימונים מקובץ, "עם כל הדגשים", יצאה עם 3 ימים. תקרה גבוהה יותר הייתה
-         עוברת את 150 השניות של השרת, ולכן משלימים בקריאות המשך קצרות — כל
-         אחת מחזירה רק את הימים שעוד לא הגיעו. */
-      let cut = data.stop_reason === 'max_tokens';
-      for (let round = 0; round < MAX_ROUNDS && (cut || (daysWanted && plan.length < daysWanted)); round++) {
-        statusEl.textContent = `ממשיך לבנות... ${plan.length} ימים עד עכשיו`;
-        const names = plan.map(d => String(d.day || d.name || '').trim()).filter(Boolean);
-        const ask = `התשובה נקטעה. החזר עכשיו רק את ימי האימון שעוד לא החזרת (כבר הוחזרו: ${names.join(' · ')}). ` +
-          (hasFile ? 'רק ימים שמופיעים בקובץ. אם כל הימים שבקובץ כבר הוחזרו, החזר מערך ריק []. '
-                   : (daysWanted ? `בסך הכל צריכים להיות ${daysWanted} ימים. ` : 'אם כל הימים כבר הוחזרו, החזר מערך ריק []. ')) +
-          'אותו פורמט JSON בדיוק (מערך של ימים), בלי לחזור על ימים שכבר הוחזרו.';
-        const r2 = await aiFetch('', { method: 'POST', headers: aiHeaders, body: JSON.stringify({
-          model: 'claude-sonnet-4-6', max_tokens: MAX_OUT,
-          messages: [{ role: 'user', content: userContent },
-                     { role: 'assistant', content: JSON.stringify(plan) },
-                     { role: 'user', content: ask }] }) });
-        if (!r2.ok) break;
-        const d2 = await r2.json();
-        let more = [];
-        try { more = parseAiJson(String(d2.content?.[0]?.text || '').trim(), 'תוכנית אימון'); } catch (_) { more = []; }
-        const seen = new Set(names);
-        more = more.filter(d => d && !seen.has(String(d.day || d.name || '').trim()));
-        if (!more.length) break;
-        plan = plan.concat(more);
-        cut = d2.stop_reason === 'max_tokens';
+      /* אם הקובץ המשותף לא נטען (מטמון ישן, רשת שנפלה) אומרים
+         זאת במפורש במקום ליפול על ReferenceError. */
+      if (typeof buildPlanPrompt !== 'function') throw new Error('קובץ בניית התוכנית לא נטען — רענן את הדף');
+      const promptCtx = { prompt, pickerLine: planPickerLine(), templateSection,
+        exerciseList: buildExerciseListForPrompt(prompt), hasFile, isPL };
+      const aiHeaders = PLAN_AI_HEADERS;
+
+      /* קובץ: ספירה ואז קריאה לכל אימון (extractPlanByDays, plan-prompt.js).
+         null = בקובץ אימון אחד או שהספירה נכשלה, ואז הקריאה האחת של היום. */
+      let plan = null, fileRun = null, fallbackNote = '';
+      if (hasFile && typeof extractPlanByDays === 'function') {
+        statusEl.textContent = 'קורא את הקובץ…';
+        fileRun = await extractPlanByDays({
+          call: planAiCall, fileBlocks: _pendingPlanFiles, ctx: promptCtx, parse: t => parseAiJson(t, 'תוכנית אימון'),
+          onProgress: p => {
+            if (p.phase === 'index') statusEl.textContent = 'קורא את הקובץ…';
+            else if (p.phase === 'days') statusEl.textContent = `מחלץ אימונים: ${p.done} מתוך ${p.total}…`;
+            else if (p.phase === 'retry') statusEl.textContent = `מנסה שוב את אימון ${p.n}…`;
+          },
+        });
+        if (fileRun) {
+          if (!fileRun.plan.length) throw new Error('לא חולץ אף אימון מהקובץ');
+          plan = fileRun.plan;
+        }
+      }
+
+      if (!plan) {
+        const userContent = _withFile(buildPlanPrompt(promptCtx), _pendingPlanFiles);
+        /* קובץ מלא (כמו תוכנית של 5 אימונים עם כל הדגשים) לא נכנס בתשובה אחת.
+           כל קריאה מקבלת עד 6,000 טוקנים — יותר מזה עובר את 150 השניות של השרת —
+           וההמשך מגיע בקריאות נוספות עד שכל הימים שבקובץ חזרו */
+        const MAX_OUT = hasFile ? 6000 : 4096, MAX_ROUNDS = hasFile ? 8 : 3;
+        const res = await aiFetch('', {
+          method: 'POST',
+          headers: aiHeaders,
+          body: JSON.stringify({
+            model: 'claude-sonnet-4-6',
+            max_tokens: MAX_OUT,
+            messages: [{ role: 'user', content: userContent }]
+          })
+        });
+        if (!res.ok) throw await aiHttpError(res);
+        const data = await res.json();
+        const text = data.content[0].text.trim();
+        plan = parseAiJson(text, 'תוכנית אימון');
+        if (!Array.isArray(plan) || !plan.length) throw new Error('תוכנית ריקה');
+        /* תשובה שנקטעה (max_tokens) נחלצת עד היום השלם האחרון, ומשלימים
+           בקריאות המשך קצרות — כל אחת מחזירה רק את הימים שעוד לא הגיעו.
+           קריאת המשך שנכשלה או שלא החזירה כלום כבר לא עוצרת בשקט: המאמן
+           רואה כמה ימים הגיעו. */
+        let cut = data.stop_reason === 'max_tokens';
+        /* יום כפול מזוהה לפי שם + התרגיל הראשון + מספר התרגילים, לא לפי השם
+           לבד: שני ימי PUSH באותה תוכנית הם חוקיים, והשני נזרק בגלל השם. */
+        const dayKey = d => String(d.day || d.name || '').trim() + '|' +
+          String(((d.exercises || [])[0] || {}).name || '').trim() + '|' + (d.exercises || []).length;
+        for (let round = 0; round < MAX_ROUNDS && (cut || (daysWanted && plan.length < daysWanted)); round++) {
+          statusEl.textContent = `ממשיך לבנות... ${plan.length} ימים עד עכשיו`;
+          const names = plan.map(d => String(d.day || d.name || '').trim()).filter(Boolean);
+          const ask = `התשובה נקטעה. החזר עכשיו רק את ימי האימון שעוד לא החזרת (כבר הוחזרו: ${names.join(' · ')}). ` +
+            (hasFile ? 'רק ימים שמופיעים בקובץ. אם כל הימים שבקובץ כבר הוחזרו, החזר מערך ריק []. '
+                     : (daysWanted ? `בסך הכל צריכים להיות ${daysWanted} ימים. ` : 'אם כל הימים כבר הוחזרו, החזר מערך ריק []. ')) +
+            'אותו פורמט JSON בדיוק (מערך של ימים), בלי לחזור על ימים שכבר הוחזרו.';
+          const r2 = await aiFetch('', { method: 'POST', headers: aiHeaders, body: JSON.stringify({
+            model: 'claude-sonnet-4-6', max_tokens: MAX_OUT,
+            messages: [{ role: 'user', content: userContent },
+                       { role: 'assistant', content: JSON.stringify(plan) },
+                       { role: 'user', content: ask }] }) });
+          if (!r2.ok) { fallbackNote = ` · ⚠ ההמשך נכשל, התקבלו ${plan.length} ימים`; break; }
+          const d2 = await r2.json();
+          let more = [];
+          try { more = parseAiJson(String(d2.content?.[0]?.text || '').trim(), 'תוכנית אימון'); } catch (_) { more = []; }
+          const seen = new Set(plan.map(dayKey));
+          more = more.filter(d => d && !seen.has(dayKey(d)));
+          if (!more.length) {
+            /* אחרי תשובה שנחתכה, "אין עוד" חשוד: אומרים את זה */
+            if (cut) fallbackNote = ` · ⚠ ההמשך לא החזיר ימים נוספים, התקבלו ${plan.length} ימים`;
+            break;
+          }
+          plan = plan.concat(more);
+          cut = d2.stop_reason === 'max_tokens';
+        }
       }
       /* המאמן עבר למתאמן אחר בזמן הבנייה. התוכנית הייתה נכנסת לעורך שלו,
          ו"שמור" אחד היה נותן לו את התוכנית של מתאמן אחר. אצל מאמן היא
@@ -8575,63 +8730,38 @@ ${exLines || 'אין'}
         btn.disabled = false; btn.textContent = '✨ צור תוכנית';
         return;
       }
-      /* סופר-סטים שנכתבו בהערה מתורגמים לחיבור אמיתי לפני שהתוכנית נבנית */
-      const _linked = linkSupersetsFromNotes(plan);
-      let unmatchedNames = [];
-      trainingPlan = plan.map(day => ({
-        ...day,
-        name: day.name || day.day || '',
-        exercises: (day.exercises || []).map(ex => {
-          const rawName = ex.name || '';
-          /* lib: השם מהמאגר שהסוכן הצמיד לתרגיל — כך גם תרגיל בשם של
-             המאמן, שאינו במאגר, מקבל סרטון. השם עצמו לא משתנה. */
-          let libMatch = findLibraryMatch(rawName) || (ex.lib ? findLibraryMatch(ex.lib) : null);
-          // Aggressive fallback: lower threshold to 0.1 for near-misses
-          if (!libMatch && rawName && exerciseLibrary.length) {
-            const key = rawName.trim().toLowerCase();
-            const keyWords = key.split(/[\s\-\/,()]+/).filter(w => w.length > 1);
-            let best = null, bestScore = 0;
-            for (const e of exerciseLibrary) {
-              const exWords = e.name.trim().toLowerCase().split(/[\s\-\/,()]+/).filter(w => w.length > 1);
-              const overlap = keyWords.filter(w => exWords.some(ew => ew.startsWith(w) || w.startsWith(ew))).length;
-              if (overlap > 0) {
-                const score = overlap / Math.max(keyWords.length, exWords.length);
-                if (score > bestScore) { bestScore = score; best = e; }
-              }
-            }
-            if (bestScore >= 0.1) libMatch = best;
-          }
-          if (!libMatch) unmatchedNames.push(rawName);
-          return {
-            name:        rawName,   // 🔒 לעולם לא מחליפים את התרגיל שהמאמן כתב — רק מצמידים סרטון/דגשים
-            sets:        parseSetsToArray(ex.sets || ex.sets_reps),
-            description: ex.description || ex.notes || '',
-            video_url:   ex.video_url || (libMatch ? libMatch.video : ''),
-            demo_ex_id:  libMatch ? libMatch.id : null,
-            cues:        libMatch ? libMatch.cues : (ex.cues || null),
-            rest_time:   ex.rest_time || 90,
-            /* שני שדות שהמיפוי השמיט, ולכן מה שהסוכן החזיר בהם נעלם:
-               linked_next הוא מה שמחבר סופר-סט, ו-technique הוא הטכניקה
-               שהעורך מציג. בלעדיהם הסוכן היה יכול להחזיר אותם כמה שירצה —
-               הם נמחקו בדרך אל התוכנית. */
-            linked_next: !!ex.linked_next,
-            technique:   ex.technique || null,
-          };
-        })
-      }));
+      const mapped = aiDaysToTraining(plan);
+      const unmatchedNames = mapped.unmatched;
+      trainingPlan = mapped.days;
       renderTrainingEditor();
       /* מתאמן עצמאי בלי תוכנית שמורה: התוכנית שנבנתה נשמרת מיד. הטוקנים כבר ירדו
          (ואצל מי שבא מקוד הטבה — אי אפשר לבנות שוב), ומי שיצא בלי ללחוץ "שמור" היה
          מאבד אותה. כשיש כבר תוכנית שמורה — לא דורסים אותה בלי לחיצה. */
+      let autosaved = false;
       if (selfMode && (!_selfTrainSnap || _selfTrainSnap === '[]')) {
         const savedOk = await saveTraining(true);
+        autosaved = !!savedOk;
         toast(savedOk ? 'התוכנית נשמרה אוטומטית ✓' : 'התוכנית נבנתה אבל לא נשמרה — לחץ "שמור"', savedOk ? 'ok' : 'err');
       } else if (selfMode) {
         toast('התוכנית החדשה עוד לא נשמרה — לחץ "שמור" כדי להחליף את הקודמת', 'ok');
       }
+      /* תוכנית מקובץ: כמה אימונים יש בקובץ וכמה חולצו, ומה חסר */
+      if (fileRun) {
+        const refs = {};
+        fileRun.index.filter(e => fileRun.days[e.n]).forEach((e, k) => { refs[e.n] = trainingPlan[k]; });
+        let cuesNote = false;
+        try { cuesNote = !localStorage.getItem('fj_plan_file_cues'); localStorage.setItem('fj_plan_file_cues', '1'); } catch (_) {}
+        _planFileRun = Object.assign({}, fileRun, {
+          email: forEmail, fileBlocks: _pendingPlanFiles.slice(), ctx: promptCtx, refs, autosaved,
+          picker: daysWanted || 0, unmatched: unmatchedNames.slice(), cuesNote,
+        });
+        planFileStatus(_planFileRun, unmatchedNames);
+        btn.disabled = false; btn.textContent = '✨ צור תוכנית';
+        return;
+      }
       /* אם הסוכן החזיר מספר ימים אחר ממה שביקשו — אומרים את זה, לא בשקט */
-      const daysNote = daysWanted && plan.length !== daysWanted
-        ? ` · ⚠ ביקשת ${daysWanted} אימונים והתקבלו ${plan.length}` : '';
+      const daysNote = (daysWanted && plan.length !== daysWanted
+        ? ` · ⚠ ביקשת ${daysWanted} אימונים והתקבלו ${plan.length}` : '') + fallbackNote;
       if (unmatchedNames.length > 0) {
         const preview = unmatchedNames.slice(0, 3).join(', ') + (unmatchedNames.length > 3 ? ` ועוד ${unmatchedNames.length - 3}` : '');
         statusEl.style.color = '#ffb020';

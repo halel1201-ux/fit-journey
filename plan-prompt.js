@@ -7,22 +7,31 @@
 
    מכאן ואילך תיקון אחד משנה את שני הפאנלים. הטקסט הועתק כלשונו
    מפאנל המאמן; מה שהיה קריאה לפונקציה מקומית הפך לפרמטר. */
+/* mode: '' (רגיל) · 'index' (ספירת האימונים שבקובץ) · 'day' (החלק המשותף
+   לחילוץ של אימון אחד; מה שמשתנה בין האימונים מגיע מ-planDayAsk).
+
+   עם קובץ, הפרומפט לא כולל את מבנה השבוע, את חוקי החלוקה לימים, את
+   מספר האימונים מהחלונית ואת התבנית השמורה. כל אלה אמרו "4 אימונים",
+   גם כשבקובץ היו 5, והם סותרים את "הקובץ הוא מקור האמת היחיד". גם
+   דגש ביצוע שהסוכן ממציא (חוק 13 ב-ג) אינו נכנס: בקובץ כבר יש את
+   הדגשים של המאמן, והוא ביקש העתק נאמן. בלי קובץ הטקסט לא השתנה. */
 function buildPlanPrompt(ctx) {
   const c = ctx || {};
   const prompt          = c.prompt || '';
   const pickerLine      = c.pickerLine || '';
   const templateSection = c.templateSection || '';
   const exerciseList    = c.exerciseList || '';
-  const hasFile         = !!c.hasFile;
+  const hasFile         = !!c.hasFile || c.mode === 'index' || c.mode === 'day';
   const isPL            = !!c.isPL;
+  if (c.mode === 'index') return planIndexPrompt(prompt);
   return `אתה TRAINER AI — מערכת בניית תוכניות אימון מקצועית של HF Coaching.
 המערכת מבוססת על שיטת HF הייחודית. עליך לפעול לפיה בלבד — לא לפי שיטות כושר גנריות.
 
 ## בקשת המאמן:
 "${prompt}"
-
+${hasFile ? '' : `
 ## נבחר בחלוניות (גובר על ניחוש מהטקסט):
-${pickerLine}${templateSection}
+${pickerLine}${templateSection}`}
 ${hasFile ? `
 ## 📄 מצב: חילוץ מקובץ מצורף — חוקים קריטיים
 **הקובץ המצורף הוא מקור האמת היחיד.**
@@ -103,7 +112,9 @@ ${hasFile ? `
 4. פאמפ + טכניקות
 
 ### 13. שדה notes — חובה לקרוא
-מלא notes בכל תרגיל שיש בו טכניקה או דגש ביצוע.
+${hasFile ? `העתק ל-notes כל טכניקה, דגש או הערה שכתובים בקובץ ליד התרגיל, כלשונם ובמלואם.
+אל תוסיף דגשים, הסברים או טכניקות משלך: מה שאינו כתוב בקובץ אינו נכנס.
+תרגיל שאין לידו כלום בקובץ מקבל notes ריק.` : `מלא notes בכל תרגיל שיש בו טכניקה או דגש ביצוע.
 
 א) אם המאמן ציין טכניקה ליד התרגיל ("6 איטי 6 מהיר", "Rest Pause", "Isomix",
    "Drop Set", "איטי בירידה") — העתק אותה ל-notes כלשונה, והוסף הסבר קצר
@@ -113,7 +124,7 @@ ${hasFile ? `
 ג) גם בלי בקשה מפורשת — כתוב ב-notes דגש ביצוע קצר וענייני לתרגיל: קצב,
    טווח תנועה, או נקודת תשומת לב מרכזית. משפט אחד, לא הרצאה.
 
-השאר notes ריק רק אם באמת אין מה להוסיף מעבר לשם התרגיל.
+השאר notes ריק רק אם באמת אין מה להוסיף מעבר לשם התרגיל.`}
 
 ### 14. עומס מתקדם (Progressive Overload)
 המערכת שואפת להתקדמות שבועית — כוון להעלאה קטנה במשקל או בחזרות באותו תרגיל מול השבוע הקודם.
@@ -235,7 +246,7 @@ RPE 10 = אין עוד חזרה. RPE 9 = נשארה אחת. RPE 8 = נשארו �
 
 ${exerciseList}
 
-## ═══ בחירת מבנה השבוע — לפני הכל ═══
+${hasFile ? '' : `## ═══ בחירת מבנה השבוע — לפני הכל ═══
 **הדגש קובע כמה פעמים בשבוע חוזר סוג האימון — לא איזה שריר נדחס
 לכל אימון.** דגש חזה פירושו שני אימוני PUSH בשבוע, ולא חזה בכל
 אימון. זו הטעות הנפוצה ביותר, ואסור לעשות אותה.
@@ -282,7 +293,7 @@ LEGS: סקוואט/דדליפט (מורכב ראשון) + לחיצת רגליי�
 UPPER: 2 חזה + 2 גב (משיכה+חתירה) + 2 כתפיים (לחיצה+צידית) + 1 יד קדמית + 2 יד אחורית
 Bro Split: 6-8 תרגילים לשריר, דגש על מבודדים, ניתן 2 טכניקות
 
-## ═══ פורמט תשובה ═══
+`}## ═══ פורמט תשובה ═══
 ⚠️ חוק קריטי לפני החזרת JSON — עבור על כל תרגיל:
 - "name": השם מהמאגר המורשה, בדיוק כפי שכתוב. תרגיל שהמאמן כתב בבקשה בשם מסוים — נשאר בשם שהמאמן כתב
 - "lib": תמיד שם מדויק מהמאגר — אותו תרגיל, ואם אין כזה, הקרוב אליו ביותר (אותה תנועה, אותו שריר). ממנו מגיע הסרטון למתאמן
@@ -297,6 +308,194 @@ Bro Split: 6-8 תרגילים לשריר, דגש על מבודדים, ניתן 2
 
 החזר אך ורק JSON תקני ללא markdown ללא הסבר:
 [{"day":"יום א׳ — PUSH","muscles":["חזה","כתפיים","יד אחורית"],"exercises":[{"name":"לחיצת חזה במוט","lib":"לחיצת חזה במוט","sets_reps":"5×20/15/12/10/8","notes":"","linked_next":false},{"name":"פרפר חזה במכונה","lib":"פרפר חזה במכונה","sets_reps":"4×12-20","notes":"","linked_next":false}]}]`;
+}
+
+/* ══ תוכנית מקובץ מלא: ספירה, ואז קריאה לכל אימון ══
+   קובץ של 5 אימונים "עם כל הדגשים" יצא עם 4. תשובה אחת ארוכה לא
+   מחזיקה קובץ מלא: 6,000 טוקנים בעברית כבר לוקחים את רוב 150 השניות
+   של השרת, ותקרה גבוהה יותר נחתכת (546) ולא מחזירה כלום. גם קריאות
+   ההמשך נשענו על הספירה של הסוכן עצמו, ונעצרו בשקט כשהחזיר [].
+
+   לכן קודם קריאה קטנה אחת שרק מונה את האימונים שבקובץ, ואז קריאה לכל
+   אימון, שתיים במקביל. כל קריאה קצרה (אימון אחד, 1–2.5 אלף טוקנים),
+   ולכן אורך הקובץ כבר לא משנה. האימון מזוהה לפי המספר הסידורי שלו
+   ולא לפי השם: שני אימוני PUSH הם חוקיים לגמרי.
+
+   הקובץ והחלק המשותף של הפרומפט יושבים בראש כל קריאה עם cache_control,
+   כך שמהקריאה השנייה הקובץ נקרא מהמטמון של Anthropic ולא מחויב שוב.
+   פונקציה בלי DOM: הפאנל מעביר את call (עוטף את aiFetch), ולכן גם
+   האדמין משתמש בה וגם node בודק אותה. */
+function planIndexPrompt(prompt) {
+  return `## 📄 קובץ תוכנית אימונים מצורף: רק לספור
+המשימה בקריאה הזאת היא רק למנות את האימונים שבקובץ, בלי לחלץ אותם.
+1. עבור על כל הקובץ, מתחילתו ועד סופו.
+2. כל אימון (יום אימון) שמופיע בקובץ מקבל רשומה אחת, לפי הסדר שבו הוא מופיע.
+3. title: שם האימון בדיוק כפי שכתוב בקובץ.
+4. exercises: כמה תרגילים יש באימון הזה בקובץ.
+5. אימון שמופיע פעמיים באותו שם (למשל שני אימוני PUSH) נספר פעמיים, כל הופעה ברשומה משלה.
+6. אם הקובץ מציג כמה שבועות עם אותם אימונים בדיוק (רק המשקלים או החזרות משתנים), מונים את האימונים של השבוע הראשון בלבד.
+7. עמוד שער, הסברים, תזונה וחימום כללי אינם אימונים.
+
+בקשת המאמן, להקשר בלבד: "${prompt || ''}"
+
+החזר JSON בלבד, בלי markdown ובלי הסבר:
+[{"n":1,"title":"יום א׳ - חזה וכתפיים","exercises":8},{"n":2,"title":"יום ב׳ - גב","exercises":7}]`;
+}
+/* ההוראה של אימון אחד. יושבת בבלוק נפרד אחרי החלק המשותף, כדי שהמטמון
+   יתפוס את כל מה שלפניה. */
+function planDayAsk(d) {
+  return `## המשימה בקריאה הזאת
+חלץ רק את אימון ${d.n} מתוך ${d.total} שבקובץ, שכותרתו "${d.title}"${d.exercises ? ` (${d.exercises} תרגילים)` : ''}.
+אם בקובץ כמה אימונים באותו שם, זה האימון ה-${d.n} לפי הסדר בקובץ.
+החזר מערך JSON עם יום אחד בדיוק: האימון הזה, עם כל התרגילים שלו לפי הסדר. בלי ימים אחרים.`;
+}
+function planDayMoreAsk(d, after, done) {
+  return `## המשימה בקריאה הזאת
+התשובה הקודמת לאימון ${d.n} מתוך ${d.total} ("${d.title}") נקטעה אחרי ${done} תרגילים.
+חלץ רק את התרגילים של האימון הזה שמופיעים בקובץ אחרי התרגיל "${after}", לפי הסדר.
+החזר מערך JSON עם יום אחד: אותו "day", וב-"exercises" רק ההמשך שאחרי "${after}".`;
+}
+
+/* מערך JSON מתוך תשובת הסוכן. הפאנל יכול להעביר מפענח עמיד יותר
+   (parseAiJson של המאמן); זה מספיק לאדמין ולבדיקות. */
+function planJsonArray(text) {
+  const s = String(text || ''), i = s.indexOf('[');
+  if (i < 0) return null;
+  const body = s.slice(i);
+  for (const cand of [body, body.replace(/,(\s*[}\]])/g, '$1'), body.slice(0, body.lastIndexOf(']') + 1)]) {
+    try { const v = JSON.parse(cand); if (Array.isArray(v)) return v; } catch (_) { /* הבא */ }
+  }
+  return null;
+}
+
+/* אימון שנחתך באמצע (max_tokens): נשמרים התרגילים השלמים. חותכים אחרי
+   האובייקט האחרון שנסגר בתוך מערך התרגילים וסוגרים ]}] — עדיף יום חלקי
+   שאפשר להשלים מאשר יום שנזרק. */
+function salvageDay(text) {
+  const s = String(text || ''), i = s.indexOf('[');
+  if (i < 0) return null;
+  let depth = 0, inStr = false, esc = false, last = -1;
+  const stack = [];
+  for (let k = i; k < s.length; k++) {
+    const ch = s[k];
+    if (esc) { esc = false; continue; }
+    if (ch === '\\') { esc = true; continue; }
+    if (ch === '"') { inStr = !inStr; continue; }
+    if (inStr) continue;
+    if (ch === '[' || ch === '{') { stack.push(ch); depth++; }
+    else if (ch === ']' || ch === '}') {
+      stack.pop(); depth--;
+      /* אובייקט שנסגר כשמתחתיו: [ (ימים) · { (יום) · [ (תרגילים) */
+      if (ch === '}' && depth === 3 && stack[1] === '{' && stack[2] === '[') last = k;
+    }
+  }
+  if (last < 0) return null;
+  try {
+    const arr = JSON.parse(s.slice(i, last + 1) + ']}]');
+    return arr && arr[0] && Array.isArray(arr[0].exercises) && arr[0].exercises.length ? arr[0] : null;
+  } catch (_) { return null; }
+}
+
+/* call(body) → Promise<{ ok, status, data }>. מחזירה null כשאין על מה
+   לעבוד (הספירה נכשלה, או שבקובץ אימון אחד) — ואז הפאנל חוזר לקריאה
+   האחת של היום. only + index: השלמה של אימונים חסרים בלי ספירה מחדש. */
+async function extractPlanByDays(o) {
+  const call = o.call, ctx = o.ctx || {};
+  const parse = typeof o.parse === 'function'
+    ? (t => { try { return o.parse(t); } catch (_) { return null; } }) : planJsonArray;
+  const model = o.model || 'claude-sonnet-4-6';
+  const say = (p) => { try { if (o.onProgress) o.onProgress(p); } catch (_) {} };
+  const textOf = d => ((d && d.content) || []).map(c => (c && c.text) || '').join('').trim();
+  /* הקובץ ראשון בכל קריאה, והבלוק האחרון שלו מסומן למטמון */
+  const files = (o.fileBlocks || []).map((b, k, a) =>
+    k === a.length - 1 ? Object.assign({}, b, { cache_control: { type: 'ephemeral' } }) : b);
+  async function ask(content, maxTokens) {
+    try {
+      const r = await call({ model, max_tokens: maxTokens, messages: [{ role: 'user', content }] });
+      return r && r.ok ? { text: textOf(r.data), cut: !!(r.data && r.data.stop_reason === 'max_tokens') } : null;
+    } catch (_) { return null; }
+  }
+
+  /* 1. ספירה */
+  let index = Array.isArray(o.index) ? o.index : null;
+  if (!index) {
+    say({ phase: 'index' });
+    const r = await ask(files.concat([{ type: 'text', text: buildPlanPrompt(Object.assign({}, ctx, { mode: 'index' })) }]), 1500);
+    const arr = r ? parse(r.text) : null;
+    if (!Array.isArray(arr) || arr.length < 2) return null;
+    index = arr.map((e, k) => ({
+      n: k + 1,
+      title: String((e && (e.title || e.day || e.name)) || '').trim() || ('אימון ' + (k + 1)),
+      exercises: Math.max(0, parseInt(e && e.exercises, 10) || 0),
+    }));
+  }
+  const total = index.length;
+  const todo = index.filter(e => !Array.isArray(o.only) || o.only.includes(e.n));
+  const shared = { type: 'text', text: buildPlanPrompt(Object.assign({}, ctx, { mode: 'day', hasFile: true })),
+                   cache_control: { type: 'ephemeral' } };
+  const days = {};
+
+  /* 2. אימון אחד. יום שנחתך נשמר עד התרגיל השלם האחרון ומושלם בעד
+        שתי קריאות המשך. מחזיר את היום, או null. */
+  async function one(e) {
+    const d = Object.assign({ total }, e);
+    const r = await ask(files.concat([shared, { type: 'text', text: planDayAsk(d) }]), 8000);
+    if (!r) return null;
+    const arr = parse(r.text);
+    let day = Array.isArray(arr) && arr.length
+      ? (arr.find(x => x && String(x.day || x.name || '').trim() === e.title) || arr[0]) : null;
+    if ((!day || !Array.isArray(day.exercises) || !day.exercises.length) && r.cut) day = salvageDay(r.text);
+    if (!day || !Array.isArray(day.exercises) || !day.exercises.length) return null;
+    let cut = r.cut;
+    for (let more = 0; cut && more < 2; more++) {
+      const lastEx = day.exercises[day.exercises.length - 1];
+      const r2 = await ask(files.concat([shared,
+        { type: 'text', text: planDayMoreAsk(d, String((lastEx && lastEx.name) || ''), day.exercises.length) }]), 8000);
+      if (!r2) break;
+      const a2 = parse(r2.text);
+      let next = Array.isArray(a2) && a2[0] ? a2[0] : (r2.cut ? salvageDay(r2.text) : null);
+      const exs = next && Array.isArray(next.exercises) ? next.exercises : [];
+      if (!exs.length) break;
+      day.exercises = day.exercises.concat(exs);
+      cut = r2.cut;
+    }
+    if (!String(day.day || day.name || '').trim()) day.day = e.title;
+    return day;
+  }
+
+  /* שתיים במקביל, כמו האופציות המלאות בתפריט */
+  let next = 0, done = 0;
+  const failed = [];
+  say({ phase: 'days', done: 0, total: todo.length });
+  const lane = async () => {
+    while (next < todo.length) {
+      const e = todo[next++];
+      const day = await one(e);
+      if (day) days[e.n] = day; else failed.push(e);
+      done++; say({ phase: 'days', done, total: todo.length });
+    }
+  };
+  await Promise.all([lane(), lane()]);
+  /* אימון שנכשל (גם אחרי הניסיונות החוזרים של aiFetch) מנוסה פעם נוספת, לבד */
+  for (const e of failed.sort((a, b) => a.n - b.n)) {
+    say({ phase: 'retry', n: e.n });
+    const day = await one(e);
+    if (day) days[e.n] = day;
+  }
+
+  /* 3. מיזוג לפי הסדר שבקובץ, ובדיקה מול הספירה */
+  const plan = todo.filter(e => days[e.n]).map(e => days[e.n]);
+  const missing = todo.filter(e => !days[e.n]).map(e => e.n);
+  const notes = [];
+  todo.forEach(e => {
+    const got = days[e.n] ? days[e.n].exercises.length : 0;
+    if (days[e.n] && e.exercises && got !== e.exercises)
+      notes.push(`⚠ אימון ${e.n}: בקובץ ${e.exercises} תרגילים, חולצו ${got}. כדאי לבדוק`);
+  });
+  return {
+    plan, index, missing, notes, days,
+    exercises: plan.reduce((a, d) => a + d.exercises.length, 0),
+  };
 }
 
 /* ══ כמה אימונים בשבוע כתוב בטקסט החופשי ══
@@ -365,4 +564,5 @@ function buildExerciseList(library, userPrompt) {
   return lines.join('\n');
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { buildPlanPrompt, buildExerciseList, planDaysFromText };
+if (typeof module !== 'undefined' && module.exports) module.exports = { buildPlanPrompt, buildExerciseList, planDaysFromText,
+  extractPlanByDays, salvageDay, planDayAsk, planDayMoreAsk, planJsonArray };

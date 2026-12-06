@@ -3482,6 +3482,40 @@
         ? `\n\n## תבנית ברירת מחדל — חובה לפעול לפיה:\n${defaultTmpl}` +
           (daysWanted ? `\n(מספר האימונים שנבחר, ${daysWanted}, גובר על מספר הימים בתבנית. אם בתבנית מספר ימים אחר — התאם אותה ל-${daysWanted} ימים.)` : '')
         : '';
+      /* קובץ: אותו מסלול של פאנל המאמן (plan-prompt.js) — ספירת האימונים
+         שבקובץ ואז קריאה לכל אימון. null = הקריאה האחת של היום, למטה. */
+      const run = (_pendingPlanFile && typeof extractPlanByDays === 'function') ? await extractPlanByDays({
+        fileBlocks: [_pendingPlanFile],
+        ctx: { prompt, exerciseList: typeof buildExerciseList === 'function' ? buildExerciseList(exerciseLibrary, prompt) : '', isPL: false },
+        call: async body => {
+          const r = await aiFetch('', { method: 'POST', body: JSON.stringify(body) });
+          let data = null; try { data = await r.json(); } catch (_) {}
+          return { ok: r.ok, status: r.status, data };
+        },
+        onProgress: p => { statusEl.textContent = p.phase === 'days' ? `מחלץ אימונים: ${p.done} מתוך ${p.total}…` : 'קורא את הקובץ…'; },
+      }) : null;
+      if (run && run.plan.length) {
+        trainingPlan = run.plan.map(day => ({
+          ...day,
+          name: day.name || day.day || '',
+          exercises: (day.exercises || []).map(ex => ({
+            name:        ex.name        || '',
+            sets:        parseSetsToArray(ex.sets || ex.sets_reps),
+            description: ex.description || ex.notes     || '',
+            video_url:   ex.video_url   || '',
+            rest_time:   ex.rest_time   || 90,
+          }))
+        }));
+        renderTrainingEditor();
+        const total = run.index.length, got = run.plan.length;
+        const miss = run.missing.map(n => 'אימון ' + n + ' (' + ((run.index.find(e => e.n === n) || {}).title || '') + ')');
+        statusEl.style.color = miss.length ? '#ff7070' : run.notes.length ? '#ffb020' : '#70dd70';
+        statusEl.textContent = (miss.length ? `⚠ ${got} מתוך ${total} אימונים מהקובץ · לא חולצו: ${miss.join(', ')} · אפשר לבנות שוב`
+          : `✓ ${got} מתוך ${total} אימונים מהקובץ · ${run.exercises} תרגילים · בדוק ושמור`) +
+          (run.notes.length ? ' · ' + run.notes.join(' · ') : '');
+        btn.disabled = false; btn.textContent = '✨ צור תוכנית';
+        return;
+      }
       const res = await aiFetch('', {
         method: 'POST',
         headers: { 'Content-Type':'application/json','x-api-key':CLAUDE_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true' },
