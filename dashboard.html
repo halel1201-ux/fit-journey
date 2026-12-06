@@ -475,26 +475,38 @@
     .food-log-macros { font-size:0.75rem; color:var(--muted); margin-top:1px; }
     .btn-del-food { background:none; border:none; color:#555; cursor:pointer; font-size:0.85rem; padding:2px 6px; border-radius:4px; flex-shrink:0; }
     .btn-del-food:hover { color:#ff7070; background:rgba(255,60,60,0.1); }
-    /* ── 🔀 בחירת מקור בתוך ארוחה ──
-       שורות לכל הרוחב ולא גלולות: שמות מזון בעברית ארוכים, ו-2–4 שורות
-       נכנסות בכל טלפון. הנבחר מסומן בווי ובמסגרת, לא בצבע בלבד. */
-    .mc-slot { margin:10px 0 12px; }
-    .mc-slot-h { display:flex; align-items:center; gap:7px; font-size:0.78rem; font-weight:900; color:#eee; margin-bottom:6px; }
-    .mc-slot-h i { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
-    .mc-slot-h span { font-weight:400; color:#8a8f95; }
-    .mc-list { display:flex; flex-direction:column; gap:6px; }
-    .mc-opt { display:block; width:100%; min-height:48px; padding:9px 12px; border-radius:12px; text-align:right; cursor:pointer; font-family:'Heebo',sans-serif; color:#ddd; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); transition:background .2s,border-color .2s; }
-    .mc-opt.on { background:rgba(var(--orange-rgb,255,107,0),0.12); border-color:var(--orange); }
-    .mc-opt:disabled { cursor:default; }
-    .mc-opt:disabled:not(.on) { opacity:0.4; }
-    .mc-r1 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
-    .mc-r1 b { font-size:0.88rem; font-weight:800; color:#fff; min-width:0; }
-    .mc-opt.on .mc-r1 b { color:var(--orange); }
-    .mc-q { font-size:0.76rem; color:#bbb; white-space:nowrap; flex-shrink:0; }
-    .mc-r2 { display:block; font-size:0.72rem; color:#8a8f95; margin-top:3px; }
-    .mc-d { color:#f0a24b; font-weight:800; }
-    .mc-d.less { color:#8a8f95; font-weight:700; }
     .mc-note { color:#8a8f95; font-size:0.7rem; }
+    /* ── טבלת אריחים: שורה לכל מאקרו, אריח לכל מקור ──
+       בחירה אחת בכל שורה במקום רשימה ארוכה לכל הרוחב. 1–4 אריחים בשורה,
+       ובטלפון של 390 ארבעה אריחים נכנסים ברוחב של כ-78 פיקסלים. הנבחר
+       מסומן בווי ובמסגרת בצבע המאמן, לא בצבע בלבד. */
+    .mc-tbl { margin:4px 0 6px; }
+    .mc-hint { font-size:0.72rem; color:#8a8f95; margin:0 0 8px; line-height:1.45; }
+    .mc-row { margin:0 0 11px; }
+    .mc-row-h { display:flex; align-items:baseline; gap:7px; font-size:0.8rem; font-weight:900; color:#eee; margin-bottom:6px; }
+    .mc-row-h i { width:9px; height:9px; border-radius:50%; flex-shrink:0; align-self:center; }
+    .mc-row-v { margin-inline-start:auto; font-size:0.74rem; font-weight:700; color:#9a9fa5; white-space:nowrap; }
+    .mc-row-v.ok { color:#4ade80; }
+    .mc-row-v.warn { color:#f0b429; }
+    .mc-tiles { display:grid; grid-template-columns:repeat(var(--n,3), minmax(0,1fr)); gap:6px; }
+    .mc-tile { min-height:64px; padding:7px 4px 6px; border-radius:12px; cursor:pointer; font-family:'Heebo',sans-serif; color:#ddd;
+      background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.11); display:flex; flex-direction:column; align-items:center;
+      justify-content:center; gap:2px; text-align:center; min-width:0; transition:background .2s,border-color .2s; }
+    .mc-tile.on { background:rgba(var(--orange-rgb,255,107,0),0.13); border-color:var(--orange); box-shadow:0 0 0 1px var(--orange) inset; }
+    .mc-tile:disabled { cursor:default; }
+    .mc-tile:disabled:not(.on) { opacity:0.38; }
+    .mc-t1 { font-size:0.74rem; font-weight:800; line-height:1.25; color:#fff; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+      overflow:hidden; overflow-wrap:anywhere; max-width:100%; }
+    .mc-tile.on .mc-t1 { color:var(--orange); }
+    .mc-t2 { font-size:0.8rem; font-weight:900; color:#fff; line-height:1.2; }
+    .mc-tile.zero .mc-t2 { font-size:0.72rem; font-weight:800; color:#8a8f95; }
+    .mc-t3 { font-size:0.64rem; color:#8a8f95; line-height:1.2; }
+    .mc-t3.d { color:#f0a24b; font-weight:800; }
+    .mc-row-note { font-size:0.7rem; color:#8a8f95; margin-top:5px; }
+    .mc-extra-h { font-size:0.72rem; font-weight:800; color:#9a9fa5; margin:4px 0 0; }
+    .mc-warn { margin:4px 0 2px; padding:8px 10px; border-radius:10px; font-size:0.74rem; line-height:1.45; color:#f6c768;
+      background:rgba(240,180,41,0.08); border:1px solid rgba(240,180,41,0.35); }
+    @media (max-width:349px) { .mc-tiles[data-n="4"] { grid-template-columns:repeat(2, minmax(0,1fr)); } }
     /* ── פירוט תזונתי (מעקב "הערכים שלי") ── */
     .nbd { background:#0c0d0f; border:1px solid rgba(var(--orange-rgb,255,107,0),0.55); border-radius:18px; margin:0 0 14px; overflow:hidden; }
     .nbd-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:13px 14px 10px; background:rgba(255,255,255,0.025); border-bottom:1px solid rgba(255,255,255,0.06); }
@@ -5851,28 +5863,106 @@ ${foodList || 'אין פריטים'}
     try { localStorage.setItem('fj_src_' + currentEmail, JSON.stringify(p)); } catch (e) {}
     renderNutriBody();
   }
-  /* הקבוצה בחלון הארוחה. כל מקור מציג את הכמות והקלוריות שלו; מקור
-     שמביא הרבה יותר קלוריות או שומן מהראשון (שניצל, סלמון) מציג את
-     ההפרש — רק החלבון משתווה, ואת השאר המתאמן צריך לראות. */
-  function srcSlotHtml(mi, ii, slot, locked) {
-    const { srcs, sel, role } = slot, base = srcs[0], he = MC.ROLE_HE[role];
-    const signed = (v, u) => '<span dir="ltr">' + (v > 0 ? '+' : '−') + Math.abs(v) + (u || '') + '</span>';
-    const rows = srcs.map((s, si) => {
-      const on = si === sel;
+  /* ══ טבלת האריחים ══
+     אותו ציור לכל ארוחה שיש בה בחירת מקור; רק מקור הכמויות שונה: בארוחה
+     רגילה — הכמויות השקולות שהמאמן אישר, ובארוחה גמישה — הפותר (MC.flexSolve),
+     שמחשב את הגרמים לפי הצירוף כולו.
+     rows: [{ role, ii, head, headCls, note, tiles: [{ si, name, qty, sub, subCls, on, zero }] }] */
+  function srcTableHtml(mi, rows, o) {
+    const short = (window.MC && MC.shortName) || (x => x);
+    return '<div class="mc-tbl">' + (o.hint ? '<div class="mc-hint">' + o.hint + '</div>' : '') +
+      rows.map(r => '<div class="mc-row" role="group" aria-label="' + MC.ROLE_HE[r.role] + '">' +
+        '<div class="mc-row-h"><i style="background:' + SRC_DOT[r.role] + '"></i>' + MC.ROLE_HE[r.role] +
+          (r.head ? '<span class="mc-row-v ' + (r.headCls || '') + '">' + r.head + '</span>' : '') + '</div>' +
+        '<div class="mc-tiles" style="--n:' + r.tiles.length + '" data-n="' + r.tiles.length + '">' + r.tiles.map(t =>
+          '<button class="mc-tile' + (t.on ? ' on' : '') + (t.zero ? ' zero' : '') + '" ' + (o.locked ? 'disabled ' : '') +
+            'aria-pressed="' + !!t.on + '" aria-label="' + esc(t.name) + ', ' + esc(t.zero ? 'לא נדרש' : t.qty + (t.sub && !t.subCls ? ' ' + t.sub : '')) + '" ' +
+            'onclick="pickSource(' + mi + ',' + r.ii + ',' + t.si + ')">' +
+            '<span class="mc-t1">' + (t.on ? '✓ ' : '') + esc(short(t.name)) + '</span>' +
+            '<span class="mc-t2">' + (t.zero ? 'לא נדרש' : esc(t.qty)) + '</span>' +
+            (t.sub && !t.zero ? '<span class="mc-t3' + (t.subCls ? ' ' + t.subCls : '') + '">' + t.sub + '</span>' : '') +
+          '</button>').join('') + '</div>' +
+        (r.note ? '<div class="mc-row-note">' + r.note + '</div>' : '') +
+      '</div>').join('') + (o.after || '') + '</div>';
+  }
+  /* "1.5 כפות (15 גרם)" → האריח: "1.5 כפות" בשורה אחת והגרמים מתחת */
+  function tileQty(q) {
+    const m = String(q || '').match(/^(.+?)\s*\((\d+(?:\.\d+)?)\s*גרם\)\s*$/);
+    return m ? [m[1], m[2] + ' גרם'] : [String(q || ''), ''];
+  }
+  /* שורת אריחים של ארוחה רגילה: הכמויות השמורות, וההפרש בקלוריות מול
+     המקור הראשון כשהוא גדול (שניצל במקום חזה עוף) */
+  function regularSrcRow(r) {
+    const { srcs, sel, role } = r.slot, base = srcs[0];
+    return { role, ii: r.ii, tiles: srcs.map((s, si) => {
+      const [qty, g] = tileQty(s.quantity);
       const dk = Math.round((+s.calories || 0) - (+base.calories || 0));
-      const df = Math.round((+s.fat || 0) - (+base.fat || 0));
       const big = si > 0 && Math.abs(dk) >= Math.max(25, 0.1 * (+base.calories || 0));
-      const delta = big ? ` · <span class="mc-d${dk < 0 ? ' less' : ''}">${signed(dk)} קק"ל` +
-        (Math.abs(df) >= 3 ? ` · ${signed(df, 'g')} שומן` : '') + '</span>' : '';
-      return `<button class="mc-opt${on ? ' on' : ''}" ${locked ? 'disabled' : ''} aria-pressed="${on}" onclick="pickSource(${mi},${ii},${si})">
-          <span class="mc-r1"><b>${on ? '✓ ' : ''}${esc(s.food)}</b><span class="mc-q">${esc(s.quantity || '')}</span></span>
-          <span class="mc-r2">${Math.round(+s.calories || 0)} קק"ל · ${he} ${Math.round(+s[role] || 0)}g${delta}</span>
-        </button>`;
-    }).join('');
-    return `<div class="mc-slot">
-        <div class="mc-slot-h"><i style="background:${SRC_DOT[role]}"></i>${he}<span>· ${locked ? 'מה שנאכל' : 'מקור אחד לבחירה'}</span></div>
-        <div class="mc-list">${rows}</div>
-      </div>`;
+      return { si, name: s.food, qty: qty || '—', on: si === sel,
+        sub: big ? '<span dir="ltr">' + (dk > 0 ? '+' : '−') + Math.abs(dk) + '</span> קק"ל' : g,
+        subCls: big ? 'd' : '' };
+    }) };
+  }
+  /* ── ארוחה גמישה אצל המתאמן ──
+     הבחירה לכל שורה נשמרת כמו בבחירת המקור (srcPrefs, לפי שם). שורה עם
+     מקור אחד כבר בחורה. אחרי "אכלתי" הבחירה נגזרת מהיומן: שורה שאין לה
+     שורת יומן היא "לא נדרש" באותו צירוף. */
+  const isFlexMeal = meal => !!(window.MC && MC.isFlex && MC.isFlex(meal));
+  function flexView(meal, logRows) {
+    const fr = MC.flexRows(meal), prefs = srcPrefs(), sel = {}, picks = {};
+    let missing = null;
+    const lr = logRows ? logRows.slice() : null;
+    fr.rows.forEach(r => {
+      const k = lr ? MC.pickFromLogs(r.item, lr)
+        : r.srcs.length === 1 ? 0 : MC.pickIndex(r.item, prefs[MC.prefKey(meal, r.item)]);
+      sel[r.role] = k; picks[r.role] = Math.max(0, k);
+      if (!lr && k < 0 && !missing) missing = r.role;
+    });
+    return { fr, sel, picks, missing, res: MC.flexSolve(meal, picks) };
+  }
+  const nf = v => { const r = Math.round((+v || 0) * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
+  function flexTableHtml(mi, meal, fv, logRows) {
+    const { fr, sel, picks, res } = fv, t = res.t || {};
+    const short = MC.shortName || (x => x);
+    const logged = !!logRows;
+    /* אחרי הסימון: הסכומים והגרמים מהיומן, כמו שנרשמו */
+    const tot = logged ? logRows.reduce((a, l) => ({ protein: a.protein + (+l.protein || 0), carbs: a.carbs + (+l.carbs || 0), fat: a.fat + (+l.fat || 0) }),
+      { protein: 0, carbs: 0, fat: 0 }) : res.total;
+    const stOf = m => { const rg = t[m]; if (!Array.isArray(rg)) return ''; return tot[m] < rg[0] - 0.5 ? 'low' : tot[m] > rg[1] + 0.5 ? 'high' : 'ok'; };
+    const rows = fr.rows.map((r, i) => {
+      const range = Array.isArray(t[r.role]) ? t[r.role] : null, st = stOf(r.role);
+      /* טווח בתוך dir=ltr: המקף הוא תו ניטרלי, ובלי זה "35–45" מוצג "45–35" */
+      const head = nf(tot[r.role]) + ' ג׳' + (range ? ' · <span dir="ltr">' + range[0] + '–' + range[1] + '</span>' +
+        (st === 'ok' ? ' ✓' : st === 'high' ? ' · מעל הטווח' : ' · מתחת לטווח') : '');
+      const tiles = r.srcs.map((s, si) => {
+        let x;
+        if (logged) {
+          const l = si === sel[r.role] ? (logRows || []).find(z => z.food_name === s.food) : null;
+          x = { quantity: l ? Math.round(+l.grams || 0) + ' גרם' : '', zero: false };
+        } else x = si === picks[r.role] ? res.rows[i] : MC.flexSolve(meal, Object.assign({}, picks, { [r.role]: si })).rows[i];
+        const [qty, g] = tileQty(x.quantity);
+        return { si, name: s.food, qty, sub: g, on: si === sel[r.role], zero: !!x.zero };
+      });
+      /* המקור שנבחר לא נדרש בצירוף הזה: אומרים מאיפה המאקרו כבר מגיע */
+      let note = '';
+      const cur = res.rows[i];
+      if (logged && sel[r.role] < 0) note = 'לא נדרש בארוחה הזו';
+      else if (cur && cur.zero) {
+        const from = res.rows.filter((x, j) => j !== i && !x.zero).sort((a, b) => (+b[r.role] || 0) - (+a[r.role] || 0))[0];
+        note = 'לא נדרש' + (from ? ' · ה' + MC.ROLE_HE[r.role] + ' כבר מגיע מ' + esc(short(from.food)) : '');
+      }
+      return { role: r.role, ii: r.ii, tiles, note, head, headCls: range ? (st === 'ok' ? 'ok' : 'warn') : '' };
+    });
+    /* צירוף שלא נכנס בטווחים: מותר לאכול אותו, והמתאמן רואה את זה (ברירת המחדל לשאלה 3) */
+    const out = Object.keys(res.status).filter(m => res.status[m] !== 'ok');
+    const warn = !logged && out.length ? '<div class="mc-warn">⚠ בצירוף הזה ' + out.map(m => MC.ROLE_HE[m] + ' ' + nf(res.total[m]) +
+      ' ג׳ (הטווח <span dir="ltr">' + t[m][0] + '–' + t[m][1] + '</span>)').join(', ') + '. אפשר לאכול אותו, או לבחור מקור אחר בשורה.</div>' : '';
+    const extras = res.extras.length ? '<div class="mc-extra-h">ובנוסף</div>' + res.extras.map(e =>
+      '<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:0.82rem;border-bottom:1px solid rgba(255,255,255,0.04);">' +
+      '<span>' + esc(e.food) + ' <span style="color:var(--muted);font-size:0.76rem;">' + esc(e.quantity) + '</span></span>' +
+      '<span style="color:var(--muted);font-size:0.74rem;white-space:nowrap;">' + Math.round(e.calories) + ' קק"ל</span></div>').join('') : '';
+    return srcTableHtml(mi, rows, { locked: logged, after: warn + extras,
+      hint: logged ? 'מה שנאכל בארוחה הזו' : 'בוחרים מקור אחד בכל שורה. הכמויות מתעדכנות לפי הצירוף שבחרת.' });
   }
 
   /* ══ פירוט תזונתי — כרטיס לכל ארוחה שנרשמה, ולסיכום היום ══
@@ -6133,16 +6223,9 @@ ${foodList || 'אין פריטים'}
            ולפני שנבחר מקור הסכומים לפי המקור הראשון (srcMissing = התפקיד
            של הקבוצה הראשונה שעוד לא נבחרה) */
         const srcLogRows = isLogged ? (foodLogs || []).filter(l => l.meal_type === PLAN_PREFIX + meal.meal) : null;
-        let srcAny = false, srcMissing = null;
-        const itemsHtml = items.map((item, ii) => {
-          const slot = srcSlot(meal, item, srcLogRows);
-          if (slot) {
-            srcAny = true;
-            if (slot.sel < 0 && !srcMissing) srcMissing = slot.role;
-            const s = slot.srcs[slot.sel >= 0 ? slot.sel : 0];
-            tot.cal += +s.calories || 0; tot.p += +s.protein || 0; tot.c += +s.carbs || 0; tot.f += +s.fat || 0;
-            return srcSlotHtml(mi, ii, slot, isLogged);
-          }
+        let srcAny = false, srcMissing = null, flexOut = false;
+        /* שורה רגילה (פריט בלי בחירת מקור), כמו שהייתה */
+        const plainRow = (item, ii) => {
           const alt = altChoices[`${mi}_${ii}`];
           const dName = alt ? alt.name : (item.food||'');
           const dQty  = alt ? `${alt.grams}g` : (item.quantity||'');
@@ -6184,7 +6267,38 @@ ${foodList || 'אין פריטים'}
             </div>
             ${altPanelHtml}
           </div>`;
-        }).join('');
+        };
+        let itemsHtml = '';
+        if (isFlexMeal(meal)) {
+          /* 🎯 ארוחה גמישה: הסכום מהפותר לפי הבחירה (או מהיומן אחרי הסימון).
+             את האריחים — כל אחד עם הכמות שלו בצירוף — מציירים רק לארוחה הפתוחה */
+          const fv = flexView(meal, srcLogRows);
+          srcAny = true; srcMissing = fv.missing; flexOut = !fv.res.ok;
+          if (isLogged) tot = srcLogRows.reduce((a, l) => ({ cal: a.cal + (+l.calories || 0), p: a.p + (+l.protein || 0), c: a.c + (+l.carbs || 0), f: a.f + (+l.fat || 0) }), tot);
+          else tot = { cal: fv.res.total.calories, p: fv.res.total.protein, c: fv.res.total.carbs, f: fv.res.total.fat };
+          if (openMealIdx === mi) itemsHtml = flexTableHtml(mi, meal, fv, srcLogRows);
+        } else {
+          /* 🔀 קבוצות בחירת מקור: שורה לכל מאקרו בטבלת האריחים (חלבון, פחמימה,
+             שומן), ומתחתיה שאר הפריטים. הסדר של הקריאה ל-srcSlot נשאר סדר
+             הפריטים, כי היא צורכת את שורות היומן */
+          const srcRows = [], plain = [];
+          items.forEach((item, ii) => {
+            const slot = srcSlot(meal, item, srcLogRows);
+            if (!slot) { plain.push(plainRow(item, ii)); return; }
+            srcAny = true;
+            if (slot.sel < 0 && !srcMissing) srcMissing = slot.role;
+            const s = slot.srcs[slot.sel >= 0 ? slot.sel : 0];
+            tot.cal += +s.calories || 0; tot.p += +s.protein || 0; tot.c += +s.carbs || 0; tot.f += +s.fat || 0;
+            srcRows.push({ role: slot.role, ii, slot });
+          });
+          const ord = r => MC.ROLES.indexOf(r.role);
+          srcRows.sort((a, b) => ord(a) - ord(b) || a.ii - b.ii);
+          itemsHtml = srcRows.length
+            ? srcTableHtml(mi, srcRows.map(regularSrcRow), { locked: isLogged,
+                hint: isLogged ? 'מה שנאכל בארוחה הזו' : 'בוחרים מקור אחד בכל שורה. הכמויות כבר שקולות.',
+                after: plain.length ? '<div class="mc-extra-h">ובנוסף</div>' + plain.join('') : '' })
+            : plain.join('');
+        }
         /* התפריט נפתח כרשימת ארוחות בלבד. לחיצה על ארוחה פותחת אותה
            ומראה את האופציות שלה; ארוחה עם אופציה אחת נפתחת ישר לתוכן
            ולכפתור הסימון. כך המסך הראשון קצר וניתן לסריקה במבט אחד,
@@ -6197,7 +6311,7 @@ ${foodList || 'אין פריטים'}
         /* כל מה שחושב כאן נשמר, כדי שהחלון ייבנה מאותו חישוב בדיוק —
            כולל חלופות שהמתאמן בחר ברמת הפריט. חישוב שני היה יכול
            להיפרד מהאריח ולהציג מספרים שונים באותו מסך. */
-        _mealCards[mi] = { meal, mi, isLogged, vars, pickKey, picked, hasChosen, tot, itemsHtml, pickedLabel, srcAny, srcMissing };
+        _mealCards[mi] = { meal, mi, isLogged, vars, pickKey, picked, hasChosen, tot, itemsHtml, pickedLabel, srcAny, srcMissing, flexOut };
         _mealShown.push(mi);
 
         const ic = mealIcon(meal.meal);
@@ -6495,6 +6609,9 @@ ${foodList || 'אין פריטים'}
         '</div>' +
       '</div>';
     document.body.appendChild(wrap);
+    /* "מכין תמונה…" נשאר 4 שניות ומסתיר את הכפתורים — התמונה כבר כאן */
+    const toastEl = document.getElementById('dash-toast');
+    if (toastEl) { clearTimeout(toastEl._timer); toastEl.style.opacity = '0'; }
     const share = document.getElementById('sp-share');
     if (share) share.onclick = () => {
       /* השיתוף קודם להעתקת התיוג: באייפון כתיבה ללוח לפני navigator.share
@@ -6550,6 +6667,7 @@ ${foodList || 'אין פריטים'}
     const c = _mealCards[openMealIdx];
     if (!c) return '';
     const { meal, mi, isLogged, vars, pickKey, picked, hasChosen, tot, itemsHtml, srcAny, srcMissing } = c;
+    const flex = isFlexMeal(meal);
     /* ארוחה עם קבוצות מקור ובלי אופציות: הקבוצות הן הבחירה, ולכן אין
        כפתור "אופציה 1" יחיד ואין הזמנה לאופציה 2. עם אופציות — קודם
        האופציה, ואז המקורות שבתוכה. */
@@ -6586,7 +6704,8 @@ ${foodList || 'אין פריטים'}
        כאן מוצגת אפשרות שנייה שאינה ניתנת לבחירה: היא מסבירה למה אין
        עוד, ומזמינה לפנות למאמן. המסגרת מקווקוות כדי שיהיה ברור מיד
        שזו הזמנה ולא אפשרות אמיתית. */
-    const inviteHtml = (vars.length || srcAny) ? '' :
+    /* ארוחה קבועה: המאמן קבע אותה כך בכוונה, ואין הזמנה לאופציה נוספת */
+    const inviteHtml = (vars.length || srcAny || meal.mode === 'fixed') ? '' :
       '<button onclick="closeMealOptions();openChat(\'private\')"' +
       ' style="width:100%;text-align:right;cursor:pointer;font-family:Heebo,sans-serif;' +
       ' margin-bottom:8px;padding:11px 13px;border-radius:12px;min-height:44px;' +
@@ -6603,13 +6722,13 @@ ${foodList || 'אין פריטים'}
         <div onclick="event.stopPropagation()"
           style="width:100%;max-width:420px;max-height:86vh;overflow-y:auto;
             background:#141414;border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:18px;
-            padding:16px 16px calc(16px + var(--sab,0px));">
+            padding:14px 12px calc(14px + var(--sab,0px));">
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
             <div>
               <div style="font-size:1.35rem;line-height:1;">${mealIcon(meal.meal)}</div>
               <div style="font-weight:900;font-size:1rem;color:var(--orange);margin-top:4px;">${esc(meal.meal)}</div>
-              <div style="font-size:0.74rem;color:#999;">${!srcAny ? 'בחר אפשרות אחת'
-                : vars.length ? 'בוחרים אפשרות, ואז מקור אחד מכל קבוצה' : 'בוחרים מקור אחד מכל קבוצה'}</div>
+              <div style="font-size:0.74rem;color:#999;">${!srcAny ? (meal.mode === 'fixed' && vars.length ? 'ארוחה קבועה · בחר אחת מהשתיים' : 'בחר אפשרות אחת')
+                : flex ? 'ארוחה גמישה · מקור אחד בכל שורה' : vars.length ? 'בוחרים אפשרות, ואז מקור אחד בכל שורה' : 'בוחרים מקור אחד בכל שורה'}</div>
             </div>
             <button onclick="closeMealOptions()" aria-label="סגור"
               style="flex-shrink:0;width:36px;height:36px;border-radius:10px;cursor:pointer;
@@ -6626,7 +6745,7 @@ ${foodList || 'אין פריטים'}
               <span>חלבון: <strong style="color:var(--white)">${Math.round(tot.p)}g</strong></span>
               <span>פחמימה: <strong style="color:var(--white)">${Math.round(tot.c)}g</strong></span>
               <span>שומן: <strong style="color:var(--white)">${Math.round(tot.f)}g</strong></span>
-              ${srcMissing && !isLogged ? '<span class="mc-note">הסכום לפי המקור הראשון בכל קבוצה</span>' : ''}
+              ${srcMissing && !isLogged ? '<span class="mc-note">הסכום לפי המקור הראשון בכל שורה</span>' : ''}
             </div>
           </div>
 
@@ -6771,6 +6890,23 @@ ${foodList || 'אין פריטים'}
     /* 🔀 קבוצת מקור נרשמת כמקור שנבחר: השם, הגרמים והערכים שלו. בלי
        בחירה לא רושמים — הכפתור חסום ממילא, וזו רק הגנה. */
     let _srcMissing = null;
+    /* 🎯 ארוחה גמישה: שורה לכל מקור שנבחר, בגרמים שהפותר נתן לצירוף הזה.
+       מקור שיצא 0 לא נרשם; שאר הפריטים נרשמים כמו היום. */
+    if (isFlexMeal(meal)) {
+      const fv = flexView(meal, null);
+      if (fv.missing) { showDashToast('קודם בוחרים מקור ' + MC.ROLE_HE[fv.missing]); return; }
+      const rows = MC.flexLogRows(meal, fv.picks).map(r => Object.assign({ client_email: currentEmail, log_date: today, meal_type: mealKey }, r));
+      if (!rows.length) return;
+      _mealLogBusy = true;
+      const { data, error } = await sb.from('food_logs').insert(rows).select();
+      _mealLogBusy = false;
+      if (error) { console.error(error); return; }
+      foodLogs = [...(foodLogs || []), ...(data || [])];
+      openMealIdx = null;
+      renderNutriBody();
+      showDashToast(`${meal.meal} נאכלה`);
+      return;
+    }
     const inserts = _items.map((item,ii) => {
       const slot = srcSlot(meal, item, null);
       if (slot) {
