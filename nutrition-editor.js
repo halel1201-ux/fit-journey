@@ -1580,7 +1580,7 @@
       if (m.mode === 'fixed') delete m.mode;
       MC.flexFromMeal(m, 12, srcLookup, kosherFn());
       renderNutritionEditor(); nutriTouched();
-      srcSay('✓ הארוחה גמישה · הטווחים נקבעו לפי הסכומים שלה, ±12%', 'ok');
+      srcSay('✓ הארוחה גמישה · הטווחים נקבעו לפי הסכומים שלה, 12% לכל צד', 'ok');
       return;
     }
     if (mode === 'fixed') {
@@ -1694,7 +1694,7 @@
     let n = 0;
     cand.forEach(m => { if ((m.variants || []).length && !ok) return; MC.flexFromMeal(m, 12, srcLookup, kosherFn()); n++; });
     renderNutritionEditor(); nutriTouched();
-    srcSay(`✓ ${n} ארוחות גמישות · הטווחים לפי הסכומים של כל ארוחה, ±12%`, 'ok');
+    srcSay(`✓ ${n} ארוחות גמישות · הטווחים לפי הסכומים של כל ארוחה, 12% לכל צד`, 'ok');
   }
 
   /* ── בדיקת הצירופים ── 300ms אחרי שינוי: כל הצירופים של כל ארוחה גמישה
