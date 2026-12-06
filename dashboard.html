@@ -5898,7 +5898,7 @@ ${foodList || 'אין פריטים'}
       const [qty, g] = tileQty(s.quantity);
       const dk = Math.round((+s.calories || 0) - (+base.calories || 0));
       const big = si > 0 && Math.abs(dk) >= Math.max(25, 0.1 * (+base.calories || 0));
-      return { si, name: s.food, qty: qty || '—', on: si === sel,
+      return { si, name: s.food, qty: qty || '', on: si === sel,
         sub: big ? '<span dir="ltr">' + (dk > 0 ? '+' : '−') + Math.abs(dk) + '</span> קק"ל' : g,
         subCls: big ? 'd' : '' };
     }) };
