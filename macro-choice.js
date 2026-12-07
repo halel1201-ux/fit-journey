@@ -471,15 +471,19 @@
     const n = c.unit.n === 0.5 ? 'חצי' : String(c.unit.n);
     return n + ' ' + pluralUnit(c.unit.name, c.unit.n) + ' (' + c.g + ' גרם)';
   }
-  function solveMeal(t, picks, fixed) {
-    t = t || {}; picks = picks || []; fixed = fixed || {};
-    const rows = ROLES.filter(m => Array.isArray(t[m]) && t[m].length === 2 && +t[m][1] > 0);
-    const mid = m => (+t[m][0] + +t[m][1]) / 2 || 1;
+  /* ta (לא חובה): הטווחים שהכמויות מכוונות אליהם, כשהם שונים מהטווחים
+     המוצגים t — בארוחה עם טווחים מחושבים (flexFit) הכיוון הוא לבסיס,
+     והסטטוס נבדק מול מה שהמתאמן רואה */
+  function solveMeal(t, picks, fixed, ta) {
+    t = t || {}; picks = picks || []; fixed = fixed || {}; ta = ta || t;
+    const ranged = x => ROLES.filter(m => Array.isArray(x[m]) && x[m].length === 2 && +x[m][1] > 0);
+    const rows = ranged(t);
+    const mid = m => (+ta[m][0] + +ta[m][1]) / 2 || 1;
     /* מאקרו בלי מקור משלו בארוחה (צהריים בלי מקור שומן) אי אפשר לכוון:
        הוא מדווח (מתחת לטווח / מעל), אבל אינו משתתף בחישוב. בתוכנית הוא
        קיבל משקל ×0.15, וגם זה משך את החלבון לקצה העליון (45.1 מתוך 35–45). */
     const pri = m => picks.some(p => p.role === m) ? FLEX_PRI[m] : 0;
-    const steer = rows.filter(m => pri(m) > 0);
+    const steer = ranged(ta).filter(m => pri(m) > 0);
     const n = picks.length;
     const A = steer.map(m => picks.map(p => (+p.p[m] || 0) / 100));
     const b = steer.map(m => mid(m) - (+fixed[m] || 0));
@@ -490,7 +494,7 @@
     const S = steer.length;
     const contrib = grids.map((gr, j) => gr.map(c => steer.map(m => (+picks[j].p[m] || 0) * c.g / 100)));
     const base = steer.map(m => +fixed[m] || 0);
-    const lo = steer.map(m => +t[m][0]), hi = steer.map(m => +t[m][1]), md = steer.map(mid), pw = steer.map(pri);
+    const lo = steer.map(m => +ta[m][0]), hi = steer.map(m => +ta[m][1]), md = steer.map(mid), pw = steer.map(pri);
     let total = 1;
     grids.forEach(gr => { total *= gr.length; });
     const pen = new Float64Array(total), dev = new Float64Array(total), hh = new Uint8Array(total);
@@ -560,7 +564,10 @@
   function flexSolve(meal, picks) {
     const fr = flexRows(meal);
     const pk = fr.rows.map(r => Math.min(Math.max(0, +((picks || {})[r.role]) || 0), r.srcs.length - 1));
-    const sig = JSON.stringify([pk, fr.t, fr.rows.map(r => r.srcs.map(s => [s.food, s.p100, s.u, s.lock ? 1 : 0, s.quantity, s.calories, s.protein, s.carbs, s.fat])),
+    /* טווחים שחושבו (flexFit): הכמויות מכוונות לבסיס t0 */
+    const f = (meal && meal.flex) || {};
+    const ta = f.t0 && f.fit === JSON.stringify(fr.t) ? f.t0 : null, aim = ta || fr.t;
+    const sig = JSON.stringify([pk, fr.t, ta, fr.rows.map(r => r.srcs.map(s => [s.food, s.p100, s.u, s.lock ? 1 : 0, s.quantity, s.calories, s.protein, s.carbs, s.fat])),
       fr.extras.map(e => [e.item.calories, e.item.protein, e.item.carbs, e.item.fat])]);
     let memo = _flexMemo ? _flexMemo.get(meal) : null;
     if (memo && memo.has(sig)) return memo.get(sig);
@@ -572,14 +579,14 @@
       const s = r.srcs[pk[i]], p = p100Of(s);
       const row = { role: r.role, ii: r.ii, k: pk[i], food: s.food, n: r.srcs.length };
       /* נעול / בלי ערכים / מאקרו בלי טווח: נשאר בכמות השמורה */
-      if (!p || (s.lock && pk[i] > 0) || !Array.isArray(fr.t[r.role])) {
+      if (!p || (s.lock && pk[i] > 0) || !Array.isArray(aim[r.role])) {
         add(s);
         Object.assign(row, { g: +s.g || qtyGrams(s.quantity) || 0, quantity: s.quantity || '', zero: false, fixed: true,
           calories: Math.round(+s.calories || 0), protein: r1(s.protein), carbs: r1(s.carbs), fat: r1(s.fat) });
       } else solved.push({ i, pick: { role: r.role, p, units: unitsOf(s) } });
       out.push(row);
     });
-    const res = solveMeal(fr.t, solved.map(x => x.pick), fixed);
+    const res = solveMeal(fr.t, solved.map(x => x.pick), fixed, ta || undefined);
     solved.forEach((x, j) => Object.assign(out[x.i], res.items[j]));
     const result = { rows: out, extras: fr.extras.map(e => ({ ii: e.ii, food: e.item.food, quantity: e.item.quantity || '',
       calories: Math.round(+e.item.calories || 0), protein: r1(e.item.protein), carbs: r1(e.item.carbs), fat: r1(e.item.fat) })),
@@ -590,19 +597,68 @@
 
   /* כל הצירופים (עד 4×4×4): אילו מהם לא נכנסים לטווחים. המאמן רואה את
      זה בעורך לפני שהמתאמן נתקל בזה. */
+  function eachCombo(fr, fn) {
+    (function rec(i, picks) {
+      if (i === fr.rows.length) { fn(picks); return; }
+      for (let k = 0; k < fr.rows[i].srcs.length; k++) rec(i + 1, Object.assign({}, picks, { [fr.rows[i].role]: k }));
+    })(0, {});
+  }
   function flexAudit(meal) {
     const fr = flexRows(meal), bad = [];
     let n = 0;
-    (function rec(i, picks) {
-      if (i === fr.rows.length) {
-        n++;
-        const r = flexSolve(meal, picks);
-        if (!r.ok) bad.push({ picks: Object.assign({}, picks), names: r.rows.map(x => x.food), status: r.status, total: r.total });
-        return;
-      }
-      for (let k = 0; k < fr.rows[i].srcs.length; k++) rec(i + 1, Object.assign({}, picks, { [fr.rows[i].role]: k }));
-    })(0, {});
+    eachCombo(fr, picks => {
+      n++;
+      const r = flexSolve(meal, picks);
+      if (!r.ok) bad.push({ picks: Object.assign({}, picks), names: r.rows.map(x => x.food), status: r.status, total: r.total });
+    });
     return { n, bad, t: fr.t };
+  }
+
+  /* ── טווחים מחושבים: המינימום והמקסימום של כל הצירופים ──
+     הבסיס (flex.t0) הוא מה שהמאמן, הסוכן או ה-% מהיום קבעו, והכמויות של
+     כל צירוף מכוונות אליו. הטווח שהמתאמן רואה (flex.t) הוא מה שיצא בפועל:
+     מהצירוף הנמוך ביותר ועד הגבוה ביותר, מעוגל החוצה לגרם. כך אף צירוף
+     לא חורג, והמאמן לא מתאים ידנית. הכיוון נשאר בבסיס, ולכן אין צורך
+     לחזור על החישוב: הצירופים לא זזים כשהטווח המוצג משתנה.
+     flex.fit = הטווחים שהחישוב הזה כתב. טווח ששונה בכל דרך אחרת (ה-% חושב
+     מחדש, ארוחה מלפני השינוי, בדיקה) הופך לבסיס החדש. */
+  const cloneT = t => { const o = {}; for (const m of ROLES) if (Array.isArray((t || {})[m])) o[m] = [+t[m][0], +t[m][1]]; return o; };
+  /* עותק של הבסיס, לעריכה: המאמן מקליד טווח מעל הבסיס, לא מעל ההרחבה */
+  function flexBase(meal) {
+    const f = (meal && meal.flex) || {};
+    return cloneT(f.t0 && f.fit === JSON.stringify(f.t) ? f.t0 : f.t);
+  }
+  const _fitMemo = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function flexFit(meal) {
+    if (!isFlex(meal)) return null;
+    const f = meal.flex;
+    f.t0 = flexBase(meal);
+    const fr = flexRows(meal);
+    /* הכמויות השמורות משנות את התוצאה רק במקור בלי p100, נעול, או בשורה בלי טווח */
+    const sig = JSON.stringify([f.t0, fr.rows.map(r => r.srcs.map(s => (Array.isArray(s.p100) && !s.lock && f.t0[r.role])
+      ? [s.food, s.p100, s.u] : [s.food, s.p100, s.u, s.lock ? 1 : 0, s.quantity, s.calories, s.protein, s.carbs, s.fat])),
+      fr.extras.map(e => [e.item.calories, e.item.protein, e.item.carbs, e.item.fat])]);
+    if (_fitMemo && _fitMemo.get(meal) === sig && f.fit === JSON.stringify(f.t)) return f.t;
+    /* בזמן החישוב t = t0, ולכן כל צירוף נפתר מול הבסיס */
+    f.t = cloneT(f.t0); f.fit = JSON.stringify(f.t);
+    const lo = {}, hi = {};
+    if (fr.rows.length) eachCombo(fr, picks => {
+      const tot = flexSolve(meal, picks).total;
+      for (const m of Object.keys(f.t0)) {
+        const v = +tot[m] || 0;
+        if (!(m in lo) || v < lo[m]) lo[m] = v;
+        if (!(m in hi) || v > hi[m]) hi[m] = v;
+      }
+    });
+    const t = {};
+    for (const m of Object.keys(f.t0)) {
+      if (!(m in lo)) { t[m] = f.t0[m].slice(); continue; }
+      const a = Math.max(0, Math.floor(lo[m] + 1e-9)), b = Math.ceil(hi[m] - 1e-9);
+      t[m] = [a, Math.max(b, a + 1)];   // "61–61" אינו טווח
+    }
+    f.t = t; f.fit = JSON.stringify(t);
+    if (_fitMemo) _fitMemo.set(meal, sig);
+    return t;
   }
 
   /* שורות היומן: מקור שנפתר ל-0 לא נרשם; הקבועים נרשמים כמו היום */
@@ -638,6 +694,7 @@
   function flexApplyDefault(meal, lookup) {
     if (!isFlex(meal)) return null;
     flexStamp(meal, lookup);
+    flexFit(meal);
     const res = flexSolve(meal, {});
     res.rows.forEach(x => {
       if (x.fixed) return;
@@ -695,7 +752,7 @@
     isSourceOf, leadItemIdx, mealKosherTypes, kosherClash,
     prefKey, pickIndex, pickFromLogs, logRow,
     FLEX_MIN_G, pluralUnit, shortName, flexUnitsFor, p100Of, flexRange, flexMids, flexTargets,
-    solveMeal, flexRows, isFlex, flexSolve, flexAudit, flexLogRows, flexStamp, flexApplyDefault, flexFromMeal,
+    solveMeal, flexRows, isFlex, flexSolve, flexAudit, flexBase, flexFit, flexLogRows, flexStamp, flexApplyDefault, flexFromMeal,
   };
   if (typeof window !== 'undefined') window.MC = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

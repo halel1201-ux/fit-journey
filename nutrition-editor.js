@@ -1580,7 +1580,7 @@
       if (m.mode === 'fixed') delete m.mode;
       MC.flexFromMeal(m, 12, srcLookup, kosherFn());
       renderNutritionEditor(); nutriTouched();
-      srcSay('✓ הארוחה גמישה · הטווחים נקבעו לפי הסכומים שלה, 12% לכל צד', 'ok');
+      srcSay('✓ הארוחה גמישה · הטווחים מכסים את כל הצירופים', 'ok');
       return;
     }
     if (mode === 'fixed') {
@@ -1625,7 +1625,8 @@
   function setFlexRange(mi, role, edge, val) {
     const m = nutritionPlan[mi];
     if (!isFlexMeal(m) || !MC.ROLES.includes(role)) return;
-    const t = m.flex.t;
+    /* ההקלדה משנה את הבסיס; מעליו הטווח מתרחב לבד עד שכל הצירופים נכנסים */
+    const t = typeof MC.flexBase === 'function' ? MC.flexBase(m) : m.flex.t;
     const cur = Array.isArray(t[role]) ? t[role].slice() : [0, 0];
     const raw = String(val || '').trim(), n = Math.max(0, Math.round(+raw * 10) / 10);
     if (!raw) { delete t[role]; }
@@ -1635,6 +1636,7 @@
       if (cur[0] > cur[1]) cur.reverse();
       t[role] = cur;
     }
+    m.flex.t = t; delete m.flex.fit;   // היעד החדש הוא הבסיס, והטווחים מחושבים ממנו
     delete m.flex.split;   // הקלדה בגרמים מבטלת את ה-% שממנו חושבו
     MC.flexApplyDefault(m, srcLookup);
     renderNutritionEditor(); nutriTouched();
@@ -1644,8 +1646,8 @@
     const m = nutritionPlan[mi];
     if (!isFlexMeal(m)) return;
     if (unit === 'pct') {
-      const d = flexDaily(), split = {};
-      MC.ROLES.forEach(r => { const t = m.flex.t[r]; if (Array.isArray(t) && d[r]) split[r] = Math.round((t[0] + t[1]) / 2 / d[r] * 100); });
+      const d = flexDaily(), split = {}, base = typeof MC.flexBase === 'function' ? MC.flexBase(m) : m.flex.t;
+      MC.ROLES.forEach(r => { const t = base[r]; if (Array.isArray(t) && d[r]) split[r] = Math.round((t[0] + t[1]) / 2 / d[r] * 100); });
       m.flex.split = split; m.flex.base = d;
     } else { delete m.flex.split; delete m.flex.base; }
     renderNutritionEditor(); nutriTouched();
@@ -1694,7 +1696,7 @@
     let n = 0;
     cand.forEach(m => { if ((m.variants || []).length && !ok) return; MC.flexFromMeal(m, 12, srcLookup, kosherFn()); n++; });
     renderNutritionEditor(); nutriTouched();
-    srcSay(`✓ ${n} ארוחות גמישות · הטווחים לפי הסכומים של כל ארוחה, 12% לכל צד`, 'ok');
+    srcSay(`✓ ${n} ארוחות גמישות · הטווחים מכסים את כל הצירופים`, 'ok');
   }
 
   /* ── בדיקת הצירופים ── 300ms אחרי שינוי: כל הצירופים של כל ארוחה גמישה
@@ -1708,13 +1710,31 @@
     const a = MC.flexAudit(meal);
     if (!a.n) return '';
     if (!Object.keys(a.t || {}).length) return '<span class="fx-a warn">הגדר טווח לפחות למאקרו אחד</span>';
+    const f = meal.flex || {};
+    if (!a.bad.length && f.fit === JSON.stringify(f.t)) {
+      /* הטווחים שחושבו מכל הצירופים — מה שהמתאמן רואה */
+      const got = MC.ROLES.filter(r => Array.isArray(a.t[r])).map(r =>
+        `<span style="color:${SRC_COL[r]};">${ROLE_LABEL[r]}</span> <b dir="ltr">${a.t[r][0]}–${a.t[r][1]}</b>`).join(' · ');
+      return `<span class="fx-a ok">✓ טווחים לפי ${a.n === 1 ? 'הצירוף' : `כל ${a.n} הצירופים`}: ${got} ג׳</span>` +
+        '<div class="fx-tip">אלה הטווחים שהמתאמן רואה, מהצירוף הנמוך עד הגבוה. השדות למעלה הם היעד שהכמויות מכוונות אליו.</div>';
+    }
     if (!a.bad.length) return `<span class="fx-a ok">✓ ${a.n === 1 ? 'הצירוף בטווח' : `כל ${a.n} הצירופים בטווח`}</span>`;
     const short = MC.shortName || (x => x);
     const lines = a.bad.slice(0, 6).map(b => '<li>' + b.names.map(x => esc(short(x))).join(' + ') + ': ' +
       Object.keys(b.status).filter(r => b.status[r] !== 'ok').map(r => `${ROLE_LABEL[r]} ${srcR1(b.total[r])} (טווח <span dir="ltr">${a.t[r][0]}–${a.t[r][1]}</span>)`).join(', ') + '</li>').join('');
     return `<span class="fx-a warn">⚠ ${a.bad.length} מתוך ${a.n} צירופים חורגים מהטווחים</span><ul class="fx-bad">${lines}` +
       (a.bad.length > 6 ? `<li>ועוד ${a.bad.length - 6}</li>` : '') + '</ul>' +
-      '<div class="fx-tip">אפשר להסיר את המקור שגורם לחריגה, או להרחיב את הטווח. המתאמן יראה את החריגה אם יבחר בצירוף כזה.</div>';
+      /* ארוחה מלפני החישוב האוטומטי: לחיצה אחת, ומעכשיו כל שינוי בה מחשב לבד */
+      (typeof MC.flexFit === 'function' && canEdit
+        ? `<button type="button" class="src-btn fx-moved" onclick="fitFlexMeal(${nutritionPlan.indexOf(meal)})">התאם את הטווחים לכל הצירופים</button>`
+        : '<div class="fx-tip">אפשר להסיר את המקור שגורם לחריגה, או להרחיב את הטווח. המתאמן יראה את החריגה אם יבחר בצירוף כזה.</div>');
+  }
+  function fitFlexMeal(mi) {
+    const m = nutritionPlan[mi];
+    if (!isFlexMeal(m) || !requireEdit()) return;
+    MC.flexApplyDefault(m, srcLookup);
+    renderNutritionEditor(); nutriTouched();
+    srcSay('✓ הטווחים הותאמו לכל הצירופים', 'ok');
   }
   function runFlexAudit() {
     (nutritionPlan || []).forEach((m, mi) => {
@@ -1725,7 +1745,8 @@
 
   /* הפס של ארוחה גמישה: טווחים בגרמים או % מהיום, ובדיקת הצירופים */
   function flexStripHtml(mi, meal) {
-    const f = meal.flex, t = f.t || {}, pct = !!f.split, d = flexDaily();
+    /* השדות = היעד (הבסיס). הטווחים שמחושבים ממנו מופיעים בשורת הבדיקה */
+    const f = meal.flex, t = typeof MC.flexBase === 'function' ? MC.flexBase(meal) : (f.t || {}), pct = !!f.split, d = flexDaily();
     const rows = MC.flexRows(meal).rows.map(r => r.role);
     const roles = MC.ROLES.filter(r => rows.includes(r) || t[r]);
     const hasDaily = MC.ROLES.some(r => d[r]);
