@@ -345,7 +345,7 @@
 </script>
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').then(reg => reg.update()).catch(e => console.warn('SW:', e));
+    navigator.serviceWorker.getRegistration().then(r => r || navigator.serviceWorker.register('sw.js')).then(reg => reg.update()).catch(e => console.warn('SW:', e));
   }
 </script>
 </body>

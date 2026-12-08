@@ -3,7 +3,7 @@
 // (שני SW-ים נפרדים על "/" גורמים לבעיות הרשמה ל-Push, בעיקר ב-iOS Safari)
 importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
-const CACHE = 'hf-v64'; // bumped: טווחים מחושבים בארוחה גמישה (המינימום והמקסימום של כל הצירופים)
+const CACHE = 'hf-v65'; // bumped: בלי רענון אוטומטי, ורישום ה-worker של OneSignal לא נדרס
 
 // relative paths — work from root AND from a subpath like /fit-journey/
 const STATIC = [
