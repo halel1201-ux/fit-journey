@@ -23,6 +23,7 @@
   <script src="plan-prompt.js"></script>
   <script src="freelancer-terms.js"></script>
   <script src="meetings.js"></script>
+  <script src="blood-tests.js"></script>     <!-- 🩸 בדיקות דם — העלאה וקישורים חתומים -->
   <script src="training-guide.js"></script>  <!-- ההסברים המלאים לטכניקות ולמדריך -->
   <script src="workout-ui.js"></script>      <!-- תצוגת התוכנית והאימון בעיצוב החוברת -->
   <script src="macro-choice.js"></script>    <!-- בחירת מקור לכל מאקרו בארוחה -->
@@ -929,6 +930,7 @@
       <button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(var(--orange-rgb,255,107,0),0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>
     </div>
     <div id="hl-debt" style="display:none;margin-top:14px;"></div>
+    <div id="hl-blood" style="display:none;margin-top:14px;"></div>
     <div id="hl-extra" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;"></div>
 
     <!-- ⚙️ החשבון שלי — מחיקת חשבון נדרשת ע"י App Store 5.1.1(v) -->
@@ -1178,6 +1180,14 @@
       <div id="cycle-history-wrap"></div>
     </div>
 
+    <!-- 🩸 BLOOD TESTS — המאמן מבקש עם תאריך, המתאמן מעלה לכאן -->
+    <div class="section" id="blood-section" style="display:none;margin-bottom:20px;">
+      <div class="sec-title"><span class="icon">🩸</span> בדיקות דם</div>
+      <div id="blood-wrap"><div style="color:#555;font-size:0.85rem;padding:10px 0;">טוען...</div></div>
+      <input type="file" id="blood-file-input" accept="image/*,application/pdf" multiple style="display:none;"
+        onchange="uploadBloodFiles(this.files); this.value='';">
+    </div>
+
     <!-- CHECKIN SECTION -->
     <div class="section" id="checkin-section" style="display:none;">
       <div class="sec-title"><span class="icon">📋</span> צ'ק-אין שבועי</div>
@@ -1324,6 +1334,9 @@
   </button>
   <button class="tab-btn" onclick="goCycle()">
     <span class="tab-ic">🔄</span><span>הסייקל שלי</span>
+  </button>
+  <button class="tab-btn" id="tab-btn-blood" onclick="goBlood()">
+    <span class="tab-ic">🩸</span><span>בדיקות דם</span>
   </button>
 </div>
 
@@ -2093,6 +2106,7 @@
     renderHabitsCard();
     renderCommunity();
     await loadWaterData();
+    queueLoad(loadBloodTests);   // 🩸 בקשת בדיקות דם פתוחה → תזכורת במסך הבית
     await Promise.all([loadCycle, loadCycleHistory, loadProgressEntries,
                        () => loadCoachBranding(client.coach_email),
                        loadMessages, loadCheckin].map(queueLoad));
@@ -5091,7 +5105,7 @@
         everything (used whenever a normal tab is opened). ── */
   const WORKOUT_SECTIONS = ['deload-banner','week-summary-card','today-card','health-decl-banner',
     'steps-card','cardio-card','studio-section','habits-card','community-card','referral-card','injury-ai-section',
-    'progress-photos-section','cycle-section','cycle-history-section','checkin-section','renewal-section','plan-training-section'];
+    'progress-photos-section','cycle-section','cycle-history-section','blood-section','checkin-section','renewal-section','plan-training-section'];
   let _workoutScope = null;
 
   function clearWorkoutScope() {
@@ -5140,6 +5154,137 @@
     renderCycleLock();
     renderCycleHistory();   // הסינון מציג כל מקטע שנשמר — גם ריק; כאן מוחלט אם יש מה להראות
     window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  /* ══ 🩸 בדיקות דם ══
+     המאמן מבקש עם תאריך יעד (ולפעמים אילו בדיקות). כאן רואים עד מתי,
+     ומעלים צילום או PDF של התוצאות. הקבצים בתיקייה פרטית, ורק המתאמן,
+     המאמן שלו והסגן רואים אותם. אפשר להעלות גם בלי בקשה. החלק המשותף
+     עם פאנל המאמן: blood-tests.js */
+  let _blood = { rows: [], loaded: false, missing: false };
+  let _bloodTarget = null;   // לאיזו בקשה הקבצים שנבחרו עכשיו
+  async function loadBloodTests() {
+    if (!currentEmail) return;
+    let res;
+    try {
+      res = await sb.from('blood_tests').select('*').eq('client_email', currentEmail).order('created_at', { ascending: false });
+    } catch (e) { res = { error: e }; }
+    _blood = { rows: res.data || [], loaded: true, missing: !!res.error };
+    renderBloodSection();
+    renderHomeBlood();
+  }
+
+  function goBlood() {
+    goDetail('workouts');
+    scopeWorkouts(['blood-section']);
+    renderBloodSection();
+    if (!_blood.loaded) loadBloodTests();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  /* בקשה שעוד מחכה לקבצים — הכי קרובה בתאריך קודם */
+  function openBloodRequests() {
+    return _blood.rows.filter(r => r.status === 'requested')
+      .sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')));
+  }
+
+  function renderHomeBlood() {
+    const el = document.getElementById('hl-blood');
+    if (!el || !window.BloodTests) return;
+    const open = openBloodRequests();
+    if (!open.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    const r = open[0], BT = window.BloodTests;
+    const n = r.due_date ? BT.daysLeft(r.due_date) : null;
+    const late = n !== null && n < 0;
+    const col = late ? '248,113,113' : '96,165,250';
+    const when = r.due_date ? (late ? 'עבר התאריך: ' : 'עד ') + BT.dateTxt(r.due_date) : 'המאמן מחכה לתוצאות';
+    el.style.display = 'block';
+    el.innerHTML = `<div onclick="goBlood()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;background:linear-gradient(135deg,rgba(${col},0.14),rgba(${col},0.04));border:1px solid rgba(${col},0.4);border-radius:16px;padding:12px 16px;">
+      <div><div style="font-size:0.72rem;color:rgb(${col});">🩸 המאמן ביקש בדיקות דם</div>
+        <div style="font-size:0.95rem;font-weight:900;color:#fff;margin-top:2px;">${BT.esc(when)}</div></div>
+      <span style="background:rgba(${col},0.2);color:rgb(${col});border-radius:10px;padding:9px 12px;font-size:0.78rem;font-weight:800;white-space:nowrap;">העלאת תוצאות ←</span></div>`;
+  }
+
+  function renderBloodSection() {
+    const wrap = document.getElementById('blood-wrap');
+    if (!wrap || !window.BloodTests) return;
+    const BT = window.BloodTests;
+    if (!_blood.loaded) { wrap.innerHTML = '<div style="color:#555;font-size:0.85rem;padding:10px 0;">טוען...</div>'; return; }
+    if (_blood.missing) {
+      wrap.innerHTML = '<div style="color:#777;font-size:0.85rem;padding:10px 0;">האפשרות תיפתח בקרוב.</div>';
+      return;
+    }
+    const btn = (id, label) => `<button onclick="pickBloodFiles(${id ? `'${id}'` : 'null'})" style="padding:10px 16px;background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.88rem;cursor:pointer;">${label}</button>`;
+    const card = (r, main) => {
+      const files = Array.isArray(r.files) ? r.files : [];
+      const head = r.due_date ? BT.dueHtml(r) : (r.created_by === 'client' ? '📤 בדיקות שהעלית' : '🩸 בקשה מהמאמן');
+      return `<div style="padding:14px;border-radius:14px;margin-bottom:12px;background:${main ? 'rgba(96,165,250,0.06)' : 'rgba(255,255,255,0.03)'};border:1px solid ${main ? 'rgba(96,165,250,0.3)' : 'rgba(255,255,255,0.08)'};">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="font-weight:800;font-size:0.9rem;color:#fff;">${head}</div>${BT.badge(r)}
+        </div>
+        ${r.note ? `<div style="font-size:0.82rem;color:#bbb;margin-top:8px;white-space:pre-wrap;line-height:1.55;">${BT.esc(r.note)}</div>` : ''}
+        ${BT.filesHtml(r)}
+        ${r.coach_comment ? `<div style="font-size:0.8rem;color:#4ade80;margin-top:8px;">💬 ${BT.esc(r.coach_comment)}</div>` : ''}
+        ${r.status !== 'reviewed' ? `<div style="margin-top:12px;">${btn(r.id, files.length ? '➕ להוסיף עוד קובץ' : '📤 להעלות תוצאות')}</div>` : ''}
+      </div>`;
+    };
+    const active = _blood.rows.filter(r => r.status !== 'reviewed');
+    const done = _blood.rows.filter(r => r.status === 'reviewed');
+    let html = '';
+    if (active.length) html += active.map(r => card(r, r.status === 'requested')).join('');
+    else html += `<div style="padding:16px;border-radius:14px;margin-bottom:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);text-align:center;">
+        <div style="font-size:0.88rem;color:#aaa;margin-bottom:12px;">אין כרגע בקשה פתוחה מהמאמן.<br>עשית בדיקות? אפשר לשלוח לו אותן מכאן.</div>
+        ${btn(null, '📤 לשלוח בדיקות למאמן')}</div>`;
+    html += '<div style="font-size:0.72rem;color:#777;margin:2px 2px 14px;">צילום ברור של כל עמוד, או קובץ PDF מהקופה. עד 15MB לקובץ. הקבצים פרטיים: רק לך, למאמן ולסגן שלו יש גישה אליהם.</div>';
+    if (done.length) html += `<div style="font-size:0.8rem;font-weight:800;color:#888;margin:6px 2px 8px;">🗂️ בדיקות קודמות</div>` + done.map(r => card(r, false)).join('');
+    wrap.innerHTML = html;
+    BT.hydrate(sb, wrap);
+  }
+
+  function pickBloodFiles(rowId) {
+    _bloodTarget = rowId || null;
+    const inp = document.getElementById('blood-file-input');
+    if (inp) inp.click();
+  }
+
+  async function uploadBloodFiles(fileList) {
+    const BT = window.BloodTests;
+    if (!BT || !fileList || !fileList.length) return;
+    const { ok, bad } = BT.check(fileList);
+    if (bad.length) showDashToast('לא נשלח: ' + bad.join(', '));
+    if (!ok.length) return;
+    showDashToast('מעלה ' + ok.length + (ok.length === 1 ? ' קובץ…' : ' קבצים…'));
+    try {
+      let row = _bloodTarget ? _blood.rows.find(r => r.id === _bloodTarget) : null;
+      if (!row) {
+        /* בלי בקשה: פותחים שורה חדשה בשם המתאמן */
+        const { data, error } = await sb.from('blood_tests').insert({
+          client_email: currentEmail, coach_email: clientData?.coach_email || null, created_by: 'client', status: 'requested',
+        }).select().single();
+        if (error || !data) { showDashToast('ההעלאה נכשלה'); return; }
+        row = data; _blood.rows.unshift(row);
+      }
+      const added = await BT.upload(sb, currentEmail, row.id, ok);
+      if (!added.length) { showDashToast('ההעלאה נכשלה'); return; }
+      const files = [...(Array.isArray(row.files) ? row.files : []), ...added];
+      const patch = { files, status: 'uploaded', uploaded_at: new Date().toISOString() };
+      const { error: upErr } = await sb.from('blood_tests').update(patch).eq('id', row.id);
+      if (upErr) { showDashToast('הקבצים עלו, אבל העדכון נכשל. אפשר לנסות שוב'); return; }
+      Object.assign(row, patch);
+      /* הודעה בצ'אט: כך המאמן מקבל התראה כמו על כל הודעה */
+      if (clientData?.coach_email) {
+        sb.from('messages').insert({ coach_email: clientData.coach_email, client_email: currentEmail, sender_email: currentEmail,
+          content: '🩸 העליתי תוצאות בדיקות דם (' + added.length + (added.length === 1 ? ' קובץ' : ' קבצים') + '). אפשר לראות אותן בכרטיס שלי.' })
+          .then(() => {}, () => {});
+      }
+      showDashToast((added.length === ok.length ? '' : added.length + ' מתוך ' + ok.length + ' ') + 'נשלחו למאמן ✓');
+      renderBloodSection();
+      renderHomeBlood();
+    } catch (e) {
+      showDashToast('שגיאה בהעלאה');
+    } finally {
+      _bloodTarget = null;
+    }
   }
 
   function renderCycleLock() {
@@ -7953,6 +8098,71 @@ ${foodList || 'אין פריטים'}
     document.getElementById('volume-modal').style.display = 'none';
   }
 
+  /* ── מיתוג בראש תמונות השיתוף ──
+     מאמן שהעלה לוגו מקבל את הלוגו שלו במקום "FIT JOURNEY": התמונה
+     מסתובבת בסטורי של המתאמן, והיא צריכה למכור את המאמן שלו.
+     התמונה נטענת עם crossOrigin: לוגו בלי הרשאת CORS היה "מלכלך" את
+     הקנבס, ו-toBlob היה נכשל — וכל השיתוף איתו. לכן בודקים קודם על
+     קנבס קטן, ובכל תקלה חוזרים לכיתוב הרגיל. */
+  let _shareLogo = { url: '', p: null };
+  function loadShareLogo() {
+    const url = (typeof coachLogoUrl === 'string' && coachLogoUrl) || '';
+    if (!url) return Promise.resolve(null);
+    if (_shareLogo.url === url && _shareLogo.p) return _shareLogo.p;
+    _shareLogo = { url, p: new Promise(res => {
+      const img = new Image();
+      let done = false;
+      const fin = v => { if (!done) { done = true; res(v); } };
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const t = document.createElement('canvas'); t.width = t.height = 1;
+          const tc = t.getContext('2d'); tc.drawImage(img, 0, 0, 1, 1); tc.getImageData(0, 0, 1, 1);
+          fin(img.naturalWidth ? img : null);
+        } catch (e) { fin(null); }
+      };
+      img.onerror = () => fin(null);
+      setTimeout(() => fin(null), 4000);
+      /* פרמטר נפרד: עותק שנשמר בזיכרון בלי CORS (הלוגו בסרגל העליון)
+         היה נכשל כאן בספארי */
+      img.src = url + (url.includes('?') ? '&' : '?') + 'cors=1';
+    }) };
+    _shareLogo.p.then(v => { if (!v) _shareLogo.p = null; });   // ננסה שוב בשיתוף הבא
+    return _shareLogo.p;
+  }
+  /* מצייר את הלוגו (או FIT JOURNEY) וקו מפריד, ומחזיר את גובה שורת
+     הכותרת שמתחתיו. מרכז אופקי CX; התיבה של הלוגו עד 520×170. */
+  async function drawShareBrand(ctx, CX, brandY) {
+    const logo = await loadShareLogo();
+    ctx.save();
+    if (logo) {
+      const maxW = 520, maxH = 170;
+      const s = Math.min(maxW / logo.naturalWidth, maxH / logo.naturalHeight);
+      const w = Math.round(logo.naturalWidth * s), h = Math.round(logo.naturalHeight * s);
+      ctx.drawImage(logo, CX - w / 2, 40 + (maxH - h) / 2, w, h);
+      brandY = 40 + maxH + 2;   // הקו והכותרת יורדים מתחת לתיבה
+      ctx.restore();
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(255,107,0,0.5)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(CX - 60, brandY + 26); ctx.lineTo(CX + 60, brandY + 26); ctx.stroke();
+      return brandY + 66;
+    }
+    ctx.textAlign = 'left'; ctx.direction = 'ltr';
+    ctx.font = '900 42px Heebo, sans-serif';
+    const b1 = 'FIT ', b2 = 'JOURNEY';
+    const w1 = ctx.measureText(b1).width, w2 = ctx.measureText(b2).width;
+    const bStart = CX - (w1 + w2) / 2;
+    ctx.fillStyle = '#fff'; ctx.fillText(b1, bStart, brandY);
+    const g = ctx.createLinearGradient(bStart + w1, 0, bStart + w1 + w2, 0);
+    g.addColorStop(0, '#FF6B00'); g.addColorStop(1, '#FFD700');
+    ctx.fillStyle = g; ctx.fillText(b2, bStart + w1, brandY);
+    ctx.restore();
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = 'rgba(255,107,0,0.5)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(CX - 60, brandY + 26); ctx.lineTo(CX + 60, brandY + 26); ctx.stroke();
+    return brandY + 66;
+  }
+
   /* 📋 מעתיק את שם המשתמש לתיוג. אינסטגרם לא מאפשרת לאפליקציה לתייג
      חשבון אוטומטית בסטורי — לכן מעתיקים ללוח כדי שהדבקה תספיק. */
   const FJ_TAG = '@fit_journey0812';
@@ -8029,23 +8239,11 @@ ${foodList || 'אין פריטים'}
       vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,0.55)');
       ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
 
-      // ── מיתוג ──
-      ctx.textAlign = 'left'; ctx.direction = 'ltr';
-      ctx.font = '900 42px Heebo, sans-serif';
-      const brandY = 150, b1 = 'FIT ', b2 = 'JOURNEY';
-      const w1 = ctx.measureText(b1).width, w2 = ctx.measureText(b2).width;
-      const bStart = CX - (w1 + w2) / 2;
-      ctx.fillStyle = '#fff'; ctx.fillText(b1, bStart, brandY);
-      const bg2 = ctx.createLinearGradient(bStart + w1, 0, bStart + w1 + w2, 0);
-      bg2.addColorStop(0, '#FF6B00'); bg2.addColorStop(1, '#FFD700');
-      ctx.fillStyle = bg2; ctx.fillText(b2, bStart + w1, brandY);
-
-      ctx.textAlign = 'center';
-      ctx.strokeStyle = 'rgba(255,107,0,0.5)'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(CX - 60, brandY + 26); ctx.lineTo(CX + 60, brandY + 26); ctx.stroke();
-      ctx.direction = 'rtl';
+      // ── מיתוג: הלוגו של המאמן, ובלעדיו FIT JOURNEY ──
+      const subY = await drawShareBrand(ctx, CX, 150);
+      ctx.textAlign = 'center'; ctx.direction = 'rtl';
       ctx.font = '600 24px Heebo, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.4)';
-      ctx.fillText('ס י כ ו ם   ת ז ו נ ה', CX, brandY + 66);
+      ctx.fillText('ס י כ ו ם   ת ז ו נ ה', CX, subY);
 
       // ── טבעת הארוחות ──
       const emY = H * 0.235, emR = 96;
@@ -8227,28 +8425,12 @@ ${foodList || 'אין פריטים'}
 
       ctx.textAlign = 'center';
 
-      // ── top brand lockup ──
-      ctx.direction = 'ltr';
-      ctx.font = '900 42px Heebo, sans-serif';
-      ctx.fillStyle = '#fff';
+      // ── top brand lockup: the coach's logo, or FIT JOURNEY without one ──
+      const subY = await drawShareBrand(ctx, CX, 150);
       ctx.textAlign = 'center';
-      const brandY = 150;
-      // "FIT" white + "JOURNEY" gradient
-      ctx.textAlign = 'left';
-      const bTxt1 = 'FIT ', bTxt2 = 'JOURNEY';
-      const w1 = ctx.measureText(bTxt1).width, w2 = ctx.measureText(bTxt2).width;
-      const bStart = CX - (w1 + w2) / 2;
-      ctx.fillStyle = '#fff'; ctx.fillText(bTxt1, bStart, brandY);
-      const brandGrad = ctx.createLinearGradient(bStart + w1, 0, bStart + w1 + w2, 0);
-      brandGrad.addColorStop(0, '#FF6B00'); brandGrad.addColorStop(1, '#FFD700');
-      ctx.fillStyle = brandGrad; ctx.fillText(bTxt2, bStart + w1, brandY);
-      // divider + tagline
-      ctx.textAlign = 'center';
-      ctx.strokeStyle = 'rgba(255,107,0,0.5)'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(CX - 60, brandY + 26); ctx.lineTo(CX + 60, brandY + 26); ctx.stroke();
       ctx.font = '600 24px Heebo, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.4)';
       ctx.direction = 'rtl';
-      ctx.fillText('ד ו ח   א י מ ו ן', CX, brandY + 66);
+      ctx.fillText('ד ו ח   א י מ ו ן', CX, subY);
 
       // ── milestone emoji in a glowing ring ──
       const emY = H * 0.235, emR = 96;
@@ -9264,6 +9446,7 @@ ${foodList || 'אין פריטים'}
   function applyBranding(b) {
     if (!b) return;
     coachLogoUrl = b.logo_url || '';
+    if (coachLogoUrl) loadShareLogo();   // מוכן מראש לתמונות השיתוף
     cacheBrandingForEarlyScreens(b);
     const root = document.documentElement;
 

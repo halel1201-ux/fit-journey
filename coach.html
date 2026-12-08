@@ -1198,6 +1198,7 @@
 <script src="macro-choice.js"></script>  <!-- בחירת מקור לכל מאקרו — הליבה המשותפת למאמן ולמתאמן -->
 <script src="nutrition-editor.js"></script>
 <script src="meetings.js"></script>
+<script src="blood-tests.js"></script>  <!-- 🩸 בדיקות דם — העלאה וקישורים חתומים, משותף למתאמן -->
 <script>
   const URL_ = 'https://luwknflmhvcxgifzxgrk.supabase.co';
   const KEY  = 'sb_publishable_k3M7SfBeiBGs3rTKewBzWQ_7RHRskB9';
@@ -5404,7 +5405,7 @@ ${exLines || 'אין'}
       <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:20px;">
         <button onclick="openAiReport()" style="padding:6px 12px;background:linear-gradient(135deg,rgba(168,85,247,0.15),rgba(255,107,0,0.1));border:1px solid rgba(168,85,247,0.4);border-radius:20px;color:#c4a5ff;font-family:'Heebo',sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;white-space:nowrap;">📊 דוח AI</button>
         ${isPremium ? `<button onclick="openQuickGen()" style="padding:6px 12px;background:linear-gradient(135deg,rgba(255,107,0,0.2),rgba(255,215,0,0.12));border:1px solid rgba(255,215,0,0.45);border-radius:20px;color:#FFD700;font-family:'Heebo',sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;white-space:nowrap;">🧠 המאמן השני <span style="font-size:0.6rem;opacity:0.7;">פרימיום</span></button>` : ''}
-        ${[['🏋️ אימון','#training-editor'],['🥗 תזונה','#nutrition-editor'],['🔄 סייקל','#cycle-editor'],['📈 התקדמות','#progress-editor'],['📏 היקפים','#measurements-editor'],['💬 צ\'אט','#sec-chat'],['📋 צ\'ק-אין','#sec-checkin']].map(([l,t])=>
+        ${[['🏋️ אימון','#training-editor'],['🥗 תזונה','#nutrition-editor'],['🔄 סייקל','#cycle-editor'],['🩸 בדיקות דם','#blood-card'],['📈 התקדמות','#progress-editor'],['📏 היקפים','#measurements-editor'],['💬 צ\'אט','#sec-chat'],['📋 צ\'ק-אין','#sec-checkin']].map(([l,t])=>
           `<button onclick="document.querySelector('${t}')?.scrollIntoView({behavior:'smooth',block:'start'})" style="padding:6px 12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;color:var(--muted);font-family:'Heebo',sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;transition:all 0.15s;white-space:nowrap;" onmouseover="this.style.borderColor='rgba(255,107,0,0.4)';this.style.color='var(--orange)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.1)';this.style.color='var(--muted)'">${l}</button>`
         ).join('')}
       </div>
@@ -5761,6 +5762,11 @@ ${exLines || 'אין'}
         <div id="cycle-editor"><div style="color:#444;font-size:0.85rem;padding:10px 0;">טוען...</div></div>
       </div>
 
+      <div class="sec-card" id="blood-card"${selfMode ? ' style="display:none;"' : ''}>
+        <div class="sec-card-title">🩸 בדיקות דם</div>
+        <div id="blood-editor"><div style="color:#444;font-size:0.85rem;padding:10px 0;">טוען...</div></div>
+      </div>
+
       <div class="sec-card">
         <div class="sec-card-title">📈 מעקב התקדמות</div>
         <div id="progress-editor"><div style="color:#444;font-size:0.85rem;padding:10px 0;">טוען...</div></div>
@@ -5802,6 +5808,7 @@ ${exLines || 'אין'}
     loadCoachExNoteKeys(client.email); // 📝 which exercises have client notes (dot)
     loadClientLogs(client.email);
     loadCycleForClient(client.email);
+    loadBloodForClient(client.email);
     loadProgressForClient(client.email);
     loadMeasurementsForClient(client.email);
     loadBodyAlbum(client.email);
@@ -13242,6 +13249,113 @@ ${buildFoodListForPrompt()}
     { val:'best_condition',label:'בסט קונדישן' },
     { val:'general',      label:'כללי'         },
   ];
+
+  /* ══ 🩸 בדיקות דם ══
+     המאמן קובע תאריך יעד ואילו בדיקות, המתאמן מקבל הודעה בצ'אט
+     ורואה את הבקשה באפליקציה בלשונית "בדיקות דם", ומעלה לשם צילום
+     או PDF. כאן רואים את הקבצים ומסמנים שעברת עליהם. סגן רואה בלבד.
+     החלק המשותף (העלאה, קישורים חתומים): blood-tests.js */
+  let bloodRows = [], _bloodMissing = false;
+  async function loadBloodForClient(email) {
+    bloodRows = [];
+    let res;
+    try {
+      res = await sb.from('blood_tests').select('*').eq('client_email', email).order('created_at', { ascending: false });
+    } catch (e) { res = { error: e }; }
+    if (email !== activeEmail) return;
+    /* לפני שהטבלה נוצרה במסד — הכרטיס פשוט לא מוצג */
+    _bloodMissing = !!res.error;
+    bloodRows = res.data || [];
+    renderBloodEditor();
+  }
+
+  function renderBloodEditor() {
+    const wrap = document.getElementById('blood-editor');
+    const card = document.getElementById('blood-card');
+    if (!wrap || !window.BloodTests) return;
+    if (_bloodMissing) { if (card) card.style.display = 'none'; return; }
+    if (card) card.style.display = '';
+    const BT = window.BloodTests;
+    const dep = isDeputyFor(activeEmail);
+    const d = new Date(); d.setDate(d.getDate() + 7);
+    const def = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const form = dep ? '' : `
+      <div class="form-grid" style="margin-bottom:10px;">
+        <div class="f-group"><label>לבצע עד</label><input type="date" id="bl-due" value="${def}" min="${todayStr()}"></div>
+        <div class="f-group"><label>אילו בדיקות / הנחיות (לא חובה)</label>
+          <input type="text" id="bl-note" maxlength="300" placeholder="למשל: ספירת דם, כימיה, פרופיל שומנים · בצום 12 שעות"></div>
+      </div>
+      <button class="btn-sm btn-orange" onclick="requestBloodTest()">🩸 בקש בדיקות דם</button>
+      <div style="font-size:0.72rem;color:#777;margin-top:6px;">המתאמן מקבל הודעה בצ'אט, והבקשה מופיעה אצלו באפליקציה בלשונית "בדיקות דם".</div>`;
+    const list = bloodRows.length ? bloodRows.map(r => {
+      const files = Array.isArray(r.files) ? r.files : [];
+      const acts = dep ? '' :
+        (r.status === 'uploaded' ? `<button class="btn-sm btn-orange" onclick="reviewBloodTest('${r.id}')">✓ עברתי עליהן</button>` : '') +
+        `<button class="btn-sm btn-outline" style="border-color:rgba(248,113,113,0.4);color:#f87171;" onclick="deleteBloodTest('${r.id}')">🗑 מחק</button>`;
+      return `<div style="padding:12px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="font-weight:800;font-size:0.88rem;color:#fff;">${r.due_date ? BT.dueHtml(r) : (r.created_by === 'client' ? '📤 הועלו ביוזמת המתאמן' : '🩸 בקשה')}</div>
+          ${BT.badge(r)}
+        </div>
+        ${r.note ? `<div style="font-size:0.8rem;color:#aaa;margin-top:6px;white-space:pre-wrap;">${BT.esc(r.note)}</div>` : ''}
+        ${files.length ? BT.filesHtml(r) : `<div style="font-size:0.76rem;color:#666;margin-top:8px;">עוד לא הועלו קבצים</div>`}
+        ${r.uploaded_at ? `<div style="font-size:0.7rem;color:#666;margin-top:6px;">הועלה ${BT.esc(new Date(r.uploaded_at).toLocaleString('he-IL', { day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit' }))}</div>` : ''}
+        ${r.coach_comment ? `<div style="font-size:0.78rem;color:#4ade80;margin-top:6px;">💬 ${BT.esc(r.coach_comment)}</div>` : ''}
+        ${acts ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">${acts}</div>` : ''}
+      </div>`;
+    }).join('') : '<div style="color:#555;font-size:0.82rem;padding:4px 0;">עוד לא נשלחו בקשות ולא הועלו בדיקות.</div>';
+    wrap.innerHTML = form + `<div style="margin-top:14px;display:flex;flex-direction:column;gap:10px;">${list}</div>`;
+    BT.hydrate(sb, wrap);
+  }
+
+  async function requestBloodTest() {
+    if (!requireEdit() || blockDeputyEdit(activeEmail)) return;
+    const email = activeEmail;
+    const due = document.getElementById('bl-due')?.value;
+    if (!due) { toast('בחר תאריך', 'err'); return; }
+    const note = (document.getElementById('bl-note')?.value || '').trim();
+    const BT = window.BloodTests;
+    const { data, error } = await sb.from('blood_tests').insert({
+      client_email: email, coach_email: threadCoach(email), due_date: due, note: note || null, created_by: 'coach',
+    }).select().single();
+    if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
+    await sb.from('messages').insert({ coach_email: threadCoach(email), client_email: email, sender_email: coachEmail,
+      content: `🩸 ביקשתי ממך בדיקות דם עד ${BT.dateTxt(due)}.` + (note ? `\n${note}` : '') +
+        `\nכשהתוצאות מגיעות, מעלים אותן באפליקציה בלשונית "בדיקות דם" (צילום או PDF).` });
+    if (email !== activeEmail) return;
+    bloodRows.unshift(data);
+    renderBloodEditor();
+    toast('הבקשה נשלחה למתאמן 🩸', 'ok');
+  }
+
+  async function reviewBloodTest(id) {
+    if (!requireEdit() || blockDeputyEdit(activeEmail)) return;
+    const email = activeEmail;
+    const comment = prompt('הערה למתאמן על הבדיקות (לא חובה):', '');
+    if (comment === null) return;
+    const patch = { status: 'reviewed', reviewed_at: new Date().toISOString(), coach_comment: comment.trim() || null };
+    const { error } = await sb.from('blood_tests').update(patch).eq('id', id);
+    if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
+    await sb.from('messages').insert({ coach_email: threadCoach(email), client_email: email, sender_email: coachEmail,
+      content: '🩸 עברתי על בדיקות הדם שלך.' + (patch.coach_comment ? '\n' + patch.coach_comment : '') });
+    if (email !== activeEmail) return;
+    const r = bloodRows.find(x => x.id === id); if (r) Object.assign(r, patch);
+    renderBloodEditor();
+    toast('סומן שעברת על הבדיקות ✓', 'ok');
+  }
+
+  async function deleteBloodTest(id) {
+    if (!requireEdit() || blockDeputyEdit(activeEmail)) return;
+    const r = bloodRows.find(x => x.id === id); if (!r) return;
+    const n = (r.files || []).length;
+    if (!confirm(n ? `למחוק את הבקשה ואת ${n} הקבצים שהועלו אליה? אי אפשר לשחזר.` : 'למחוק את הבקשה?')) return;
+    const { error } = await sb.from('blood_tests').delete().eq('id', id);
+    if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
+    window.BloodTests.removeFiles(sb, (r.files || []).map(f => f.path));
+    bloodRows = bloodRows.filter(x => x.id !== id);
+    renderBloodEditor();
+    toast('נמחק', 'ok');
+  }
 
   async function loadCycleForClient(email) {
     _cycleDraft = null;   // מתאמן חדש — אין טיוטה
