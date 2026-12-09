@@ -5170,6 +5170,9 @@
       res = await sb.from('blood_tests').select('*').eq('client_email', currentEmail).order('created_at', { ascending: false });
     } catch (e) { res = { error: e }; }
     _blood = { rows: res.data || [], loaded: true, missing: !!res.error };
+    /* עד שהטבלה קיימת במסד הלשונית מוסתרת, ואחר כך מופיעה לבד */
+    const tb = document.getElementById('tab-btn-blood');
+    if (tb) tb.style.display = _blood.missing ? 'none' : '';
     renderBloodSection();
     renderHomeBlood();
   }
