@@ -5406,7 +5406,7 @@ ${exLines || 'אין'}
         <button onclick="openAiReport()" style="padding:6px 12px;background:linear-gradient(135deg,rgba(168,85,247,0.15),rgba(255,107,0,0.1));border:1px solid rgba(168,85,247,0.4);border-radius:20px;color:#c4a5ff;font-family:'Heebo',sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;white-space:nowrap;">📊 דוח AI</button>
         ${isPremium ? `<button onclick="openQuickGen()" style="padding:6px 12px;background:linear-gradient(135deg,rgba(255,107,0,0.2),rgba(255,215,0,0.12));border:1px solid rgba(255,215,0,0.45);border-radius:20px;color:#FFD700;font-family:'Heebo',sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;white-space:nowrap;">🧠 המאמן השני <span style="font-size:0.6rem;opacity:0.7;">פרימיום</span></button>` : ''}
         ${[['🏋️ אימון','#training-editor'],['🥗 תזונה','#nutrition-editor'],['🔄 סייקל','#cycle-editor'],['🩸 בדיקות דם','#blood-card'],['📈 התקדמות','#progress-editor'],['📏 היקפים','#measurements-editor'],['💬 צ\'אט','#sec-chat'],['📋 צ\'ק-אין','#sec-checkin']].map(([l,t])=>
-          `<button onclick="document.querySelector('${t}')?.scrollIntoView({behavior:'smooth',block:'start'})" style="padding:6px 12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;color:var(--muted);font-family:'Heebo',sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;transition:all 0.15s;white-space:nowrap;" onmouseover="this.style.borderColor='rgba(255,107,0,0.4)';this.style.color='var(--orange)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.1)';this.style.color='var(--muted)'">${l}</button>`
+          `<button${t==='#blood-card'?' id="jump-blood" hidden':''} onclick="document.querySelector('${t}')?.scrollIntoView({behavior:'smooth',block:'start'})" style="padding:6px 12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;color:var(--muted);font-family:'Heebo',sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;transition:all 0.15s;white-space:nowrap;" onmouseover="this.style.borderColor='rgba(255,107,0,0.4)';this.style.color='var(--orange)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.1)';this.style.color='var(--muted)'">${l}</button>`
         ).join('')}
       </div>
       <div class="sec-card">
@@ -13273,7 +13273,11 @@ ${buildFoodListForPrompt()}
     const wrap = document.getElementById('blood-editor');
     const card = document.getElementById('blood-card');
     if (!wrap || !window.BloodTests) return;
-    if (_bloodMissing) { if (card) card.style.display = 'none'; return; }
+    /* קיצור הדרך למעלה מופיע רק כשהכרטיס מוצג */
+    const jump = document.getElementById('jump-blood');
+    if (jump) jump.hidden = _bloodMissing || !!selfMode;
+    /* במצב עצמאי (מתאמן בלי מאמן) אין למי לשלוח בדיקות */
+    if (_bloodMissing || selfMode) { if (card) card.style.display = 'none'; return; }
     if (card) card.style.display = '';
     const BT = window.BloodTests;
     const dep = isDeputyFor(activeEmail);
