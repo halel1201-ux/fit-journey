@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html><head><script src="/ota-update.js" data-fj-ota="1"></script><meta charset="utf-8">
+<script>window.location.replace('splash.html');</script>
+</head><body><script data-fj-compliance="1">
+(function(){
+  var BLOCKED = ["checkout.html","coach-signup.html","webinar.html","coach-demo.html","intake.html","peptides.html","peptides-terms.html","join.html"];
+  function isBlocked(href){
+    if(!href) return false;
+    var f = href.split('?')[0].split('#')[0].split('/').pop();
+    return BLOCKED.indexOf(f) > -1;
+  }
+  function sweep(){
+    var as = document.querySelectorAll('a[href]');
+    for (var i=0;i<as.length;i++) if (isBlocked(as[i].getAttribute('href'))) as[i].style.display='none';
+  }
+  document.addEventListener('click', function(e){
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a && isBlocked(a.getAttribute('href'))) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sweep);
+  else sweep();
+  /* הפאנלים מרנדרים חלקים גדולים אחרי הטעינה, ולכן סריקה חד-פעמית
+     מפספסת קישורים שנוצרים בהמשך. צפייה בשינויי DOM סוגרת את הפער. */
+  if (window.MutationObserver) {
+    var pending = null;
+    new MutationObserver(function(){
+      if (pending) return;
+      pending = setTimeout(function(){ pending = null; sweep(); }, 120);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  window.addEventListener('load', function(){
+    sweep();
+    if (typeof window.openTokenShop === 'function') {
+      window.openTokenShop = function(){ alert('רכישת טוקנים אינה זמינה באפליקציה. פנה למנהל המערכת.'); };
+    }
+  });
+})();
+</script>
+<style data-fj-compliance="1">[onclick*="openTokenShop"]{display:none!important;}</style>
+</body></html>

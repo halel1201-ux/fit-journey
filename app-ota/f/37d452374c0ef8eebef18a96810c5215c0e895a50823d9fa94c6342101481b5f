@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head><script src="/ota-update.js" data-fj-ota="1"></script>
+  <meta charset="UTF-8"/>
+  <script>/* opened as a local file:// copy — fetch/SW are blocked there; jump to the live site */if(location.protocol==='file:')location.replace('https://halel1201-ux.github.io/fit-journey/'+location.pathname.split('/').pop()+location.search);</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#FF6B00">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="HF Coaching">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png"/>
+  <title>מאגר תרגילים — HF Coaching</title>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;700;900&display=swap" rel="stylesheet"/>
+  <script src="vendor/supabase.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --orange:#FF6B00; --gold:#FFD700; --black:#090909; --white:#fff; --muted:#aaa; --card:rgba(255,255,255,0.04); --border:rgba(255,107,0,0.25); }
+    html { scroll-behavior: smooth; }
+    body { font-family: 'Heebo', sans-serif; background: var(--black); color: var(--white); min-height: 100vh; }
+    ::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: var(--black); } ::-webkit-scrollbar-thumb { background: var(--orange); border-radius: 3px; }
+
+    nav { position:sticky; top:0; z-index:50; background:rgba(9,9,9,0.92); backdrop-filter:blur(14px); border-bottom:1px solid rgba(255,107,0,0.15); padding:0 24px; height:62px; display:flex; align-items:center; justify-content:space-between; }
+    .nav-brand { display:flex; align-items:center; gap:10px; }
+    .nav-hf { font-size:1.4rem; font-weight:900; background:linear-gradient(135deg,var(--orange),var(--gold)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+    .nav-right { display:flex; align-items:center; gap:12px; }
+    .nav-back { font-size:0.85rem; color:var(--muted); text-decoration:none; font-weight:700; transition:color 0.2s; }
+    .nav-back:hover { color:var(--orange); }
+    .btn-logout { padding:7px 18px; background:transparent; border:1px solid rgba(255,107,0,0.4); border-radius:6px; color:var(--orange); font-family:'Heebo',sans-serif; font-size:0.85rem; font-weight:700; cursor:pointer; transition:background 0.2s; }
+    .btn-logout:hover { background:rgba(255,107,0,0.1); }
+
+    .container { max-width:1100px; margin:0 auto; padding:36px 20px 60px; }
+    .page-header { margin-bottom:28px; }
+    .page-title { font-size:1.9rem; font-weight:900; margin-bottom:6px; }
+    .page-title span { background:linear-gradient(135deg,var(--orange),var(--gold)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+    .page-sub { font-size:0.88rem; color:var(--muted); }
+
+    .search-input { width:100%; padding:12px 16px; margin-bottom:18px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:10px; color:var(--white); font-family:'Heebo',sans-serif; font-size:0.95rem; outline:none; transition:border-color 0.2s; }
+    .search-input:focus { border-color:var(--orange); }
+    .search-input::placeholder { color:#444; }
+
+    .filter-tabs { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; margin-bottom:10px; scrollbar-width:none; }
+    .filter-tabs::-webkit-scrollbar { display:none; }
+    .filter-subtabs { display:none; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:18px; scrollbar-width:none; }
+    .filter-subtabs::-webkit-scrollbar { display:none; }
+    .tab-btn { padding:8px 18px; border-radius:20px; font-family:'Heebo',sans-serif; font-size:0.85rem; font-weight:700; cursor:pointer; white-space:nowrap; border:1px solid rgba(255,107,0,0.25); background:transparent; color:var(--muted); transition:all 0.2s; }
+    .tab-btn:hover { color:var(--white); border-color:rgba(255,107,0,0.5); }
+    .tab-btn.active { background:linear-gradient(135deg,var(--orange),#FF8C00); border-color:transparent; color:var(--white); }
+    .tab-btn-sub { padding:5px 13px; border-radius:16px; font-family:'Heebo',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; white-space:nowrap; border:1px solid rgba(255,255,255,0.12); background:transparent; color:var(--muted); transition:all 0.2s; }
+    .tab-btn-sub:hover { color:var(--white); border-color:rgba(255,107,0,0.4); }
+    .tab-btn-sub.active { background:rgba(255,107,0,0.15); border-color:var(--orange); color:var(--orange); }
+
+    .results-count { font-size:0.82rem; color:var(--muted); margin-bottom:16px; }
+    .results-count strong { color:var(--orange); }
+
+    .exercises-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:14px; }
+    .ex-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:0 0 12px; overflow:hidden; transition:box-shadow 0.2s,border-color 0.2s; display:flex; flex-direction:column; gap:0; cursor:pointer; }
+    .ex-card:hover { box-shadow:0 8px 28px rgba(255,107,0,0.15); border-color:rgba(255,107,0,0.5); }
+
+    .ex-thumb-wrap { width:100%; aspect-ratio:16/9; overflow:hidden; background:#111; position:relative; }
+    .ex-thumb-wrap img { width:100%; height:100%; object-fit:cover; display:block; transition:transform 0.25s; }
+    .ex-card:hover .ex-thumb-wrap img { transform:scale(1.04); }
+    .ex-thumb-play { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.25); opacity:0; transition:opacity 0.2s; }
+    .ex-card:hover .ex-thumb-play { opacity:1; }
+    .ex-thumb-play-icon { width:38px; height:38px; background:rgba(255,107,0,0.92); border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:1rem; padding-right:2px; }
+    .ex-no-thumb { width:100%; aspect-ratio:16/9; background:#111; display:flex; align-items:center; justify-content:center; color:#2a2a2a; font-size:2.5rem; }
+
+    .ex-card-body { padding:10px 12px 0; display:flex; flex-direction:column; gap:6px; flex:1; }
+    .ex-muscle-badge { display:inline-block; padding:3px 9px; border-radius:12px; background:rgba(255,107,0,0.1); border:1px solid rgba(255,107,0,0.25); font-size:0.7rem; font-weight:700; color:var(--orange); align-self:flex-start; }
+    .ex-card-name { font-size:0.9rem; font-weight:700; line-height:1.35; color:var(--white); }
+    .ex-card-en { font-size:0.72rem; color:#555; }
+
+    .empty { grid-column:1/-1; text-align:center; padding:60px 20px; color:#444; }
+    .empty-icon { font-size:3rem; margin-bottom:12px; }
+
+    /* Demo Modal */
+    #ex-demo-modal { display:none; position:fixed; inset:0; z-index:9000; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; }
+    #ex-demo-modal.open { display:flex; }
+    .ex-demo-backdrop { position:absolute; inset:0; background:rgba(0,0,0,0.88); backdrop-filter:blur(5px); }
+    .ex-demo-box { position:relative; z-index:1; background:#161616; border:1px solid rgba(255,107,0,0.3); border-radius:18px; width:100%; max-width:520px; overflow:hidden; box-shadow:0 0 50px rgba(255,107,0,0.18); max-height:90vh; display:flex; flex-direction:column; }
+    .ex-demo-header { display:flex; align-items:flex-start; justify-content:space-between; padding:14px 18px; border-bottom:1px solid rgba(255,255,255,0.07); flex-shrink:0; }
+    .ex-demo-title { font-size:1rem; font-weight:900; color:var(--white); line-height:1.3; }
+    .ex-demo-en { font-size:0.72rem; color:#666; margin-top:2px; }
+    .ex-demo-muscle { font-size:0.72rem; color:var(--orange); font-weight:700; margin-top:3px; }
+    .ex-demo-close { background:none; border:none; color:#888; font-size:1.4rem; cursor:pointer; line-height:1; padding:0; flex-shrink:0; margin-right:10px; }
+    .ex-demo-close:hover { color:var(--white); }
+    .ex-demo-video-wrap { background:#000; aspect-ratio:16/9; flex-shrink:0; }
+    .ex-demo-video-wrap video { width:100%; height:100%; object-fit:contain; }
+    .ex-demo-no-video { display:flex; align-items:center; justify-content:center; aspect-ratio:16/9; background:#111; color:#555; font-size:0.85rem; flex-shrink:0; }
+    .ex-demo-cues { padding:14px 18px; overflow-y:auto; flex:1; }
+    .ex-demo-cues-title { font-size:0.75rem; font-weight:700; color:var(--orange); letter-spacing:0.5px; margin-bottom:8px; }
+    .ex-demo-cues ol { margin:0; padding-right:18px; }
+    .ex-demo-cues li { font-size:0.82rem; color:#ccc; line-height:1.6; margin-bottom:5px; }
+
+    #loader { position:fixed; inset:0; background:var(--black); display:flex; align-items:center; justify-content:center; z-index:999; transition:opacity 0.3s; }
+    .spin { width:40px; height:40px; border:3px solid rgba(255,107,0,0.2); border-top-color:var(--orange); border-radius:50%; animation:spin 0.7s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+
+    @media (max-width:480px) {
+      .exercises-grid { grid-template-columns:repeat(auto-fill,minmax(155px,1fr)); }
+      .page-title { font-size:1.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="loader"><div class="spin"></div></div>
+
+<nav>
+  <div class="nav-brand"><div class="nav-hf">FJ</div></div>
+  <div class="nav-right">
+    <a id="back-link" href="dashboard.html" class="nav-back">← אזור אישי</a>
+    <script>(function(){const p=new URLSearchParams(location.search);if(p.get('from')==='coach'){const a=document.getElementById('back-link');a.href='coach.html';a.textContent='✕ סגור';a.style.cssText='font-size:1.1rem;font-weight:900;color:var(--orange);text-decoration:none;padding:4px 10px;border:1px solid rgba(255,107,0,0.4);border-radius:8px;';} })();</script>
+    <button class="btn-logout" onclick="logout()">יציאה</button>
+  </div>
+</nav>
+
+<div class="container" id="main" style="display:none;">
+  <div class="page-header">
+    <div class="page-title">מאגר <span>תרגילים</span></div>
+    <p class="page-sub" id="page-sub">347 תרגילים עם סרטוני הדגמה ודגשי ביצוע <span style="opacity:0.45;font-size:0.7rem;">· v3</span></p>
+  </div>
+  <input class="search-input" id="search" placeholder="חיפוש לפי שם בעברית או אנגלית..." oninput="filterExercises()"/>
+  <div class="filter-tabs" id="filter-tabs"></div>
+  <div class="filter-subtabs" id="filter-subtabs"></div>
+  <div class="results-count" id="results-count"></div>
+  <div class="exercises-grid" id="exercises-grid"></div>
+</div>
+
+<!-- Demo Modal -->
+<div id="ex-demo-modal" onclick="if(event.target===this||event.target.classList.contains('ex-demo-backdrop'))closeExDemo()">
+  <div class="ex-demo-backdrop"></div>
+  <div class="ex-demo-box">
+    <div class="ex-demo-header">
+      <div>
+        <div class="ex-demo-title" id="ex-demo-title"></div>
+        <div class="ex-demo-en" id="ex-demo-en"></div>
+        <div class="ex-demo-muscle" id="ex-demo-muscle"></div>
+      </div>
+      <button class="ex-demo-close" onclick="closeExDemo()">✕</button>
+    </div>
+    <div id="ex-demo-media"></div>
+    <div class="ex-demo-cues" id="ex-demo-cues" style="display:none;">
+      <div class="ex-demo-cues-title">📋 דגשי ביצוע</div>
+      <ol id="ex-demo-cues-list"></ol>
+    </div>
+  </div>
+</div>
+
+<script>
+  const URL_ = 'https://luwknflmhvcxgifzxgrk.supabase.co';
+  const KEY  = 'sb_publishable_k3M7SfBeiBGs3rTKewBzWQ_7RHRskB9';
+  const sb   = supabase.createClient(URL_, KEY);
+
+  const MUSCLE_HIERARCHY = {
+    'חזה':      ['חזה עליון','חזה מרכזי','חזה תחתון'],
+    'גב':       ['רחב גבי','טרפזים','גב תחתון'],
+    'כתפיים':   ['כתף קדמית','כתף צידית','כתף אחורית'],
+    'ידיים':    ['יד קדמית','יד אחורית','אמות'],
+    'רגליים':   ['ארבע ראשי','המסטרינג','ישבן','תאומים','מרחיקים','מקרבים'],
+    'בטן':      ['שרירי הבטן'],
+    'פול באדי': ['פול באדי'],
+  };
+
+  let allExercises = [];
+  let activeTab    = 'הכל';
+  let activeSubTab = null;
+
+  function hideLoader() {
+    const l = document.getElementById('loader');
+    if (l) { l.style.opacity = '0'; setTimeout(() => l.style.display = 'none', 300); }
+  }
+
+  async function init() {
+    try {
+      /* ── AUTH ── */
+      let session = null;
+      try {
+        const { data } = await sb.auth.getSession();
+        session = data?.session || null;
+      } catch(e) {}
+
+      if (!session) {
+        session = await new Promise(resolve => {
+          let resolved = false;
+          const { data: { subscription } } = sb.auth.onAuthStateChange((event, s) => {
+            if (!resolved && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT')) {
+              resolved = true; subscription.unsubscribe(); resolve(s);
+            }
+          });
+          setTimeout(() => { if (!resolved) { resolved = true; resolve(null); } }, 4000);
+        });
+      }
+
+      if (!session) { window.location.href = 'login.html'; return; }
+
+      /* ── LOAD JSON ── */
+      const res = await fetch('strength_exercises.json');
+      if (!res.ok) throw new Error('fetch failed: ' + res.status);
+      const raw = await res.json();
+
+      allExercises = raw.map(ex => {
+        const md = ex.muscle_details || [];
+        return {
+          id:               ex.id,
+          name:             ex.name,
+          english:          ex.english || '',
+          muscle_group:     md[0] ? md[0].group : (ex.muscle_groups?.[0] || ''),
+          sub_muscle_group: md[0] ? md[0].name  : '',
+          all_muscles:      (ex.muscle_groups || []).join(', '),
+          video_url:        ex.video || '',
+          thumb_url:        ex.thumb || '',
+          cues:             ex.cues  || '',
+        };
+      }).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+
+      hideLoader();
+      document.getElementById('main').style.display = 'block';
+      renderTabs();
+      filterExercises();
+
+    } catch(err) {
+      // self-heal: a stale/broken Service Worker can make fetch reject with "Failed to fetch".
+      // Unregister all SWs, clear caches, and reload once (guarded) so the DB loads fresh from network.
+      if (await selfHealSW()) return;
+      hideLoader();
+      document.getElementById('main').style.display = 'block';
+      document.getElementById('exercises-grid').innerHTML =
+        `<div class="empty"><div class="empty-icon">⚠️</div><div>שגיאה בטעינה: ${err.message}</div><div style="margin-top:10px;font-size:0.85rem;color:#888;">נסה לרענן את הדף</div></div>`;
+    }
+  }
+
+  // one-shot SW self-heal: nukes a stuck Service Worker + caches, then reloads. Returns true if a reload was triggered.
+  async function selfHealSW() {
+    try {
+      if (sessionStorage.getItem('sw-healed')) return false; // already tried this session — avoid reload loop
+      if (!('serviceWorker' in navigator)) return false;
+      const regs = await navigator.serviceWorker.getRegistrations();
+      if (!regs.length && (!window.caches)) return false;
+      sessionStorage.setItem('sw-healed', '1');
+      await Promise.all(regs.map(r => r.unregister()));
+      if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k))); }
+      location.reload();
+      return true;
+    } catch(e) { return false; }
+  }
+
+  function renderTabs() {
+    const mainGroups = ['הכל', ...Object.keys(MUSCLE_HIERARCHY)];
+    document.getElementById('filter-tabs').innerHTML = mainGroups.map(m =>
+      `<button class="tab-btn${m === activeTab ? ' active' : ''}" onclick="setTab('${m}')">${m}</button>`
+    ).join('');
+    const subWrap = document.getElementById('filter-subtabs');
+    const subs = activeTab !== 'הכל' ? (MUSCLE_HIERARCHY[activeTab] || []) : [];
+    if (subs.length) {
+      subWrap.style.display = 'flex';
+      subWrap.innerHTML =
+        `<button class="tab-btn-sub${!activeSubTab ? ' active' : ''}" onclick="setSubTab(null)">הכל</button>` +
+        subs.map(s => `<button class="tab-btn-sub${s === activeSubTab ? ' active' : ''}" onclick="setSubTab('${s}')">${s}</button>`).join('');
+    } else {
+      subWrap.style.display = 'none';
+      subWrap.innerHTML = '';
+    }
+  }
+
+  function setTab(muscle) { activeTab = muscle; activeSubTab = null; renderTabs(); filterExercises(); }
+  function setSubTab(sub)  { activeSubTab = sub; renderTabs(); filterExercises(); }
+
+  function filterExercises() {
+    const q = document.getElementById('search').value.trim().toLowerCase();
+    let list = allExercises;
+    if (activeTab !== 'הכל') list = list.filter(e => e.muscle_group === activeTab);
+    if (activeSubTab)        list = list.filter(e => e.sub_muscle_group === activeSubTab || e.all_muscles.includes(activeSubTab));
+    if (q) list = list.filter(e => e.name.toLowerCase().includes(q) || e.english.toLowerCase().includes(q) || e.all_muscles.toLowerCase().includes(q));
+    renderGrid(list);
+    document.getElementById('results-count').innerHTML =
+      `מוצגים <strong>${list.length}</strong> מתוך ${allExercises.length} תרגילים`;
+  }
+
+  function renderGrid(list) {
+    const grid = document.getElementById('exercises-grid');
+    if (!list.length) {
+      grid.innerHTML = '<div class="empty"><div class="empty-icon">🔍</div><div>לא נמצאו תרגילים</div></div>';
+      return;
+    }
+    grid.innerHTML = list.map(ex => {
+      const safeId = ex.id;
+      const thumb  = ex.thumb_url
+        ? `<div class="ex-thumb-wrap">
+             <img src="${esc(ex.thumb_url)}" alt="${esc(ex.name)}" loading="lazy"
+               onerror="this.closest('.ex-thumb-wrap').outerHTML='<div class=ex-no-thumb>🏋️</div>'"/>
+             <div class="ex-thumb-play"><div class="ex-thumb-play-icon">▶</div></div>
+           </div>`
+        : `<div class="ex-no-thumb">🏋️</div>`;
+      return `
+        <div class="ex-card" onclick="openExDemo(${safeId})">
+          ${thumb}
+          <div class="ex-card-body">
+            <span class="ex-muscle-badge">${esc(ex.sub_muscle_group || ex.muscle_group)}</span>
+            <div class="ex-card-name">${esc(ex.name)}</div>
+            ${ex.english ? `<div class="ex-card-en">${esc(ex.english)}</div>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function openExDemo(id) {
+    const ex = allExercises.find(e => e.id === id);
+    if (!ex) return;
+    document.getElementById('ex-demo-title').textContent  = ex.name;
+    document.getElementById('ex-demo-en').textContent     = ex.english || '';
+    document.getElementById('ex-demo-muscle').textContent = ex.all_muscles;
+    const mediaEl = document.getElementById('ex-demo-media');
+    mediaEl.innerHTML = ex.video_url
+      ? `<div class="ex-demo-video-wrap"><video src="${esc(ex.video_url)}" autoplay loop muted playsinline controls></video></div>`
+      : `<div class="ex-demo-no-video">אין סרטון זמין לתרגיל זה</div>`;
+    const cuesWrap = document.getElementById('ex-demo-cues');
+    if (ex.cues) {
+      const steps = ex.cues.split('\n').map(s => s.replace(/^\d+\.\s*/, '').trim()).filter(Boolean);
+      document.getElementById('ex-demo-cues-list').innerHTML = steps.map(s => `<li>${s}</li>`).join('');
+      cuesWrap.style.display = 'block';
+    } else {
+      cuesWrap.style.display = 'none';
+    }
+    document.getElementById('ex-demo-modal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeExDemo() {
+    document.getElementById('ex-demo-modal').classList.remove('open');
+    document.body.style.overflow = '';
+    const vid = document.querySelector('#ex-demo-modal video');
+    if (vid) { vid.pause(); vid.src = ''; }
+  }
+
+  function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  async function logout() { await sb.auth.signOut(); window.location.href = 'login.html'; }
+
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeExDemo(); });
+
+  init();
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistration().then(r => r || navigator.serviceWorker.register('sw.js')).then(reg => reg.update()).catch(e => console.warn('SW:', e));
+  }
+</script>
+<script data-fj-compliance="1">
+(function(){
+  var BLOCKED = ["checkout.html","coach-signup.html","webinar.html","coach-demo.html","intake.html","peptides.html","peptides-terms.html","join.html"];
+  function isBlocked(href){
+    if(!href) return false;
+    var f = href.split('?')[0].split('#')[0].split('/').pop();
+    return BLOCKED.indexOf(f) > -1;
+  }
+  function sweep(){
+    var as = document.querySelectorAll('a[href]');
+    for (var i=0;i<as.length;i++) if (isBlocked(as[i].getAttribute('href'))) as[i].style.display='none';
+  }
+  document.addEventListener('click', function(e){
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a && isBlocked(a.getAttribute('href'))) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sweep);
+  else sweep();
+  /* הפאנלים מרנדרים חלקים גדולים אחרי הטעינה, ולכן סריקה חד-פעמית
+     מפספסת קישורים שנוצרים בהמשך. צפייה בשינויי DOM סוגרת את הפער. */
+  if (window.MutationObserver) {
+    var pending = null;
+    new MutationObserver(function(){
+      if (pending) return;
+      pending = setTimeout(function(){ pending = null; sweep(); }, 120);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  window.addEventListener('load', function(){
+    sweep();
+    if (typeof window.openTokenShop === 'function') {
+      window.openTokenShop = function(){ alert('רכישת טוקנים אינה זמינה באפליקציה. פנה למנהל המערכת.'); };
+    }
+  });
+})();
+</script>
+<style data-fj-compliance="1">[onclick*="openTokenShop"]{display:none!important;}</style>
+</body>
+</html>

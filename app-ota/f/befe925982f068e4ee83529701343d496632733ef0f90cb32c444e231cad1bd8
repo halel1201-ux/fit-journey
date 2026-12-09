@@ -1,0 +1,33 @@
+// App service worker (native only). Strategy tuned for speed WITHOUT the stale-app
+// bug: it caches only the heavy, version-pinned third-party libraries and the web
+// font (cache-first — instant on repeat loads), and leaves EVERYTHING else alone —
+// the app's own HTML/JS/assets always load fresh from the local bundle, and the
+// Supabase API is never cached. (The live website keeps its own separate sw.js.)
+const CDN_CACHE = 'fj-cdn-v1';
+const CDN_HOSTS = ['cdn.jsdelivr.net', 'cdn.onesignal.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    try { const ks = await caches.keys(); await Promise.all(ks.filter(k => k !== CDN_CACHE).map(k => caches.delete(k))); } catch (e) {}
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  let host;
+  try { host = new URL(req.url).hostname; } catch (e) { return; }
+  if (!CDN_HOSTS.includes(host)) return; // app bundle + Supabase pass straight through
+  event.respondWith((async () => {
+    const cache = await caches.open(CDN_CACHE);
+    const hit = await cache.match(req);
+    if (hit) return hit;
+    try {
+      const resp = await fetch(req);
+      if (resp && (resp.ok || resp.type === 'opaque')) cache.put(req, resp.clone());
+      return resp;
+    } catch (e) {
+      return hit || Response.error();
+    }
+  })());
+});

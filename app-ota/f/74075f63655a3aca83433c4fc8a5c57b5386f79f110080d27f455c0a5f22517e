@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"/>
+<title>Fit Journey</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{min-height:100vh;background:#090909;color:#fff;font-family:'Heebo',-apple-system,sans-serif;
+       display:flex;align-items:center;justify-content:center;padding:32px;
+       padding-top:calc(32px + var(--sat,0px));}
+  .box{max-width:340px;text-align:center;}
+  .ico{font-size:2.6rem;margin-bottom:14px;}
+  h1{font-size:1.15rem;font-weight:900;margin-bottom:10px;}
+  p{font-size:0.9rem;line-height:1.7;color:#aaa;margin-bottom:22px;}
+  button{padding:12px 26px;background:linear-gradient(135deg,#FF6B00,#FF8C00);color:#fff;border:none;
+         border-radius:10px;font-family:inherit;font-size:0.95rem;font-weight:700;cursor:pointer;}
+</style></head>
+<body><div class="box">
+  <div class="ico">📋</div>
+  <h1>הדף הזה אינו זמין באפליקציה</h1>
+  <p>ניהול המנוי והרכישות מתבצע מול המאמן שלך. פנה אליו לכל שינוי או חידוש.</p>
+  <button onclick="history.length>1?history.back():location.replace('dashboard.html')">חזרה</button>
+</div><script data-fj-compliance="1">
+(function(){
+  var BLOCKED = ["checkout.html","coach-signup.html","webinar.html","coach-demo.html","intake.html","peptides.html","peptides-terms.html","join.html"];
+  function isBlocked(href){
+    if(!href) return false;
+    var f = href.split('?')[0].split('#')[0].split('/').pop();
+    return BLOCKED.indexOf(f) > -1;
+  }
+  function sweep(){
+    var as = document.querySelectorAll('a[href]');
+    for (var i=0;i<as.length;i++) if (isBlocked(as[i].getAttribute('href'))) as[i].style.display='none';
+  }
+  document.addEventListener('click', function(e){
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a && isBlocked(a.getAttribute('href'))) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sweep);
+  else sweep();
+  /* הפאנלים מרנדרים חלקים גדולים אחרי הטעינה, ולכן סריקה חד-פעמית
+     מפספסת קישורים שנוצרים בהמשך. צפייה בשינויי DOM סוגרת את הפער. */
+  if (window.MutationObserver) {
+    var pending = null;
+    new MutationObserver(function(){
+      if (pending) return;
+      pending = setTimeout(function(){ pending = null; sweep(); }, 120);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  window.addEventListener('load', function(){
+    sweep();
+    if (typeof window.openTokenShop === 'function') {
+      window.openTokenShop = function(){ alert('רכישת טוקנים אינה זמינה באפליקציה. פנה למנהל המערכת.'); };
+    }
+  });
+})();
+</script>
+<style data-fj-compliance="1">[onclick*="openTokenShop"]{display:none!important;}</style>
+</body></html>

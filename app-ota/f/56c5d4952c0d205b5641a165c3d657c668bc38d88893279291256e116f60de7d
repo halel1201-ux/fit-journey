@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head><script src="/ota-update.js" data-fj-ota="1"></script>
+  <meta charset="UTF-8"/>
+  <script>/* opened as a local file:// copy — fetch/SW are blocked there; jump to the live site */if(location.protocol==='file:')location.replace('https://halel1201-ux.github.io/fit-journey/'+location.pathname.split('/').pop()+location.search);</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="apple-touch-icon" href="apple-touch-icon.png"/>
+  <title>מדריך מאמנים — HF Coaching Platform</title>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;700;900&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --orange:#FF6B00; --gold:#FFD700; --black:#090909; --white:#fff; --muted:#aaa; --card:rgba(255,255,255,0.04); --border:rgba(255,107,0,0.22); }
+    html { scroll-behavior: smooth; }
+    body { font-family: 'Heebo', sans-serif; background: var(--black); color: var(--white); min-height: 100vh; }
+    ::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: #0e0e0e; } ::-webkit-scrollbar-thumb { background: var(--orange); border-radius: 3px; }
+
+    /* NAV */
+    .topbar {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(9,9,9,0.95); backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(255,107,0,0.15);
+      padding: 0 28px; height: 60px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .topbar-logo {
+      font-size: 1.3rem; font-weight: 900;
+      background: linear-gradient(135deg, var(--orange), var(--gold));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .topbar-sub { font-size: 0.75rem; color: var(--muted); margin-top: 1px; }
+    .topbar-back { padding: 7px 16px; background: transparent; border: 1px solid rgba(255,107,0,0.35); border-radius: 6px; color: var(--orange); font-family: 'Heebo', sans-serif; font-size: 0.82rem; font-weight: 700; text-decoration: none; transition: background 0.2s; }
+    .topbar-back:hover { background: rgba(255,107,0,0.1); }
+
+    /* SIDEBAR + LAYOUT */
+    .layout { display: flex; min-height: calc(100vh - 60px); }
+    .sidebar {
+      width: 220px; flex-shrink: 0;
+      background: rgba(255,255,255,0.02); border-left: 1px solid rgba(255,255,255,0.06);
+      padding: 20px 0; position: sticky; top: 60px; height: calc(100vh - 60px); overflow-y: auto;
+    }
+    .sidebar-title { font-size: 0.68rem; font-weight: 700; color: #444; letter-spacing: 1.5px; padding: 0 16px 8px; text-transform: uppercase; }
+    .sidebar-link {
+      display: block; padding: 9px 16px; font-size: 0.84rem; font-weight: 600;
+      color: var(--muted); text-decoration: none; transition: all 0.15s;
+      border-right: 2px solid transparent;
+    }
+    .sidebar-link:hover { color: var(--white); background: rgba(255,107,0,0.05); border-right-color: rgba(255,107,0,0.4); }
+    .sidebar-link.active { color: var(--orange); background: rgba(255,107,0,0.08); border-right-color: var(--orange); }
+    .sidebar-sep { height: 1px; background: rgba(255,255,255,0.06); margin: 8px 0; }
+
+    /* CONTENT */
+    .content { flex: 1; padding: 36px 40px 80px; max-width: 820px; }
+
+    /* SECTION */
+    .guide-section { margin-bottom: 52px; }
+    .section-anchor { display: block; position: relative; top: -80px; visibility: hidden; }
+    .section-tag {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 0.72rem; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+      color: var(--orange); margin-bottom: 10px;
+    }
+    .section-tag::before { content: ''; width: 22px; height: 2px; background: var(--orange); }
+    h1.page-title {
+      font-size: clamp(1.8rem, 4vw, 2.4rem); font-weight: 900; margin-bottom: 10px;
+      background: linear-gradient(135deg, var(--white) 0%, #ccc 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .page-intro { font-size: 0.97rem; color: var(--muted); line-height: 1.8; margin-bottom: 36px; max-width: 640px; }
+    h2.sec-h { font-size: 1.3rem; font-weight: 900; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+    h2.sec-h span { font-size: 1.3rem; }
+    h3.sub-h { font-size: 1rem; font-weight: 700; color: var(--gold); margin: 20px 0 10px; }
+
+    /* CARDS */
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; margin-bottom: 18px; }
+    .card.featured { border-color: rgba(255,107,0,0.5); box-shadow: 0 0 32px rgba(255,107,0,0.08); }
+    .card-tag { font-size: 0.68rem; font-weight: 700; color: var(--orange); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+    p { font-size: 0.93rem; color: #ccc; line-height: 1.8; margin-bottom: 12px; }
+    p:last-child { margin-bottom: 0; }
+
+    /* STEPS */
+    .steps { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+    .step { display: flex; gap: 14px; align-items: flex-start; }
+    .step-num { width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, var(--orange), #FF8C00); display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 900; color: #fff; flex-shrink: 0; margin-top: 2px; }
+    .step-body { flex: 1; }
+    .step-title { font-size: 0.9rem; font-weight: 700; margin-bottom: 3px; }
+    .step-desc { font-size: 0.83rem; color: var(--muted); line-height: 1.6; }
+
+    /* FEATURES GRID */
+    .features-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin-top: 8px; }
+    .feat-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 18px 16px; transition: border-color 0.2s; }
+    .feat-card:hover { border-color: rgba(255,107,0,0.3); }
+    .feat-icon { font-size: 1.6rem; margin-bottom: 8px; }
+    .feat-title { font-size: 0.9rem; font-weight: 700; margin-bottom: 5px; }
+    .feat-desc { font-size: 0.78rem; color: var(--muted); line-height: 1.6; }
+
+    /* BADGE */
+    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 700; }
+    .badge.new { background: rgba(74,222,128,0.12); color: #4ade80; border: 1px solid rgba(74,222,128,0.3); }
+    .badge.tip { background: rgba(255,215,0,0.1); color: var(--gold); border: 1px solid rgba(255,215,0,0.3); }
+    .badge.warn { background: rgba(255,60,60,0.1); color: #f87171; border: 1px solid rgba(255,60,60,0.25); }
+
+    /* TIP BOX */
+    .tip-box { padding: 14px 18px; border-radius: 10px; font-size: 0.85rem; line-height: 1.7; margin: 14px 0; }
+    .tip-box.gold { background: rgba(255,215,0,0.06); border: 1px solid rgba(255,215,0,0.2); color: #e5c800; }
+    .tip-box.orange { background: rgba(255,107,0,0.06); border: 1px solid rgba(255,107,0,0.25); color: #ff9940; }
+    .tip-box.green { background: rgba(74,222,128,0.06); border: 1px solid rgba(74,222,128,0.2); color: #4ade80; }
+    .tip-box.red { background: rgba(248,113,113,0.06); border: 1px solid rgba(248,113,113,0.2); color: #f87171; }
+    .tip-box strong { font-weight: 900; }
+
+    /* TABLE */
+    .guide-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 12px 0; }
+    .guide-table th { padding: 9px 12px; text-align: right; font-size: 0.72rem; font-weight: 700; color: var(--muted); border-bottom: 1px solid rgba(255,255,255,0.1); }
+    .guide-table td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.05); color: #ccc; }
+    .guide-table tr:last-child td { border-bottom: none; }
+    .guide-table .icon-col { text-align: center; font-size: 1.1rem; width: 42px; }
+
+    /* HERO CARD */
+    .hero-card {
+      background: linear-gradient(135deg, rgba(255,107,0,0.1) 0%, rgba(255,215,0,0.04) 100%);
+      border: 1px solid rgba(255,107,0,0.35); border-radius: 18px; padding: 28px 30px; margin-bottom: 36px;
+      position: relative; overflow: hidden;
+    }
+    .hero-card::before { content: ''; position: absolute; top: -40px; left: -40px; width: 200px; height: 200px; background: radial-gradient(circle, rgba(255,107,0,0.12) 0%, transparent 70%); pointer-events: none; }
+    .hero-card-title { font-size: 1.1rem; font-weight: 900; margin-bottom: 6px; }
+    .hero-card-sub { font-size: 0.88rem; color: var(--muted); line-height: 1.7; }
+
+    /* CHECKLIST */
+    .checklist { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+    .checklist li { display: flex; align-items: flex-start; gap: 10px; font-size: 0.88rem; color: #ccc; line-height: 1.6; }
+    .checklist li::before { content: '✓'; color: var(--orange); font-weight: 900; font-size: 0.9rem; flex-shrink: 0; margin-top: 2px; }
+
+    /* DIVIDER */
+    .divider { height: 1px; background: rgba(255,255,255,0.07); margin: 32px 0; }
+
+    /* CODE */
+    code { background: rgba(255,107,0,0.12); border: 1px solid rgba(255,107,0,0.2); border-radius: 5px; padding: 2px 7px; font-size: 0.82rem; color: #FF9940; font-family: monospace; }
+
+    /* FOOTER */
+    .guide-footer { text-align: center; padding: 40px 20px; border-top: 1px solid rgba(255,255,255,0.07); color: #333; font-size: 0.82rem; margin-top: 60px; }
+    .guide-footer a { color: var(--orange); text-decoration: none; }
+
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .content { padding: 24px 18px 60px; }
+      .features-grid { grid-template-columns: 1fr; }
+    }
+    @media print {
+      .sidebar, .topbar { display: none; }
+      body { background: #fff; color: #000; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div>
+    <div class="topbar-logo">HF Coaching — מדריך מאמנים</div>
+    <div class="topbar-sub">גרסה 4.0 · יוני 2026</div>
+  </div>
+  <a href="coach.html" class="topbar-back">← פאנל מאמן</a>
+</div>
+
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-title">מדריך</div>
+    <a href="#intro"     class="sidebar-link">📋 סקירה כללית</a>
+    <a href="#start"     class="sidebar-link">🚀 התחלה מהירה</a>
+    <a href="#whatsnew"  class="sidebar-link">🆕 מה חדש</a>
+    <div class="sidebar-sep"></div>
+    <div class="sidebar-title" style="margin-top:6px;">ניהול לקוחות</div>
+    <a href="#clients"   class="sidebar-link">👥 לקוחות</a>
+    <a href="#training"  class="sidebar-link">🏋️ תוכנית אימונים</a>
+    <a href="#strength" class="sidebar-link">🏋️ פאוורליפטינג</a>
+    <a href="#nutrition" class="sidebar-link">🥗 תפריט תזונה</a>
+    <div class="sidebar-sep"></div>
+    <div class="sidebar-title" style="margin-top:6px;">פיצ'רים</div>
+    <a href="#cycle"     class="sidebar-link">🔄 ניהול סייקל</a>
+    <a href="#progress"  class="sidebar-link">📈 מעקב התקדמות</a>
+    <a href="#weighins" class="sidebar-link">⚖️ שקילות שבועיות</a>
+    <a href="#chat"      class="sidebar-link">💬 צ'אט וצ'ק-אין</a>
+    <a href="#branding"  class="sidebar-link">🎨 מיתוג אישי</a>
+    <a href="#deputies" class="sidebar-link">👥 סגנים וחלוקת הכנסה</a>
+    <div class="sidebar-sep"></div>
+    <div class="sidebar-title" style="margin-top:6px;">עסקי</div>
+    <a href="#plans"     class="sidebar-link">💰 מסלולי תמחור</a>
+    <a href="#pricing" class="sidebar-link">💰 מחירון וחידוש אוטומטי</a>
+    <a href="#payments" class="sidebar-link">💳 לוח תשלומים</a>
+    <a href="#push"      class="sidebar-link">🔔 התראות Push</a>
+    <a href="#ai"        class="sidebar-link">✨ AI</a>
+    <div class="sidebar-sep"></div>
+    <a href="#faq"       class="sidebar-link">❓ שאלות נפוצות</a>
+  </nav>
+
+  <!-- CONTENT -->
+  <main class="content">
+
+    <!-- HERO -->
+    <div id="intro"></div>
+    <span class="section-anchor" id="intro-anchor"></span>
+    <div class="section-tag">מדריך מאמנים</div>
+    <h1 class="page-title">ברוך הבא לפלטפורמת HF</h1>
+    <p class="page-intro">
+      המדריך הזה מכסה את כל הפיצ'רים הזמינים עבורך כמאמן — מניהול לקוחות ותוכניות, דרך מעקב התקדמות וצ'אט, ועד למיתוג האישי של האזור שלך.
+      כל מה שצריך להפעיל כדי לתת ללקוחות שלך חוויה מקצועית ותוצאות אמיתיות.
+    </p>
+
+    <!-- FEATURE OVERVIEW -->
+    <div class="features-grid">
+      <div class="feat-card">
+        <div class="feat-icon">👥</div>
+        <div class="feat-title">ניהול לקוחות</div>
+        <div class="feat-desc">הוסף, ערוך ועקוב אחרי כל לקוח — פרטים, מסלול, תאריכים וסטטוס.</div>
+      </div>
+      <div class="feat-card">
+        <div class="feat-icon">🏋️</div>
+        <div class="feat-title">תוכנית אימונים</div>
+        <div class="feat-desc">בנה תוכניות מותאמות אישית עם AI, ימים, תרגילים וסטים.</div>
+      </div>
+      <div class="feat-card">
+        <div class="feat-icon">🥗</div>
+        <div class="feat-title">תפריט תזונה</div>
+        <div class="feat-desc">ארוחות, יעדי מאקרו, ואפשרויות חלופה — כולל AI תזונה.</div>
+      </div>
+      <div class="feat-card">
+        <div class="feat-icon">🔄</div>
+        <div class="feat-title">ניהול סייקל</div>
+        <div class="feat-desc">הגדר סטטוס (טבעי/TRT/בלאסט וכו'), מטרה ופרוטוקול לכל לקוח.</div>
+      </div>
+      <div class="feat-card">
+        <div class="feat-icon">📈</div>
+        <div class="feat-title">מעקב התקדמות</div>
+        <div class="feat-desc">גרפים של משקל, % שומן ומסה רזה. חישוב בסט קונדישן אוטומטי.</div>
+      </div>
+      <div class="feat-card" style="border-color:rgba(74,222,128,0.25);">
+        <div class="feat-icon">💬</div>
+        <div class="feat-title">צ'אט וצ'ק-אין <span class="badge new" style="font-size:0.62rem;padding:2px 7px;">חדש</span></div>
+        <div class="feat-desc">צ'אט 1:1 בזמן אמת + שאלון צ'ק-אין שבועי מהלקוח.</div>
+      </div>
+      <div class="feat-card">
+        <div class="feat-icon">🎨</div>
+        <div class="feat-title">מיתוג אישי</div>
+        <div class="feat-desc">לוגו, תמונת רקע, צבע מותג וסלוגן — יוחלו על דשבורד הלקוח.</div>
+      </div>
+      <div class="feat-card">
+        <div class="feat-icon">🔔</div>
+        <div class="feat-title">Push Notifications</div>
+        <div class="feat-desc">שלח התראות מיידיות ללקוחות — ידניות או מתוזמנות.</div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- GETTING STARTED -->
+    <div class="guide-section">
+      <span class="section-anchor" id="start"></span>
+      <div class="section-tag">כניסה ראשונה</div>
+      <h2 class="sec-h"><span>🚀</span> התחלה מהירה</h2>
+      <p>אחרי שהאדמין הפעיל את חשבונך, כך תתחיל:</p>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <div class="step-title">כנס לפלטפורמה</div>
+            <div class="step-desc">פתח את <strong>דף ההתחברות לאזור האישי</strong> ← הכנס אימייל + סיסמה ← תועבר לפאנל המאמן</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <div class="step-title">הגדר מיתוג אישי <span class="badge new">חדש</span></div>
+            <div class="step-desc">לחץ <code>🎨 מיתוג</code> בפאנל ← העלה לוגו + תמונת רקע ← בחר צבע מותג + סלוגן ← שמור</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <div class="step-title">הגדר מסלולי תמחור</div>
+            <div class="step-desc">לחץ <code>📋 מסלולים</code> ← הזן מחירים ותיאורים ← שמור. הלקוחות יראו את המסלולים בדף חידוש מנוי.</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">4</div>
+          <div class="step-body">
+            <div class="step-title">הוסף לקוח ראשון</div>
+            <div class="step-desc">לחץ <code>+ מתאמן</code> בסרגל הצד ← מלא שם, אימייל, תאריכי ליווי ← לחץ הוסף</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">5</div>
+          <div class="step-body">
+            <div class="step-title">בנה תוכנית + תפריט</div>
+            <div class="step-desc">בחר לקוח ← השתמש ב-AI לבניית תוכנית ← חזור על אותו הדבר לתזונה ← שמור</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- CLIENTS -->
+    <div class="guide-section">
+      <span class="section-anchor" id="clients"></span>
+      <div class="section-tag">ניהול</div>
+      <h2 class="sec-h"><span>👥</span> לקוחות</h2>
+
+      <h3 class="sub-h">הוספת לקוח חדש</h3>
+      <div class="card">
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <div class="step-title">לחץ <code>+ מתאמן</code></div>
+              <div class="step-desc">בסרגל הצד הימני למעלה</div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <div class="step-title">מלא את הטופס</div>
+              <div class="step-desc">שם מלא, אימייל (זהו ה-ID של הלקוח במערכת), תחילת וסיום ליווי, סוג מסלול</div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <div class="step-title">הגדר סיסמה ללקוח</div>
+              <div class="step-desc">בכרטיס הלקוח לחץ <code>🔑 הגדר סיסמה</code> (נקבעת אוטומטית לפי מספר הטלפון) ← הלקוח מתחבר בדף ההתחברות לאזור האישי עם האימייל והסיסמה</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub-h">עריכת פרטים</h3>
+      <p>בחר לקוח מהסרגל הצדדי ← בסעיף "פרטי מתאמן" ניתן לעדכן שם, טלפון, תאריכי ליווי, יעדי מאקרו, יעד שתייה ומשקל עדכני.</p>
+
+      <h3 class="sub-h">כרטיס קשר</h3>
+      <p>לחץ על <code>👤 כרטיס קשר</code> לראות מייל, טלפון, תאריכי ליווי ומסלול — עם כפתורי WhatsApp ומייל מהיר.</p>
+
+      <div class="tip-box orange">
+        <strong>💡 טיפ:</strong> ניתן לחלוק לקוחות בין מאמנים — מנהל המערכת יכול להעביר לקוח ממאמן אחד לאחר.
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- TRAINING -->
+    <div class="guide-section">
+      <span class="section-anchor" id="training"></span>
+      <div class="section-tag">תכנון</div>
+      <h2 class="sec-h"><span>🏋️</span> תוכנית אימונים</h2>
+
+      <h3 class="sub-h">בניה ידנית</h3>
+      <p>לחץ <code>+ הוסף יום</code> ← תן שם ליום ← בחר קבוצות שרירים ← הוסף תרגילים עם סטים + חזרות + הנחיה.</p>
+
+      <h3 class="sub-h">✨ בניה עם AI</h3>
+      <div class="card featured">
+        <div class="card-tag">⚡ מהיר</div>
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <div class="step-title">הגדר תבנית ברירת מחדל</div>
+              <div class="step-desc">כתוב את מבנה ה-Split המועדף עליך (דוגמה: "4 ימים PUSH/PULL/LEGS/UPPER") — ישמש כבסיס ל-AI</div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <div class="step-title">כתוב בקשה</div>
+              <div class="step-desc">תאר מטרה, ציוד, ימי אימון, רמה, פציעות. ניתן לצרף תמונה של תוכנית קיימת.</div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <div class="step-title">לחץ ✨ צור תוכנית</div>
+              <div class="step-desc">AI יבנה תוכנית מלאה תוך שניות ← ערוך לפי הצורך ← שמור</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub-h">העתקה בין לקוחות</h3>
+      <p>לחץ <code>📋 העתק תוכנית</code> ← בחר לקוח אחר ← לחץ <code>📋 הדבק תוכנית</code>. ניתן להעתיק גם יום בודד.</p>
+
+      <div class="tip-box gold">
+        <strong>💡 חוסך זמן:</strong> תבנית ברירת המחדל שמירה לא ספציפית ללקוח — כשה-AI מקבל בקשה כללית הוא ישתמש בה. בקשה ספציפית תדרוס את התבנית.
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="guide-section">
+      <div class="section-tag">תכנון</div>
+      <h3 class="sub-h">סוגי סטים — מה המתאמן רואה</h3>
+      <p>בכל שורת סט בעורך יש בורר: <code>חמ׳</code> חימום · <code>עב׳</code> עבודה ·
+      <code>כשל</code> · <code>דרופ</code>. מה שתבחר מופיע אצל המתאמן בצבע — גם בתוכנית
+      וגם תוך כדי האימון.</p>
+      <p>בתצוגת התוכנית שלו כל תרגיל מראה את הפירוט המלא: <code>חימום 12–15</code> ·
+      <code>עבודה 8–12 · 70 ק"ג</code> · <code>כשל 6–8</code> · <code>דרופ</code> · זמן המנוחה,
+      ואם הגדרת טכניקה — גם ההסבר שלה.</p>
+      <div class="tip-box green">
+        סטי חימום אינם נספרים בחישוב הנפח ובגרף ההתקדמות — הם היו מדללים את הממוצע.
+      </div>
+    </div>
+
+    <!-- NUTRITION -->
+    <div class="guide-section">
+      <span class="section-anchor" id="nutrition"></span>
+      <div class="section-tag">תכנון</div>
+      <h2 class="sec-h"><span>🥗</span> תפריט תזונה</h2>
+
+      <p>בנה ארוחות עם מוצרי מזון, כמויות ומאקרו. הגדר יעדי קלוריות וחלבון/פחמימה/שומן בפרטי הלקוח.</p>
+
+      <h3 class="sub-h">✨ AI תזונה</h3>
+      <p>כתוב: "לקוח של 80 ק"ג, מטרת חיטוב, 2200 קלוריות, ישראלי, אוכל כשר" ← AI יבנה תפריט יומי מלא.</p>
+
+      <h3 class="sub-h">חלופות</h3>
+      <p>כל מוצר מזון יכול לכלול עד 4 חלופות — הלקוח יכול להחליף בזמן אכילה. מגדיל הצלחה תזונתית משמעותית.</p>
+
+      <div class="tip-box green">
+        <strong>✓ מומלץ:</strong> הגדר יעד מים יומי (ל׳) בפרטי הלקוח — יופיע בדשבורד עם מד שתייה אינטראקטיבי.
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- CYCLE -->
+    <div class="guide-section">
+      <span class="section-anchor" id="cycle"></span>
+      <div class="section-tag">פיצ'ר 1</div>
+      <h2 class="sec-h"><span>🔄</span> ניהול סייקל</h2>
+
+      <p>הגדר את הסטטוס הנוכחי, המטרה, תאריך התחלה, החומרים לפי ימים והערות לכל לקוח. <strong>הלקוח רואה הכל: סטטוס, מטרה, החומרים וההערות.</strong></p>
+
+      <table class="guide-table">
+        <thead><tr><th>סטטוס</th><th>צבע</th><th>שימוש</th></tr></thead>
+        <tbody>
+          <tr><td>🟢 טבעי</td><td>ירוק</td><td>לקוח ללא תוספים הורמונליים</td></tr>
+          <tr><td>🔵 משופר</td><td>כחול</td><td>שימוש בחומרים</td></tr>
+          <tr><td>🟣 TRT</td><td>סגול</td><td>טיפול תחזוקה</td></tr>
+          <tr><td>🔴 אוף סייקל</td><td>אדום</td><td>בין סייקלים</td></tr>
+          <tr><td>🟠 קרוז</td><td>כתום</td><td>קרוז בין בלאסטים</td></tr>
+          <tr><td>🟡 בלאסט</td><td>צהוב</td><td>סייקל פעיל עם מינון גבוה</td></tr>
+        </tbody>
+      </table>
+
+      <h3 class="sub-h">חומרים לפי ימים</h3>
+      <p>לכל חומר בוחרים יחידה (מ״ג, מ״ל, יחידות, מק״ג או כדורים) וממלאים כמה לוקחים בכל יום, מראשון (א׳) עד שבת (ש׳). יום ריק = לא לוקחים. מתחת לכל חומר מופיע הסה״כ לשבוע. הלקוח רואה בדשבורד מה לוקחים היום ואת הטבלה של כל השבוע.</p>
+
+      <h3 class="sub-h">סיום סייקל</h3>
+      <p>לחץ <code>סיים & העבר להיסטוריה</code> — הסייקל הנוכחי ייאגר בהיסטוריה ויתחיל חדש.</p>
+
+      <div class="tip-box orange">
+        <strong>⚠️ פרטיות:</strong> הלקוח רואה בדשבורד גם את ההערות על הסייקל. אל תכתוב שם משהו שלא מיועד לו.
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- PROGRESS -->
+    <div class="guide-section">
+      <span class="section-anchor" id="progress"></span>
+      <div class="section-tag">פיצ'ר 2</div>
+      <h2 class="sec-h"><span>📈</span> מעקב התקדמות</h2>
+
+      <p>רשום כל שבוע/שבועיים משקל ו-% שומן ← המערכת מחשבת מסה רזה ומציגה גרף עם 3 קווים.</p>
+
+      <div class="features-grid" style="grid-template-columns:repeat(3,1fr);">
+        <div class="feat-card">
+          <div class="feat-icon" style="color:var(--orange);">⚖️</div>
+          <div class="feat-title">משקל</div>
+          <div class="feat-desc">עקומה כתומה — גרף עם 12 נקודות אחרונות</div>
+        </div>
+        <div class="feat-card">
+          <div class="feat-icon" style="color:#4ade80;">🫀</div>
+          <div class="feat-title">% שומן</div>
+          <div class="feat-desc">עקומה ירוקה — רק כשמוזן, ציר שמאלי</div>
+        </div>
+        <div class="feat-card">
+          <div class="feat-icon" style="color:var(--gold);">💪</div>
+          <div class="feat-title">מסה רזה</div>
+          <div class="feat-desc">מחושב: <code>משקל × (1 - %שומן/100)</code></div>
+        </div>
+      </div>
+
+      <h3 class="sub-h">בסט קונדישן</h3>
+      <p>המערכת מחשבת אוטומטית את הנקודה שבה המסה הרזה הייתה הגבוהה ביותר — זהו "הבסט קונדישן" של הלקוח.</p>
+
+      <h3 class="sub-h">הוספת % שומן לרשומה קיימת</h3>
+      <p>בטבלת ההיסטוריה לחץ <code>+ %שומן</code> לצד רשומה שחסר בה ערך שומן ← הזן את הערך ← המסה הרזה תחושב מחדש.</p>
+
+      <div class="tip-box gold">
+        <strong>💡 שיטת עבודה:</strong> הלקוח מעדכן משקל בדשבורד שלו ← אתה מוסיף % שומן פעם בשבועיים ← המערכת מציגה ללקוח גרף מלא.
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- CHAT + CHECKIN -->
+    <div class="guide-section">
+      <span class="section-anchor" id="chat"></span>
+      <div class="section-tag">פיצ'ר 3 · חדש</div>
+      <h2 class="sec-h"><span>💬</span> צ'אט וצ'ק-אין שבועי</h2>
+
+      <div class="tip-box green">
+        <strong>✓ חדש בגרסה 4!</strong> ערוץ תקשורת ישיר בין מאמן ללקוח — ללא WhatsApp, ללא מיילים חיצוניים.
+      </div>
+
+      <h3 class="sub-h">צ'אט 1:1 בזמן אמת</h3>
+      <div class="card">
+        <table class="guide-table">
+          <thead><tr><th class="icon-col">👤</th><th>פעולה</th><th>מה קורה</th></tr></thead>
+          <tbody>
+            <tr><td class="icon-col">🏋️</td><td>מאמן כותב הודעה</td><td>מופיעה מיד בדשבורד הלקוח</td></tr>
+            <tr><td class="icon-col">👤</td><td>לקוח כותב הודעה</td><td>מופיעה מיד בפאנל המאמן</td></tr>
+            <tr><td class="icon-col">👤</td><td>לקוח מעלה קובץ/תמונה</td><td>נשמר ב-Storage ונגיש לשניהם</td></tr>
+            <tr><td class="icon-col">⚡</td><td>עדכון בזמן אמת</td><td>עדכון ללא רענון עמוד</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="sub-h">צ'ק-אין שבועי</h3>
+      <p>מדי שבוע (מיום שני) הלקוח מקבל שאלון שבועי לדשבורד שלו:</p>
+      <ul class="checklist">
+        <li><strong>⚡ אנרגיה</strong> — סקאלה 1-10</li>
+        <li><strong>😴 שינה</strong> — סקאלה 1-10</li>
+        <li><strong>🔥 מוטיבציה</strong> — סקאלה 1-10</li>
+        <li><strong>✅ עמידה בתכנית</strong> — כמה טוב הלקוח עמד בתזונה + אימונים</li>
+        <li><strong>💬 הערות</strong> — שאלות, קשיים, הצלחות</li>
+      </ul>
+      <p>אחרי שליחה — הלקוח רואה סיכום, ואתה רואה היסטוריה של עד 8 שבועות אחרונים עם ממוצעים.</p>
+
+      <div class="tip-box orange">
+        <strong>💡 שימוש יעיל:</strong> בדוק את הצ'ק-אינים בתחילת השבוע ← התאם תוכניות לפי המשוב ← שלח הודעה בצ'אט לתמיכה. זה מגדיל שימור לקוחות משמעותית.
+      </div>
+
+      <h3 class="sub-h">שיחה אוטומטית מצ'ק-אין</h3>
+      <p>כשלקוח שולח צ'ק-אין — נשלחת הודעה אוטומטית לצ'אט עם סיכום הציונים. כך אתה רואה הכל במקום אחד ולא צריך לעבור בין מסכים.</p>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- BRANDING -->
+    <div class="guide-section">
+      <span class="section-anchor" id="branding"></span>
+      <div class="section-tag">פיצ'ר 4</div>
+      <h2 class="sec-h"><span>🎨</span> מיתוג אישי (White Label)</h2>
+
+      <p>הפוך את הדשבורד של הלקוחות שלך לאזור המותגים שלך — לא עוד "FJ" כללי.</p>
+
+      <div class="card featured">
+        <div class="card-tag">📍 מה ניתן להגדיר</div>
+        <table class="guide-table">
+          <thead><tr><th>הגדרה</th><th>איפה מופיע ללקוח</th><th>הגבלה</th></tr></thead>
+          <tbody>
+            <tr><td>🏷️ לוגו</td><td>נאבר הדשבורד (מחליף "FJ")</td><td>PNG/SVG/JPG/WebP · עד 2MB</td></tr>
+            <tr><td>🖼️ רקע</td><td>תמונת רקע מלאת עמוד</td><td>PNG/JPG/WebP · עד 5MB</td></tr>
+            <tr><td>🎨 צבע מותג</td><td>כל האלמנטים הצבעוניים</td><td>בחירה חופשית / 10 צבעים מוגדרים מראש</td></tr>
+            <tr><td>✍️ סלוגן</td><td>כיתוב קטן מתחת ללוגו</td><td>עד 40 תווים</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="sub-h">הגדרה</h3>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-body"><div class="step-title">לחץ <code>🎨 מיתוג</code> בפאנל המאמן</div></div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <div class="step-title">העלה לוגו ורקע</div>
+            <div class="step-desc">גרור ושחרר או לחץ על אזור ההעלאה. תצוגה מקדימה חיה מראה איך יראה הדשבורד.</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <div class="step-title">בחר צבע מותג</div>
+            <div class="step-desc">השתמש בבוחר הצבע או לחץ על אחד מ-10 הצבעים המוכנים</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">4</div>
+          <div class="step-body"><div class="step-title">הוסף סלוגן ← לחץ <code>💾 שמור מיתוג</code></div></div>
+        </div>
+      </div>
+
+      <div class="tip-box gold">
+        <strong>💡 תצוגה מקדימה:</strong> לפני השמירה — בתחתית הפאנל יש preview חי שמציג בדיוק איך ייראה הדשבורד ללקוח.
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- WHAT'S NEW -->
+    <div class="guide-section">
+      <span class="section-anchor" id="whatsnew"></span>
+      <div class="section-tag">עדכונים</div>
+      <h2 class="sec-h"><span>🆕</span> מה חדש בפלטפורמה</h2>
+      <p>הפלטפורמה קיבלה שדרוג משמעותי. הנה הכלים החדשים העומדים לרשותך:</p>
+
+      <h3 class="sub-h">⭐ המסלולים: רגיל מול פרימיום</h3>
+      <p><strong>המסלול הרגיל (₪250/חודש · ₪2,500/שנה)</strong> כולל את כל הליבה: ניהול מתאמנים ללא הגבלה, בניית תוכניות אימון ותזונה (כולל בעזרת AI), מעקב התקדמות ושיאים, צ'אט, המאמן-AI האוטומטי, מניעת נטישה ולוח הבקרה העסקי.</p>
+      <p><strong>המסלול הפרימיום (₪450/חודש)</strong> נותן את <strong>הכול שברגיל — ובנוסף את "המאמן השני", ועוד 2,500 טוקנים.</strong></p>
+
+      <h3 class="sub-h">🧠 המאמן השני — המוח השני שלך</h3>
+      <p><strong>המאמן השני</strong> הוא מוח-AI שני שעובד לצידך: במקום לבנות ידנית, אתה נותן לו מטרה (מסה / חיטוב / ריקומפוזיציה), מספר ימי אימון ומגבלות — והוא <strong>בונה תוכנית אימון מלאה + תפריט תזונה מלא במקביל, תוך שניות</strong>. כמו לשכור מאמן נוסף שמכין לך את כל העבודה השחורה, ואתה רק מאשר ומכוונן.</p>
+      <div class="tip-box orange">
+        <strong>איך מפעילים:</strong> במסלול פרימיום מופיע כפתור <code>🧠 המאמן השני</code> בראש כרטיס הלקוח. שדרוג/הורדת מסלול מתבצעים דרך מנהל המערכת.
+      </div>
+
+      <h3 class="sub-h">🆕 עוד כלים חדשים</h3>
+
+      <h3 class="sub-h">🤖 עוזר הפאנל</h3>
+      <p>שורת פקודה בראש הלובי — שאל בשפה חופשית: <code>כמה לקוחות פעילים</code> · <code>מי חייב כסף</code> · <code>מי בסיכון</code> · <code>הכנסה החודש</code> · <code>פרטי לקוח [שם]</code>. גם פעולות מהירות: <code>תזכורת [שם]</code> · <code>הקפא [שם]</code>.</p>
+
+      <h3 class="sub-h">📚 ספריית תבניות</h3>
+      <p>בנית תוכנית אימון/תפריט מוצלחים? לחץ <code>💾 שמור כתבנית</code>, ואז <code>📚 תבניות</code> כדי להחיל אותם על כל לקוח בקליק אחד.</p>
+
+      <h3 class="sub-h">🎙️ הודעות קול · 🌐 קהילה</h3>
+      <p>בצ'אט יש כפתור 🎙️ להקלטת הודעה קולית. בנוסף — <strong>קהילת מתאמנים</strong>: פיד שבו המתאמנים משתפים עדכונים ותמונות ומעודדים זה את זה. אתה מפרסם הכרזות ומנהל דרך "🌐 קהילת המתאמנים שלי".</p>
+
+      <h3 class="sub-h">🎁 חבר מביא חבר</h3>
+      <p>לכל לקוח קוד הזמנה אישי — חבר שמצטרף מזכה את שניהם במתנה. גם לך יש קוד <strong>הבא מאמן</strong>: מאמן שנרשם עם הקוד שלך וסוגר מנוי — ותקבל 500 טוקנים.</p>
+
+      <h3 class="sub-h">📊 כלים חכמים ללקוח</h3>
+      <p>🎯 <strong>ציון בריאות</strong> (0–100 לכל לקוח בסרגל), 📈 <strong>גרף כוח 1RM</strong>, 🔋 <strong>זיהוי דילоуד</strong>, 💥 <strong>חגיגת שיאים</strong>, ❄️ <strong>הקפאת מנוי</strong>, 📊 <strong>דוח LTV ושימור</strong>, 🚫 <strong>מעקב היעדרויות</strong> ו-📋 <strong>רשימת המתנה</strong> לסטודיו.</p>
+
+      <h3 class="sub-h">📱 אפליקציה ממותגת + מאגר תזונה לאומי</h3>
+      <p>כשמתאמן מתקין את האתר למסך הבית — הוא רואה את <strong>האפליקציה שלך</strong> (שם, צבע ולוגו — מוגדר במיתוג). והמאמן-AI מחשב תזונה לפי <strong>מאגר משרד הבריאות (4,600 מאכלים מאומתים)</strong>.</p>
+
+      <div class="tip-box orange">
+        <strong>💡 בקרוב:</strong> סרטון דמו חדש שמדגים את כל הכלים — יעלה כאן ובדף הנחיתה.
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- DEPUTIES -->
+    <div class="guide-section">
+      <span class="section-anchor" id="deputies"></span>
+      <div class="section-tag">עבודת צוות</div>
+      <h2 class="sec-h"><span>👥</span> סגנים וחלוקת הכנסה</h2>
+      <p>סגן הוא מאמן שעובד לצידך ומלווה חלק מהמתאמנים שלך. הוא רואה <strong>רק את מי שהצמדת אליו</strong>, ושום שינוי שהוא עושה אינו נכנס לתוקף עד שאתה מאשר.</p>
+
+      <h3 class="sub-h">איך מוסיפים סגן</h3>
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-body">
+          <div class="step-title">פתח את מסך הסגנים</div>
+          <div class="step-desc">בסרגל הפאנל ← <code>👥 סגנים</code></div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-body">
+          <div class="step-title">הוסף אותו לפי אימייל</div>
+          <div class="step-desc">הקלד את האימייל שלו ← <code>+ הוסף סגן</code>. חשבון המאמן שלו נפתח אוטומטית.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body">
+          <div class="step-title">קבע לו סיסמה</div>
+          <div class="step-desc">כפתור <code>🔑</code> בשורה שלו. בלי זה הוא לא יוכל להיכנס.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-body">
+          <div class="step-title">בחר אילו מתאמנים הוא מלווה</div>
+          <div class="step-desc">כפתור <code>👤</code> בשורה שלו ← סמן את המתאמנים. <strong>מה שלא מסומן — הוא לא רואה כלל.</strong></div>
+        </div>
+      </div>
+
+      <div class="tip-box green">
+        <strong>קיצור דרך:</strong> אפשר גם להצמיד סגן מתוך כרטיס מתאמן — שדה <code>סגן מטפל</code>, בחירה בין "אין" לשמות הסגנים.
+      </div>
+
+      <h3 class="sub-h">מה הסגן יכול ומה לא</h3>
+      <p><strong>יכול:</strong> לראות את המתאמנים שהצמדת, את התוכנית, התפריט וההתקדמות שלהם, להתכתב איתם בצ׳אט, ולראות את המחיר שהמתאמן משלם ואת החלק שמגיע לו.</p>
+      <p><strong>לא יכול:</strong> להוסיף מתאמנים חדשים, לשנות תוכנית או תפריט ישירות, לראות חובות, קבלות או חבילות, או לשנות את אחוז החלוקה.</p>
+      <div class="tip-box orange">
+        ההגבלות נאכפות ב<strong>מאגר הנתונים עצמו</strong> ולא רק במסך. גם מי שינסה לעקוף את הממשק לא יקבל גישה למה שלא הוצמד לו.
+      </div>
+
+      <h3 class="sub-h">אישור שינויים שהסגן הציע</h3>
+      <p>כשהסגן שומר תוכנית או תפריט, השינוי נשלח אליך כ<strong>הצעה</strong> במקום להיכנס לתוקף.</p>
+      <p>לראות ולאשר: <code>👥 סגנים</code> ← <code>📝 שינויים שהסגן הציע</code>. הכפתור מציג כמה ממתינים. כשיש הצעה חדשה מופיע גם כפתור צף בתחתית המסך.</p>
+      <div class="tip-box gold">
+        <strong>אפשר תמיד לחזור:</strong> באישור הצעה, התוכנית או התפריט שהיו קודם עוברים לארכיון לפני שההצעה נכנסת. בתוכנית האימונים — <code>🗄️ ארכיון</code>; בתפריט — <code>🗄️ תפריטים קודמים</code> עם כפתור <code>↩ שחזר</code>.
+      </div>
+
+      <h3 class="sub-h">📍 איפה כל דבר — מסלול לחיצות מדויק</h3>
+      <p>כל שורה היא הנתיב המלא מהמסך הראשי ועד הפעולה.</p>
+
+      <div class="tip-box orange">
+        <strong>להוסיף סגן:</strong> סרגל עליון ← <code>👥 סגנים</code> ← שדה <code>מייל הסגן</code> ←
+        <code>+ הוסף סגן</code><br>
+        <strong>לתת לו סיסמה:</strong> באותו מסך, בשורה שלו ← <code>🔑</code> ← הקלד סיסמה (6 תווים+)<br>
+        <strong>להצמיד לו מתאמנים:</strong> בשורה שלו ← <code>👤 מספר</code> ← סמן ✓ ליד כל מתאמן<br>
+        <strong>לקבוע אחוז:</strong> באותו מסך, בשדה המספר שליד כל שם ← הקלד ← יוצא מהשדה (נשמר מיד)<br>
+        <strong>לקבוע מי גובה:</strong> כרטיס המתאמן ← כרטיס <code>🤝 חלוקת הכנסה</code> ←
+        <code>מי גובה מהמתאמן</code><br>
+        <strong>לראות מה הוא הציע:</strong> <code>👥 סגנים</code> ← <code>📝 שינויים שהסגן הציע</code><br>
+        <strong>לראות את ההתחשבנות:</strong> כפתור צף בתחתית המסך ← <code>🤝 התחשבנות</code><br>
+        <strong>להשהות סגן:</strong> <code>👥 סגנים</code> ← <code>⏸</code> — מנתק מכל המתאמנים בבת אחת
+      </div>
+
+      <h3 class="sub-h">מה הסגן רואה אצלו</h3>
+      <div class="tip-box green">
+        <strong>הרווחים שלו:</strong> כפתור צף בתחתית ← <code>💰 הרווחים שלי</code><br>
+        <strong>החלק שלו במתאמן מסוים:</strong> כרטיס המתאמן ← כרטיס סגול
+        <code>🤝 החלוקה שלי בליווי הזה</code><br>
+        <strong>אין לו:</strong> כפתור <code>👥 סגנים</code>, הוספת מתאמן, חוב, קבלות וחבילות
+      </div>
+
+      <h3 class="sub-h">מתי הכסף מופיע</h3>
+      <p>יש שני מספרים שונים, וקל להתבלבל ביניהם:</p>
+      <p><strong>"צפוי בחידוש הבא"</strong> — מופיע ברגע שקבעת אחוז. מחושב מהמחיר של המתאמן
+      כפול האחוז. זו הערכה, לא כסף.</p>
+      <p><strong>ההתחשבנות עצמה</strong> — מופיעה רק כש<strong>מונפקת קבלה</strong>. הסגן מקבל
+      אחוז ממה ששולם בפועל, ולכן עד שאין קבלה אין ממה לחשב.</p>
+      <div class="tip-box gold">
+        <strong>הגדרת אחוזים ולא רואה כלום בהתחשבנות?</strong> זה תקין — עדיין לא הנפקת
+        קבלה למתאמן הזה. הסכום הצפוי כן מוצג, בתחתית אותו חלון.
+      </div>
+
+      <h3 class="sub-h">אם משהו לא עובד</h3>
+      <div class="tip-box red">
+        <strong>הסגן נכנס ומגיע למסך מתאמן</strong> — חשבון המאמן שלו לא נפתח. הסר אותו
+        מרשימת הסגנים והוסף מחדש; ההוספה פותחת את החשבון.<br>
+        <strong>הסגן לא רואה מתאמן</strong> — הוא לא מסומן לו. <code>👥 סגנים</code> ←
+        <code>👤</code> ← סמן אותו.<br>
+        <strong>הסגן שולח ולא רואה את ההודעה</strong> — הוא צריך לרענן (<code>🔄</code> בסרגל).
+        אם עדיין לא — המערכת תציג לו בדיוק מה חסר בהרשאות.<br>
+        <strong>שינוי לא מופיע אחרי עדכון</strong> — <code>🔄</code> בסרגל טוען מחדש את הפאנל.
+      </div>
+
+      <h3 class="sub-h">חלוקת ההכנסה</h3>
+      <p>לכל מתאמן אפשר לקבוע <strong>אחוז שמגיע לסגן</strong> ו<strong>מי גובה מהמתאמן</strong>.</p>
+      <p>קביעת האחוזים לכל המתאמנים במקום אחד: <code>👥 סגנים</code> ← <code>👤</code> ← שדה האחוז לצד כל שם. לכל מתאמן בנפרד: כרטיס <code>🤝 חלוקת הכנסה</code> בתוך כרטיס המתאמן.</p>
+      <p>החלק מחושב <strong>ממה ששולם בפועל</strong> — לפי קבלות, לא לפי מה שנמכר. האחוז נשמר על כל קבלה בנפרד ברגע ההנפקה, ולכן שינוי אחוז היום <strong>אינו משנה התחשבנות שכבר נסגרה</strong>. ביטול קבלה מוריד את חלקו; קבלה חדשה מעלה אותו שוב.</p>
+
+      <h3 class="sub-h">התחשבנות — מי חייב למי</h3>
+      <p>כשאתה גובה מהמתאמן — הכסף אצלך, ומגיע לסגן חלקו. כשהסגן גובה — הכסף אצלו, והוא חייב לך את ההפרש. לכן המאזן דו-כיווני.</p>
+      <p>כפתור <code>🤝 התחשבנות</code> בתחתית המסך מציג לכל שותף: <strong>לשלם X</strong> · <strong>לקבל Y</strong> · והחוב או הזכות נטו — עם פירוט הקבלות שמהן זה מורכב. קבלה שבוטלה מוצגת מחוקה ולא נעלמת, כדי שיהיה ברור למה הסכום השתנה.</p>
+      <p>כשמסדירים — <code>✓ שילמתי לסגן</code> או <code>✓ קיבלתי מהסגן</code>, ואפשר גם סכום חלקי. שני הצדדים רואים בדיוק את אותו מספר.</p>
+    </div>
+
+    <!-- PRICING -->
+    <div class="guide-section">
+      <span class="section-anchor" id="pricing"></span>
+      <div class="section-tag">עסקי</div>
+      <h2 class="sec-h"><span>💰</span> מחירון, מחיר ללקוח וחידוש אוטומטי</h2>
+
+      <h3 class="sub-h">המחירון שלך</h3>
+      <p>הנהלת חשבונות ← <code>🏢 פרטי העסק</code> ← <code>💰 מחירון</code>. קובעים מחיר לכל אחד מארבעת סוגי המנוי. זה "המחיר הרגיל".</p>
+
+      <h3 class="sub-h">מחיר שונה ללקוח מסוים</h3>
+      <p>בכרטיס המתאמן, שדה <code>מחיר החבילה</code>:</p>
+      <p><strong>ריק</strong> = לפי המחירון (מוצג בשדה כרמז אפור). <strong>סכום</strong> = גובר על המחירון — להנחת חיילים, הנחת זוג או הנחת חבר.</p>
+      <div class="tip-box orange">
+        <strong>ריק אינו אפס.</strong> שדה ריק אומר "לפי המחירון". אם רשמת <code>0</code> — זה מחיר אמיתי, כלומר ליווי ללא תשלום, והמערכת לא תחייב עליו.
+      </div>
+
+      <h3 class="sub-h">חידוש אוטומטי</h3>
+      <p>מתג <code>חידוש אוטומטי</code> בכרטיס המתאמן. כשהוא דולק, בסיום התקופה המנוי מתארך לתקופה נוספת <strong>והסכום נכנס אוטומטית לחוב של המתאמן</strong>.</p>
+      <p>הבדיקה רצה כל לילה בשרת — היא לא תלויה בכך שתפתח את הפאנל.</p>
+      <div class="tip-box green">
+        <strong>מה לא יתחדש:</strong> מתאמן מוקפא, מנוי שסומן כ"ידני", ומנוי שאין לו מחיר (לא במחירון ולא פרטני) — הוא יתארך אבל בלי חיוב, כדי שתראה שחסר סכום במקום שייווצר חוב שגוי.
+      </div>
+    </div>
+
+    <!-- PAYMENTS -->
+    <div class="guide-section">
+      <span class="section-anchor" id="payments"></span>
+      <div class="section-tag">עסקי</div>
+      <h2 class="sec-h"><span>💳</span> לוח תשלומים וקבלות אוטומטיות</h2>
+      <p>המחיר בכרטיס המתאמן הוא <strong>לחודש</strong>. מתחתיו מופיע בירוק סכום החבילה
+      ומספר התשלומים — 500 לחודש על 4 חודשים הם 2,000 ₪ בארבעה תשלומים. הסכום נגזר
+      מהמחיר ואינו נשמר בנפרד, כדי ששני מספרים לא יוכלו לסתור זה את זה.</p>
+
+      <h3 class="sub-h">איך זה עובד</h3>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <div class="step-title">קבע מחיר לחודש וסוג מסלול</div>
+        <div class="step-desc">בכרטיס המתאמן ← <code>מחיר לחודש</code> + <code>סוג מנוי</code> ← <code>שמור פרטים</code></div>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <div class="step-title">הלוח נבנה מעצמו</div>
+        <div class="step-desc">חלון לכל חודש עם טווח התאריכים שלו, מתחילת הליווי.</div>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <div class="step-title">קיבלת תשלום? סמן</div>
+        <div class="step-desc"><code>סמן שולם</code> — <strong>מנפיק קבלה, מקזז מהחוב ומחלק לסגן, בפעולה אחת.</strong></div>
+      </div></div>
+
+      <div class="tip-box green">
+        <strong>מה כתוב על הקבלה:</strong> <code>ליווי עבור יוסי כהן · חודש 8 אוגוסט · תשלום 1 מתוך 4</code>
+      </div>
+      <div class="tip-box orange">
+        <strong>ביטול סימון</strong> מסמן את הקבלה כמבוטלת ואינו מוחק אותה — חובה לשמור תיעוד.
+        היא יורדת מההכנסות ומחלוקת הסגן אוטומטית. הביטול שמור לך; הסגן יכול לסמן שולם אבל לא לבטל.
+      </div>
+      <div class="tip-box gold">
+        <strong>שינוי מחיר לא מוחק קבלות:</strong> בנייה מחדש של הלוח נוגעת רק בחודשים שטרם שולמו.
+      </div>
+    </div>
+
+    <!-- STRENGTH -->
+    <div class="guide-section">
+      <span class="section-anchor" id="strength"></span>
+      <div class="section-tag">תכנון</div>
+      <h2 class="sec-h"><span>🏋️</span> פאוורליפטינג — תוכניות כוח</h2>
+      <p>הסוכן יודע לבנות גם תוכניות כוח מרבי, לא רק היפרטרופיה. <strong>זו החלפה של
+      חוקי הבנייה ולא תוספת</strong>: טכניקות הכשל, הנפח והסדר שבנויים לגדילת שריר
+      פוגעים בכוח מרבי.</p>
+
+      <h3 class="sub-h">איך מפעילים</h3>
+      <p>כרטיס המתאמן ← <code>מצב נוכחי / מטרה</code> ← <code>🏋️ פאוורליפטינג</code>.
+      אפשר גם בלי לשנות מטרה — פשוט לכתוב בבקשה לסוכן "פאוורליפטינג", "כוח מרבי" או "1RM".</p>
+
+      <h3 class="sub-h">מה משתנה בתוכנית</h3>
+      <p><strong>עצימות לפי אחוזים מ-1RM ולא לפי תחושה:</strong> 85–95% לחזרות 1–3 · 75–85%
+      לחזרות 3–6 · 65–75% לעבודת בסיס.</p>
+      <p><strong>סדר קבוע:</strong> התרגיל התחרותי ראשון כשמערכת העצבים טרייה, אחריו וריאציה
+      שלו, ואז עזר ומבודדים.</p>
+      <p><strong>מנוחות ארוכות:</strong> 3–5 דקות מעל 85%. מנוחה קצרה מורידה את המשקל בסט
+      הבא — כלומר מאמנת עייפות במקום כוח.</p>
+      <p><strong>פריודיזציה בגלים</strong> של ארבעה שבועות, והשבוע הרביעי דילאוד.</p>
+      <p><strong>כל סט עבודה מקבל בהערה את האחוז או ה-RPE והמנוחה</strong> — למשל
+      <code>80% · RPE 8 · מנוחה 4 דק׳</code>. זה מה שמבדיל תוכנית כוח מרשימת תרגילים.</p>
+
+      <div class="tip-box red">
+        <strong>אסור על סקוואט, בנץ׳ ודדליפט:</strong> דרופ-סט, מיו-רפס, רסט-פאוז, סופר-סט וכשל.
+        מותרים רק על מבודדים בסוף האימון.
+      </div>
+
+      <h3 class="sub-h">החוליה החלשה — ומה מתקן אותה</h3>
+      <p>הסוכן מכיר את התקיעות הנפוצות ובוחר את תרגיל העזר לפיהן:</p>
+      <p><strong>סקוואט:</strong> תקוע בתחתית → Pause/Pin Squat · ברכיים נופלות פנימה → Box
+      Squat ומקרבים · חזה נופל → Front Squat וגב עליון.</p>
+      <p><strong>בנץ׳:</strong> תקוע מהחזה → Pause/Spoto · תקוע בנעילה → Board Press וטרייספס ·
+      שכמות מתפרקות → חתירות. <strong>גב חזק = בנץ׳ חזק</strong>, יחס משיכה:דחיפה 2:1.</p>
+      <p><strong>דדליפט:</strong> תקוע מהרצפה → Deficit וקוואד · תקוע מהברך → Rack Pull ועכוז ·
+      גב מתעגל → Good Morning והורדת עומס · אחיזה נשמטת → Farmer Walk.</p>
+    </div>
+
+    <!-- WEIGH-INS -->
+    <div class="guide-section">
+      <span class="section-anchor" id="weighins"></span>
+      <div class="section-tag">מעקב</div>
+      <h2 class="sec-h"><span>⚖️</span> שקילות שבועיות — מגיעות אליך מעצמן</h2>
+      <p>למתאמן יש רצועת שקילה במסך הבית שלו: לחיצה, מספר, שמור. <strong>כל שישי בבוקר</strong>
+      נשלח אליך אוטומטית לצ׳אט של כל מתאמן דוח של השבוע.</p>
+
+      <div class="tip-box green">
+        ⚖️ שקילות השבוע — יוסי כהן<br>
+        24/8 יום ראשון — 82.4 ק״ג<br>
+        25/8 יום שני — 82.1 ק״ג<br>
+        28/8 יום חמישי — 81.9 ק״ג<br>
+        ━━━━━━━━━━<br>
+        <strong>ממוצע שבועי: 82.1 ק״ג (3 שקילות)</strong>
+      </div>
+
+      <p><strong>שישי ושבת אינם נספרים בממוצע</strong> — הם ימי אכילה שונים, ומשקל שנמדד
+      בהם מטה את המגמה ומקשה להשוות שבוע לשבוע.</p>
+      <p>יום שבו המתאמן לא נשקל פשוט לא מופיע — הוא אינו מוצג כאפס. מתאמן שלא נשקל כלל
+      באותו שבוע לא ייצור דוח ריק.</p>
+      <div class="tip-box gold">
+        הדוח רץ בשרת ולא באפליקציה — הוא מגיע גם אם אף אחד לא פתח אותה בסוף השבוע.
+        המשקל הוא אותו משקל שמזין את גרף ההתקדמות, לא מעקב נפרד.
+      </div>
+    </div>
+
+
+    <!-- DELOAD -->
+    <div class="guide-section">
+      <span class="section-anchor" id="deload"></span>
+      <div class="section-tag">אימון</div>
+      <h2 class="sec-h"><span>🌙</span> דילאוד מנוהל — שבוע הקלה שחוזר לבד</h2>
+      <p>מתאמן שנשחק צריך שבוע קל. הבעיה תמיד הייתה מה קורה <strong>אחרי</strong>: המערכת
+      מציעה משקלים לפי מה שהמתאמן הרים בפעם הקודמת, ולכן שבוע קל הפך לבסיס החדש
+      והמתאמן התחיל לרדת במקום לחזור. הדילאוד המנוהל פותר בדיוק את זה.</p>
+
+      <h3 class="sub-h">איך מפעילים — שלושה שלבים</h3>
+      <ol>
+        <li>פתח את כרטיס המתאמן וגלול ל־<strong>🗓 מחזור אימון נוכחי</strong>.</li>
+        <li>לחץ <strong>🌙 הפעל שבוע דילאוד</strong>.</li>
+        <li>אשר. המערכת מצלמת את משקלי השיא של כל תרגיל ומודיעה לך כמה תרגילים נקלטו.</li>
+      </ol>
+
+      <div class="tip-box gold">
+        <strong>הצילום הוא הלב של הפיצ׳ר.</strong> ברגע ההפעלה נשמר לכל תרגיל המשקל
+        הכבד ביותר משלושת האימונים האחרונים שבהם הוא בוצע. כל החישובים בחמשת השבועות
+        הבאים נגזרים מהצילום הזה — ולא ממה שהמתאמן ירים בשבוע הקל. סטי חימום אינם
+        נספרים בצילום.
+      </div>
+
+      <h3 class="sub-h">מה קורה בשבוע הדילאוד</h3>
+      <table class="guide-table">
+        <tr><th>רכיב</th><th>מה קורה</th></tr>
+        <tr><td>משקל</td><td><strong>76%</strong> מהמשקל שבצילום</td></tr>
+        <tr><td>סטים</td><td><strong>40%</strong> מסטי העבודה — 5 סטים הופכים ל־2, 4 ל־2, 3 ל־1</td></tr>
+        <tr><td>חזרות</td><td><strong>ללא שינוי.</strong> 8 חזרות נשארות 8</td></tr>
+        <tr><td>התרגילים</td><td>אותה תוכנית בדיוק. שום תרגיל לא נעלם</td></tr>
+        <tr><td>משך</td><td>שבוע קלנדרי — 7 ימים מרגע ההפעלה, גם אם המתאמן לא התאמן</td></tr>
+      </table>
+
+      <h3 class="sub-h">מסלול החזרה — אוטומטי לגמרי</h3>
+      <p>אתה לא צריך לעשות כלום. השבוע מתקדם לפי תאריך:</p>
+      <table class="guide-table">
+        <tr><th>שבוע</th><th>משקל</th><th>נפח</th><th>דוגמה: מי שהרים 100 ק״ג</th></tr>
+        <tr><td>דילאוד</td><td>76%</td><td>40% מהסטים</td><td>76 ק״ג · 2 סטים</td></tr>
+        <tr><td>1</td><td>85%</td><td>מלא</td><td>85 ק״ג · 5 סטים</td></tr>
+        <tr><td>2</td><td>90%</td><td>מלא</td><td>90 ק״ג · 5 סטים</td></tr>
+        <tr><td>3</td><td>95%</td><td>מלא</td><td>95 ק״ג · 5 סטים</td></tr>
+        <tr><td>4</td><td>100%</td><td>מלא</td><td>100 ק״ג — חזרה מלאה</td></tr>
+        <tr><td>5 ואילך</td><td>התקדמות רגילה</td><td>מלא</td><td>102 ק״ג ומעלה</td></tr>
+      </table>
+      <p>משבוע 5 המנוע הרגיל ממשיך מאליו — <strong>2% בשבוע</strong>, בדיוק כמו בכל
+      תוכנית. הדילאוד נגמר מעצמו, בלי שתיגע בכלום.</p>
+
+      <h3 class="sub-h">מה המתאמן רואה</h3>
+      <div class="tip-box green">
+        🌙 שבוע התאוששות — מכוון. פחות סטים ומשקל קל יותר, אותן חזרות.
+      </div>
+      <p>ובשבועות החזרה: <em>📈 בדרך חזרה — 90% מהמשקלים שלך, בנפח מלא.</em></p>
+      <p>הבאנר חשוב: מתאמן שרואה פתאום משקלים נמוכים בלי הסבר מסיק שהמערכת נשברה או
+      שהוא נחלש. שניהם פוגעים בעקביות שלו.</p>
+
+      <h3 class="sub-h">לבטל באמצע</h3>
+      <p>באותו מקום — <strong>בטל דילאוד</strong>. המתאמן חוזר מיד לתוכנית ולמשקלים
+      הרגילים. התוכנית עצמה מעולם לא שונתה, ולכן אין מה לשחזר.</p>
+
+      <h3 class="sub-h">מקרים מיוחדים</h3>
+      <table class="guide-table">
+        <tr><th>מצב</th><th>מה קורה</th></tr>
+        <tr><td>המתאמן לא התאמן כל השבוע</td><td>השבוע נגמר בכל מקרה — לפי לוח שנה</td></tr>
+        <tr><td>תרגיל חדש בלי היסטוריה</td><td>אינו בצילום ולכן מתנהג רגיל. המערכת לא מנחשת מספרים</td></tr>
+        <tr><td>שינית את התוכנית באמצע</td><td>הצילום לפי שם תרגיל. תרגיל שהוספת מתנהג רגיל</td></tr>
+        <tr><td>ההמלצה האוטומטית לדילאוד</td><td>מושתקת כל עוד דילאוד פעיל — כדי שלא תמליץ על דילאוד בתוך דילאוד</td></tr>
+        <tr><td>שיאים</td><td>לא נוגעים בהם. משקל של 76% לא ישבור שיא, ולכן אין התראות שווא</td></tr>
+        <tr><td>סגן</td><td>אינו יכול להפעיל דילאוד — זו פעולה של המאמן הראשי</td></tr>
+      </table>
+
+      <div class="tip-box">
+        <strong>מתי כדאי?</strong> המערכת כבר ממליצה לך: בכרטיס מחזור האימון מופיעה
+        התראה בשבוע 8 ומעלה, או כשהנפח יורד שבוע אחרי שבוע. זה הרמז שהגיע הזמן.
+      </div>
+    </div>
+    <!-- PLANS -->
+    <div class="guide-section">
+      <span class="section-anchor" id="plans"></span>
+      <div class="section-tag">עסקי</div>
+      <h2 class="sec-h"><span>💰</span> מסלולי תמחור ולידים</h2>
+
+      <p>הגדר עד 3 מסלולי מחיר (חודשי / 3 חודשים / חצי שנה). הלקוחות שסיימו ליווי רואים את המסלולים שלך בדף חידוש מנוי.</p>
+
+      <h3 class="sub-h">ניהול לידים</h3>
+      <p>כשלקוח לוחץ "בחר מסלול" — נוצר ליד חדש ב"לידים ועסקאות". לאחר תשלום — לחץ <code>✓ שולם</code> לסגירת העסקה.</p>
+
+      <h3 class="sub-h">מעקב הכנסות</h3>
+      <p>לחץ <code>+ הוסף הכנסה</code> לתיעוד תשלומים ידניים (מזומן, העברה). ניתן לסנן לפי תאריך ולייצא.</p>
+
+      <div class="tip-box orange">
+        <strong>💡 סמן מסלול כ"מומלץ"</strong> (checkbox בכרטיס המסלול) — יופיע עם עיצוב מודגש אצל הלקוח.
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- PUSH -->
+    <div class="guide-section">
+      <span class="section-anchor" id="push"></span>
+      <div class="section-tag">תקשורת</div>
+      <h2 class="sec-h"><span>🔔</span> התראות Push</h2>
+
+      <p>שלח התראות מיידיות לפלאפון הלקוח — גם כשהדשבורד סגור.</p>
+
+      <h3 class="sub-h">שליחה ידנית</h3>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-body"><div class="step-title">בחר לקוח ← לחץ <code>🔔 שלח התראה</code></div></div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <div class="step-title">בחר סוג</div>
+            <div class="step-desc">הודעה חופשית / תזכורת אימון / עדכון תפריט / הודעת מוטיבציה</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-body"><div class="step-title">כתוב הודעה ← לחץ שלח</div></div>
+        </div>
+      </div>
+
+      <h3 class="sub-h">שליחה מתוזמנת</h3>
+      <p>בחר תאריך ושעה ← הודעה תישלח אוטומטית. מופיעה ברשימה "מתוזמנות" עם אפשרות מחיקה.</p>
+
+      <div class="tip-box red">
+        <strong>⚠️ תנאי:</strong> הלקוח חייב לאשר התראות בפעם הראשונה שנכנס לדשבורד — המערכת תבקש ממנו אישור Push.
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- AI -->
+    <div class="guide-section">
+      <span class="section-anchor" id="ai"></span>
+      <div class="section-tag">בינה מלאכותית</div>
+      <h2 class="sec-h"><span>✨</span> יכולות AI</h2>
+
+      <div class="features-grid">
+        <div class="feat-card">
+          <div class="feat-icon">🏋️</div>
+          <div class="feat-title">יצירת תוכנית אימונים</div>
+          <div class="feat-desc">תאר מטרה, ימים, ציוד, רמה ← AI בונה תוכנית מלאה עם ימים, תרגילים וסטים</div>
+        </div>
+        <div class="feat-card">
+          <div class="feat-icon">🥗</div>
+          <div class="feat-title">יצירת תפריט תזונה</div>
+          <div class="feat-desc">תאר קלוריות, מטרה, העדפות ← AI בונה תפריט יומי עם ארוחות ומאקרו</div>
+        </div>
+        <div class="feat-card">
+          <div class="feat-icon">📎</div>
+          <div class="feat-title">קריאת קבצים</div>
+          <div class="feat-desc">צרף תמונה של תוכנית קיימת ← AI "יקרא" אותה ויתרגם לפורמט הדיגיטלי</div>
+        </div>
+        <div class="feat-card">
+          <div class="feat-icon">🍽️</div>
+          <div class="feat-title">מעקב תזונה לקוח</div>
+          <div class="feat-desc">הלקוח שואל את עוזר התזונה AI על ערכים, חלופות, מתכונים ועוד</div>
+        </div>
+      </div>
+
+      <div class="tip-box gold">
+        <strong>💡 טיפ:</strong> כל בקשת AI שורפת <strong>~100 טוקנים</strong> מחשבון ה-Claude. בקשות עם קובץ מצורף שורפות יותר. השתמש בתיאורים מדויקים לתוצאה טובה בניסיון ראשון.
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- FAQ -->
+    <div class="guide-section">
+      <span class="section-anchor" id="faq"></span>
+      <div class="section-tag">עזרה</div>
+      <h2 class="sec-h"><span>❓</span> שאלות נפוצות</h2>
+
+      <div class="card" style="margin-bottom:10px;">
+        <div class="card-tag">שאלה</div>
+        <p><strong>לקוח לא רואה את הלוגו שלי בדשבורד</strong></p>
+        <p>וודא שסיימת להעלות ושמרת את המיתוג, והלקוח ריענן את הדשבורד. אם התקלה נמשכת — פנה לתמיכה.</p>
+      </div>
+
+      <div class="card" style="margin-bottom:10px;">
+        <div class="card-tag">שאלה</div>
+        <p><strong>הלקוח לא מקבל Push Notifications</strong></p>
+        <p>הלקוח צריך לאשר הרשאות בפעם הראשונה. נסה לשלוח הודעת test — אם לא מגיע, בקש מהלקוח לסגור ולפתוח מחדש את הדשבורד ולאשר שוב.</p>
+      </div>
+
+      <div class="card" style="margin-bottom:10px;">
+        <div class="card-tag">שאלה</div>
+        <p><strong>הצ'אט לא מתעדכן בזמן אמת</strong></p>
+        <p>אם ההודעות לא מתעדכנות מיד — רענן את הדף. ההודעות אמורות להופיע תוך שניות; אם התקלה נמשכת, פנה לתמיכה.</p>
+      </div>
+
+      <div class="card" style="margin-bottom:10px;">
+        <div class="card-tag">שאלה</div>
+        <p><strong>לא מצליח להעלות קובץ גדול בצ'אט</strong></p>
+        <p>מגבלת העלאה: 10MB לקובץ. קבצי PDF גדולים — דחוס קודם. בעתיד ניתן להגדיל את המגבלה.</p>
+      </div>
+
+      <div class="card" style="margin-bottom:10px;">
+        <div class="card-tag">שאלה</div>
+        <p><strong>הלקוח לא רואה את קטע הצ'ק-אין</strong></p>
+        <p>הצ'ק-אין מופיע רק ללקוחות המשויכים אליך. ודא שהלקוח מופיע ברשימת הלקוחות שלך, ושהדשבורד נטען מחדש.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-tag">שאלה</div>
+        <p><strong>רוצה להוסיף מאמן נוסף לפלטפורמה</strong></p>
+        <p>פנה למנהל המערכת (הלל) — הוא יוסיף אותך למערכת ויגדיר לך שם משתמש וסיסמה לכניסה.</p>
+      </div>
+    </div>
+
+    <div class="guide-footer">
+      <p>HF Online Coaching Platform · מדריך מאמנים גרסה 4.0 · יוני 2026</p>
+      <p style="margin-top:6px;"><a href="coach.html">← חזרה לפאנל המאמן</a></p>
+    </div>
+
+  </main>
+</div>
+
+<script>
+  // Active sidebar link on scroll
+  const links = document.querySelectorAll('.sidebar-link');
+  const sections = Array.from(links).map(l => document.getElementById(l.getAttribute('href').replace('#','')));
+
+  function updateActive() {
+    let cur = 0;
+    sections.forEach((s, i) => {
+      if (s && window.scrollY >= s.getBoundingClientRect().top + window.scrollY - 100) cur = i;
+    });
+    links.forEach((l, i) => l.classList.toggle('active', i === cur));
+  }
+  window.addEventListener('scroll', updateActive, { passive: true });
+  updateActive();
+</script>
+<script data-fj-compliance="1">
+(function(){
+  var BLOCKED = ["checkout.html","coach-signup.html","webinar.html","coach-demo.html","intake.html","peptides.html","peptides-terms.html","join.html"];
+  function isBlocked(href){
+    if(!href) return false;
+    var f = href.split('?')[0].split('#')[0].split('/').pop();
+    return BLOCKED.indexOf(f) > -1;
+  }
+  function sweep(){
+    var as = document.querySelectorAll('a[href]');
+    for (var i=0;i<as.length;i++) if (isBlocked(as[i].getAttribute('href'))) as[i].style.display='none';
+  }
+  document.addEventListener('click', function(e){
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a && isBlocked(a.getAttribute('href'))) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sweep);
+  else sweep();
+  /* הפאנלים מרנדרים חלקים גדולים אחרי הטעינה, ולכן סריקה חד-פעמית
+     מפספסת קישורים שנוצרים בהמשך. צפייה בשינויי DOM סוגרת את הפער. */
+  if (window.MutationObserver) {
+    var pending = null;
+    new MutationObserver(function(){
+      if (pending) return;
+      pending = setTimeout(function(){ pending = null; sweep(); }, 120);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  window.addEventListener('load', function(){
+    sweep();
+    if (typeof window.openTokenShop === 'function') {
+      window.openTokenShop = function(){ alert('רכישת טוקנים אינה זמינה באפליקציה. פנה למנהל המערכת.'); };
+    }
+  });
+})();
+</script>
+<style data-fj-compliance="1">[onclick*="openTokenShop"]{display:none!important;}</style>
+</body>
+</html>

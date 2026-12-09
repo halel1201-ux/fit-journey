@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head><script src="/ota-update.js" data-fj-ota="1"></script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>מדיניות פרטיות — Fit Journey</title>
+<meta name="description" content="מדיניות הפרטיות של Fit Journey — איזה מידע נאסף, למה, מי נחשף אליו וכיצד למחוק אותו."/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;900&display=swap" rel="stylesheet"/>
+<style>
+  :root { --orange:#FF6B00; --gold:#FFD700; --black:#090909; --white:#fff; --muted:#aaa; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:var(--black); color:var(--white);
+    font-family:'Heebo',-apple-system,sans-serif; line-height:1.85;
+    padding:calc(38px + var(--sat,env(safe-area-inset-top))) 20px calc(60px + var(--sab,env(safe-area-inset-bottom)));
+  }
+  .wrap { max-width:760px; margin:0 auto; }
+  header { text-align:center; margin-bottom:38px; }
+  .mark {
+    width:66px; height:66px; margin:0 auto 16px;
+    background:linear-gradient(145deg,#FF6B00 0%,#FF8C00 55%,#FFD700 100%);
+    border-radius:19px; display:flex; align-items:center; justify-content:center;
+    font-family:'Arial Black',sans-serif; font-size:1.7rem; font-weight:900; color:#fff;
+    box-shadow:0 8px 30px rgba(255,107,0,0.35);
+  }
+  h1 { font-size:1.6rem; font-weight:900; margin-bottom:6px; }
+  .updated { font-size:0.82rem; color:var(--muted); }
+  h2 {
+    font-size:1.06rem; font-weight:900; color:var(--orange);
+    margin:34px 0 10px; padding-bottom:7px;
+    border-bottom:1px solid rgba(255,107,0,0.22);
+  }
+  p, li { font-size:0.95rem; color:#ddd; }
+  p { margin-bottom:12px; }
+  ul { margin:0 20px 14px 0; }
+  li { margin-bottom:7px; }
+  strong { color:var(--white); font-weight:700; }
+  a { color:var(--orange); }
+  .note {
+    background:rgba(255,107,0,0.06); border:1px solid rgba(255,107,0,0.22);
+    border-radius:12px; padding:15px 18px; margin:16px 0;
+  }
+  .note p:last-child { margin-bottom:0; }
+  table { width:100%; border-collapse:collapse; margin:14px 0 18px; font-size:0.88rem; }
+  th, td { text-align:right; padding:9px 12px; border-bottom:1px solid rgba(255,255,255,0.08); vertical-align:top; }
+  th { color:var(--gold); font-weight:700; background:rgba(255,255,255,0.03); }
+  .tbl-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  footer {
+    margin-top:44px; padding-top:22px; border-top:1px solid rgba(255,255,255,0.08);
+    text-align:center; font-size:0.83rem; color:#777;
+  }
+  footer a { text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="mark">FJ</div>
+    <h1>מדיניות פרטיות</h1>
+    <div class="updated">Fit Journey · עודכן לאחרונה: 10 בנובמבר 2026</div>
+  </header>
+
+  <p>
+    מדיניות זו מסבירה איזה מידע נאסף בעת השימוש באפליקציית <strong>Fit Journey</strong> ובאתר
+    <strong>fitjourney-net.com</strong>, לשם מה הוא משמש, מי נחשף אליו, וכיצד ניתן לעיין בו,
+    לתקן אותו או למחוק אותו. השימוש בשירות מהווה הסכמה למדיניות זו.
+  </p>
+  <p>
+    Fit Journey היא פלטפורמה לליווי אימונים ותזונה. כל מתאמן משויך למאמן אישי, והמידע שמתאמן
+    מזין נועד בראש ובראשונה כדי שהמאמן שלו יוכל לבנות ולהתאים עבורו תוכנית.
+  </p>
+
+  <h2>1. איזה מידע נאסף</h2>
+  <div class="tbl-scroll">
+  <table>
+    <tr><th>סוג המידע</th><th>מה נכלל</th><th>למה</th></tr>
+    <tr>
+      <td><strong>פרטי חשבון</strong></td>
+      <td>שם, כתובת אימייל, מספר טלפון, מין, תאריך תחילת וסיום ליווי</td>
+      <td>יצירת החשבון, התחברות, וקשר בין מתאמן למאמן</td>
+    </tr>
+    <tr>
+      <td><strong>נתוני כושר ובריאות</strong></td>
+      <td>משקל, היקפים ומדידות גוף, תמונות התקדמות, יומני אימון, שיאים אישיים, פציעות ומגבלות</td>
+      <td>בניית תוכנית אימון והתאמתה לאורך זמן</td>
+    </tr>
+    <tr>
+      <td><strong>תזונה</strong></td>
+      <td>תפריטים, דיווחי אכילה, העדפות ורגישויות מזון</td>
+      <td>בניית תפריט אישי ומעקב</td>
+    </tr>
+    <tr>
+      <td><strong>מדדי מחזור חודשי</strong></td>
+      <td>סימון מחזור פעיל ותאריכיו — מוזן ביוזמת המשתמשת בלבד</td>
+      <td>התאמת עומסי אימון. ניתן לא להזין כלל</td>
+    </tr>
+    <tr>
+      <td><strong>ספירת צעדים</strong></td>
+      <td>מספר הצעדים היומי, דרך חיישן התנועה של המכשיר (Core Motion)</td>
+      <td>מעקב פעילות יומית. נדרשת הרשאה מפורשת שלך, וניתן לסרב</td>
+    </tr>
+    <tr>
+      <td><strong>תקשורת</strong></td>
+      <td>הודעות בינך לבין המאמן, הערות אישיות, דיווחי תשלום</td>
+      <td>ניהול הליווי</td>
+    </tr>
+    <tr>
+      <td><strong>התראות</strong></td>
+      <td>מזהה מכשיר לצורך התראות דחיפה</td>
+      <td>שליחת תזכורות ועדכונים מהמאמן. ניתן לכבות בהגדרות המכשיר</td>
+    </tr>
+    <tr>
+      <td><strong>השארת פרטים לליווי</strong></td>
+      <td>שם, טלפון, המטרה שבחרת (לא חובה), ומאיזו מודעה או קישור הגעת לדף</td>
+      <td>לחזור אליך בוואטסאפ ולהציע מסלול ליווי שמתאים לך</td>
+    </tr>
+  </table>
+  </div>
+
+  <div class="note">
+    <p>
+      <strong>מה איננו אוספים:</strong> איננו אוספים מיקום גאוגרפי, איננו קוראים את אנשי הקשר,
+      התמונות או ההודעות שבמכשיר, ואיננו עוקבים אחריך באפליקציות או באתרים של אחרים.
+      <strong>איננו מוכרים מידע אישי לאף גורם, ואיננו משתמשים בו לפרסום.</strong>
+    </p>
+  </div>
+
+  <h2>2. תשלומים</h2>
+  <p>
+    רכישות ותשלומים מתבצעים <strong>באתר בלבד</strong>, ולא בתוך האפליקציה. הסליקה מתבצעת אצל
+    ספק הסליקה <strong>Meshulam / PayMe</strong>, והוא זה שמקבל ומעבד את פרטי כרטיס האשראי.
+    <strong>פרטי אשראי אינם עוברים דרכנו ואינם נשמרים אצלנו בשום שלב</strong> — אצלנו נשמר רק
+    תיעוד של סכום, תאריך וסטטוס התשלום.
+  </p>
+
+  <h2>3. מי נחשף למידע</h2>
+  <ul>
+    <li><strong>המאמן האישי שלך</strong> — רואה את הנתונים שהזנת, כדי לבנות ולעדכן את התוכנית שלך. זו מטרת השירות.</li>
+    <li><strong>צוות Fit Journey</strong> — גישה מנהלתית מוגבלת לצורך תמיכה, תקלות ואבטחה.</li>
+    <li><strong>ספקי תשתית</strong> — <strong>Supabase</strong> (אחסון מסד הנתונים והקבצים),
+        <strong>OneSignal</strong> (התראות דחיפה), <strong>Meshulam/PayMe</strong> (סליקה באתר),
+        <strong>Web3Forms</strong> (התראה במייל על פנייה חדשה מהאתר),
+        <strong>Meta Platforms</strong> (אינסטגרם, ראו סעיף 4).
+        כל אחד מהם מעבד מידע עבורנו בלבד, לפי הסכם.</li>
+    <li><strong>רשויות</strong> — רק אם נידרש לכך על פי דין.</li>
+  </ul>
+  <p>מלבד המפורט לעיל, מידע אישי אינו מועבר לצדדים שלישיים.</p>
+
+  <h2 id="instagram">4. אינסטגרם: תגובות והודעות</h2>
+  <p>
+    בחשבון האינסטגרם העסקי שלנו <strong>@halel_sheli29</strong> אנו משתמשים בממשק הרשמי של Meta
+    (Instagram API) כדי לפרסם תוכן ולענות אוטומטית למי שפונה אלינו. כשאתה מגיב לפוסט שלנו
+    עם מילת מפתח, או שולח לנו הודעה, אנו מקבלים מ-Meta את <strong>שם המשתמש ומזהה החשבון שלך
+    באינסטגרם</strong> ואת <strong>תוכן התגובה או ההודעה</strong>.
+  </p>
+  <ul>
+    <li><strong>למה:</strong> רק כדי לשלוח לך את מה שביקשת (למשל קישור או מידע על ליווי) ולענות לפנייה שלך.</li>
+    <li><strong>מה נשמר:</strong> מזהה החשבון, מילת המפתח ומועד השליחה, כדי לא לשלוח לך את אותה הודעה פעמיים. הרישום נמחק אחרי 90 יום.</li>
+    <li><strong>מה לא:</strong> איננו מוכרים את המידע, איננו משתמשים בו לפרסום, ואיננו שולחים הודעות למי שלא פנה אלינו.</li>
+    <li><strong>מחיקה:</strong> אפשר לבקש שנמחק כל מידע כזה בהודעה פרטית ל-@halel_sheli29 או במייל (ראו סעיף 7).</li>
+  </ul>
+
+  <h2>5. אבטחת מידע</h2>
+  <p>
+    כל התעבורה מוצפנת ב-HTTPS, הגישה למסד הנתונים מוגנת בהרשאות ברמת השורה
+    (Row Level Security) כך שמשתמש יכול לגשת רק לנתונים שלו ושל מי שהוא מורשה עליו,
+    והתחברות מתבצעת באמצעות סיסמה או קישור חד-פעמי למייל. עם זאת, שום מערכת אינה חסינה
+    לחלוטין, ואיננו יכולים להתחייב לאבטחה מוחלטת.
+  </p>
+
+  <h2>6. הזכויות שלך</h2>
+  <p>בכל עת אתה רשאי:</p>
+  <ul>
+    <li><strong>לעיין</strong> במידע שנאסף עליך ולקבל ממנו עותק.</li>
+    <li><strong>לתקן</strong> מידע שגוי — רובו ניתן לעריכה ישירות במסך האישי.</li>
+    <li><strong>למחוק</strong> את חשבונך ואת כל המידע הנלווה אליו.</li>
+    <li><strong>לחזור בך מהסכמה</strong> — למשל לבטל את הרשאת ספירת הצעדים או את ההתראות, דרך הגדרות המכשיר.</li>
+  </ul>
+
+  <h2 id="delete">7. מחיקת חשבון ומידע</h2>
+  <div class="note">
+    <p>
+      <strong>ניתן למחוק את החשבון ישירות מהאפליקציה:</strong> במסך הבית, בתחתית הדף,
+      תחת פרטי החשבון — <strong>"מחיקת החשבון שלי"</strong>. המחיקה מיידית ומוחקת לצמיתות
+      את החשבון ואת כל המידע הקשור אליו: תוכניות, יומני אימון, מדידות, תמונות התקדמות,
+      הודעות עם המאמן ורשומות תשלום.
+    </p>
+    <p>
+      לחלופין, ולגבי מידע שהגיע מאינסטגרם, ניתן לשלוח בקשה במייל אל
+      <a href="mailto:halel1201@gmail.com?subject=בקשת%20מחיקת%20חשבון%20Fit%20Journey">halel1201@gmail.com</a>,
+      ואנו נטפל בה תוך <strong>עד 14 ימי עסקים</strong>.
+    </p>
+    <p>
+      <strong>לתשומת לבך:</strong> הפעולה אינה הפיכה ואין דרך לשחזר את הנתונים לאחריה.
+    </p>
+  </div>
+
+  <h2>8. שמירת מידע</h2>
+  <p>
+    המידע נשמר כל עוד החשבון פעיל. לאחר סיום הליווי הוא נשמר עד <strong>24 חודשים</strong>,
+    כדי שתוכל לחזור ולראות את ההיסטוריה שלך אם תחדש, ולאחר מכן נמחק — אלא אם ביקשת מחיקה
+    מוקדמת יותר.
+  </p>
+
+  <h2>9. קטינים</h2>
+  <p>
+    השירות מיועד לגיל <strong>16 ומעלה</strong>. משתמש מתחת לגיל 18 נדרש לאישור הורה או אפוטרופוס.
+    אם התברר לנו שנאסף מידע על קטין ללא אישור כזה — נמחק אותו.
+  </p>
+
+  <h2>10. שינויים במדיניות</h2>
+  <p>
+    ייתכנו עדכונים למדיניות זו. תאריך העדכון האחרון מופיע בראש הדף, ובמקרה של שינוי מהותי
+    תישלח הודעה במייל או בתוך השירות.
+  </p>
+
+  <h2>11. יצירת קשר</h2>
+  <p>
+    בכל שאלה, בקשה או תלונה בנושא פרטיות:
+    <a href="mailto:halel1201@gmail.com">halel1201@gmail.com</a>
+  </p>
+  <p>
+    מדיניות זו כפופה לדין הישראלי, ובכלל זה חוק הגנת הפרטיות, התשמ"א-1981 ותקנותיו.
+  </p>
+
+  <footer>
+    <a href="index.html">← חזרה ל-Fit Journey</a>
+  </footer>
+
+</div>
+<script data-fj-compliance="1">
+(function(){
+  var BLOCKED = ["checkout.html","coach-signup.html","webinar.html","coach-demo.html","intake.html","peptides.html","peptides-terms.html","join.html"];
+  function isBlocked(href){
+    if(!href) return false;
+    var f = href.split('?')[0].split('#')[0].split('/').pop();
+    return BLOCKED.indexOf(f) > -1;
+  }
+  function sweep(){
+    var as = document.querySelectorAll('a[href]');
+    for (var i=0;i<as.length;i++) if (isBlocked(as[i].getAttribute('href'))) as[i].style.display='none';
+  }
+  document.addEventListener('click', function(e){
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a && isBlocked(a.getAttribute('href'))) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sweep);
+  else sweep();
+  /* הפאנלים מרנדרים חלקים גדולים אחרי הטעינה, ולכן סריקה חד-פעמית
+     מפספסת קישורים שנוצרים בהמשך. צפייה בשינויי DOM סוגרת את הפער. */
+  if (window.MutationObserver) {
+    var pending = null;
+    new MutationObserver(function(){
+      if (pending) return;
+      pending = setTimeout(function(){ pending = null; sweep(); }, 120);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  window.addEventListener('load', function(){
+    sweep();
+    if (typeof window.openTokenShop === 'function') {
+      window.openTokenShop = function(){ alert('רכישת טוקנים אינה זמינה באפליקציה. פנה למנהל המערכת.'); };
+    }
+  });
+})();
+</script>
+<style data-fj-compliance="1">[onclick*="openTokenShop"]{display:none!important;}</style>
+</body>
+</html>

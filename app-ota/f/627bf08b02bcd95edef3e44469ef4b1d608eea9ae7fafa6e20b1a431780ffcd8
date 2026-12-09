@@ -1,0 +1,93 @@
+/* ══ עדכונים בתוך האפליקציה (OTA) ══
+   sync-web.js מעתיק את הקובץ הזה לחבילה ומזריק אותו לראש כל דף באפליקציה.
+   באתר עצמו הוא לא קיים ולא רץ.
+
+   איך זה עובד:
+   1. כל דף מודיע לתוסף שהגרסה עלתה תקין (notifyAppReady). גרסה שלא
+      מודיעה תוך 15 שניות נחשבת שבורה, והתוסף חוזר לבד לגרסה הקודמת.
+   2. פעם אחת בכל פתיחה, ברקע: בודקים באתר אם יש גרסה חדשה
+      (app-ota/latest.json). אם כן, מורידים רק את הקבצים שהשתנו.
+      כל קובץ נבדק מול החתימה שלו לפני שהוא נשמר.
+   3. הגרסה שירדה נכנסת בפתיחה הבאה של האפליקציה, במסך הפתיחה, לפני
+      שהמשתמש התחיל משהו. אף פעם לא באמצע אימון: אין רענון אוטומטי.
+   גרסה שדורשת שינוי באפליקציה עצמה (min_native) לא יורדת, והיא תגיע
+   דרך החנות. */
+(function () {
+  var C = window.Capacitor;
+  if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
+  var U = (C.Plugins && C.Plugins.CapacitorUpdater) ||
+          (typeof C.registerPlugin === 'function' ? C.registerPlugin('CapacitorUpdater') : null);
+  if (!U) return;
+
+  var SITE = 'https://fitjourney-net.com/app-ota/';
+  var page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+
+  try { U.notifyAppReady().catch(function () {}); } catch (e) {}
+
+  /* hf-v66 → 66 */
+  function num(v) { var m = /(\d+)\s*$/.exec(String(v || '')); return m ? +m[1] : 0; }
+  /* "1.5" < "1.6" */
+  function verLess(a, b) {
+    var x = String(a || '0').split('.'), y = String(b || '0').split('.');
+    for (var i = 0; i < Math.max(x.length, y.length); i++) {
+      var p = +x[i] || 0, q = +y[i] || 0;
+      if (p !== q) return p < q;
+    }
+    return false;
+  }
+  function localVersion() {
+    return fetch('/ota-version.json', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (j) { return (j && j.version) || ''; })
+      .catch(function () { return ''; });
+  }
+  function bundles() {
+    return U.list().then(function (r) { return (r && r.bundles) || []; }).catch(function () { return []; });
+  }
+
+  /* במסך הפתיחה: גרסה חדשה שכבר ירדה → עוברים אליה עכשיו */
+  function applyDownloaded() {
+    return Promise.all([localVersion(), bundles()]).then(function (res) {
+      var cur = num(res[0]), best = null;
+      res[1].forEach(function (b) {
+        if ((b.status === 'pending' || b.status === 'success') && num(b.version) > cur &&
+            (!best || num(b.version) > num(best.version))) best = b;
+      });
+      if (!best) return false;
+      return U.set({ id: best.id }).then(function () { return true; }, function () { return false; });
+    });
+  }
+
+  /* ברקע: יש באתר גרסה חדשה יותר? מורידים אותה בשקט */
+  function checkSite() {
+    try {
+      if (sessionStorage.getItem('fj-ota-checked')) return;
+      sessionStorage.setItem('fj-ota-checked', '1');
+    } catch (e) {}
+    var latest;
+    Promise.all([
+      fetch(SITE + 'latest.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }),
+      localVersion(), bundles(),
+      U.current().catch(function () { return {}; }),
+    ]).then(function (res) {
+      latest = res[0];
+      if (!latest || !latest.version || !latest.manifest) return null;
+      if (num(latest.version) <= num(res[1])) return null;
+      if (latest.min_native && verLess(res[3] && res[3].native, latest.min_native)) return null;
+      var have = res[2].some(function (b) {
+        return b.version === latest.version && (b.status === 'pending' || b.status === 'success');
+      });
+      if (have) return null;
+      return fetch(SITE + latest.manifest, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; });
+    }).then(function (manifest) {
+      if (!manifest || !manifest.length) return;
+      return U.download({ url: SITE + latest.manifest, version: latest.version, manifest: manifest });
+    }).catch(function () { /* ננסה שוב בפתיחה הבאה */ });
+  }
+
+  if (page === 'splash.html') {
+    applyDownloaded().then(function (switched) { if (!switched) setTimeout(checkSite, 6000); });
+  } else {
+    setTimeout(checkSite, 6000);
+  }
+})();
