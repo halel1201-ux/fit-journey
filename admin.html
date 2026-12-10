@@ -1140,7 +1140,7 @@
     /* המטמון מתעדכן מקומית ולא נטען מחדש — הרשימה מוצגת בתוך שורה
        פתוחה, וטעינה מחדש הייתה סוגרת אותה. */
     if (coachNotifsCache[email])
-      coachNotifsCache[email] = coachNotifsCache[email].filter(n => n.id !== id);
+      coachNotifsCache[email] = coachNotifsCache[email].filter(n => String(n.id) !== String(id));
     renderCoachesTable();
     toast('ההתראה נמחקה', 'ok');
   }
@@ -1520,7 +1520,7 @@
   async function approvePendingCoach(id) {
     const { error } = await sb.from('coaches').update({ role: 'regular' }).eq('id', id);
     if (error) { toast('שגיאה באישור: ' + error.message, 'err'); return; }
-    const c = coachesList.find(x => x.id === id);
+    const c = coachesList.find(x => String(x.id) === String(id));
     if (c) c.role = 'regular';
     toast('המאמן אושר כמאמן רגיל (צפייה) ✓', 'ok');
     renderPendingCoaches();
@@ -1538,7 +1538,7 @@
     const name = coachNameById(id);
     if (!confirm(`למחוק את ${name} לגמרי מהמערכת?`)) return;
     await sb.from('coaches').delete().eq('id', id);
-    coachesList = coachesList.filter(c => c.id !== id);
+    coachesList = coachesList.filter(c => String(c.id) !== String(id));
     toast('נמחק', 'ok');
     renderPendingCoaches();
     renderCoachesTable();
@@ -2085,7 +2085,7 @@
 
   /* ── premium subscription (unlocks the instant generator + token boost) ── */
   async function grantPremium(id, email, months) {
-    const c = coachesList.find(x => x.id === id);
+    const c = coachesList.find(x => String(x.id) === String(id));
     const base = (c?.premium_until && c.premium_until >= todayStr()) ? new Date(c.premium_until) : new Date();
     base.setMonth(base.getMonth() + months);
     const until = base.toISOString().slice(0, 10);
@@ -2101,7 +2101,7 @@
   async function revokePremium(id) {
     if (!confirm('לבטל פרימיום למאמן?')) return;
     await sb.from('coaches').update({ premium_until: null }).eq('id', id);
-    const c = coachesList.find(x => x.id === id); if (c) c.premium_until = null;
+    const c = coachesList.find(x => String(x.id) === String(id)); if (c) c.premium_until = null;
     renderCoachesTable();
     toast('פרימיום בוטל', 'ok');
   }
@@ -2143,7 +2143,7 @@
   }
 
   async function changeCoachRole(id, role) {
-    const c = coachesList.find(c => c.id === id);
+    const c = coachesList.find(c => String(c.id) === String(id));
     const payload = { role };
     // becoming a studio owner → give a license (like senior) + provision the studio + 2500 tokens
     if (role === 'studio_owner' && c) {
@@ -2176,7 +2176,7 @@
       role: 'senior', license_start: today, license_end: licEnd
     }).eq('id', id);
     if (error) { toast('שגיאה באישור', 'err'); return; }
-    const c = coachesList.find(c => c.id === id);
+    const c = coachesList.find(c => String(c.id) === String(id));
     if (c) { c.role = 'senior'; c.license_start = today; c.license_end = licEnd; }
     // הענקת טוקנים חודשיים אוטומטית
     const tokOk = await grantCoachTokens(c.email, months * 1000);
@@ -2203,7 +2203,7 @@
     const endVal   = document.getElementById(`lic-end-${id}`)?.value || null;
     const { error } = await sb.from('coaches').update({ license_start: startVal, license_end: endVal }).eq('id', id);
     if (error) { toast('שגיאה בשמירת רישיון', 'err'); return; }
-    const c = coachesList.find(c => c.id === id);
+    const c = coachesList.find(c => String(c.id) === String(id));
     if (c) { c.license_start = startVal; c.license_end = endVal; }
     renderCoachesTable();
     toast('רישיון עודכן ✓', 'ok');
@@ -2230,7 +2230,7 @@
     const { error } = await sb.from('coaches').update(updates).eq('id', id);
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
 
-    const c = coachesList.find(x => x.id === id);
+    const c = coachesList.find(x => String(x.id) === String(id));
     if (c) { c.name = newName; if (emailChanged) c.email = newEmail; }
     renderCoachesTable();
     toast(`✓ פרטי המאמן עודכנו${emailChanged ? ' (כולל מייל)' : ''}`, 'ok');
