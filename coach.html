@@ -8744,7 +8744,11 @@ ${exLines || 'אין'}
 
     btn.disabled = true; btn.textContent = '⏳ בונה...';
     setStatus(`Claude חושב... (${TOKEN_COST_PLAN} טוקנים)`, 'var(--muted)');
-    _planFileRun = null;
+    /* השלמת ימים של התוכנית הקודמת מתבטלת רק בכרטיס שהבנייה הזו התחילה בו ועדיין
+       פתוח — באותו תנאי שבו הסטטוס שלו (וכפתור ההשלמה) הוחלף כאן. אחרי ה-await
+       המאמן יכול כבר להיות בכרטיס אחר, וההשלמה שם אינה של הבנייה הזו. לא לפני
+       ה-await: start שנכשל (אין טוקנים, תפוס) היה מוחק אותה כשהכפתור עוד על המסך */
+    if (!job || buildCardOpen(forEmail, 'plan')) _planFileRun = null;
 
     try {
       /* אם הקובץ המשותף לא נטען (מטמון ישן, רשת שנפלה) אומרים
@@ -8859,12 +8863,14 @@ ${exLines || 'אין'}
          בשרת, "מוכנה לבדיקה": הפס בכרטיס שלו (או המגירה) טוען אותה לעורך או
          זורק אותה. כך היא לא נכנסת לעורך של מתאמן אחר, לא דורסת עריכה, ולא
          נזרקת עם החזר רק כי המאמן עבר כרטיס. כרטיס שהטעינה שלו נכשלה לא שומר,
-         ולכן גם הוא מקבל טיוטה. */
+         ולכן גם הוא מקבל טיוטה. _trainSnap === null: הכרטיס באמצע מעבר
+         (selectClient כבר החליט לעזוב, ועוד ממתין לשמירת התפריט) — העורך עומד
+         להתחלף, ותוכנית שנכנסת אליו הייתה הולכת לאיבוד. גם אז טיוטה. */
       if (job) {
         // בוטלה ביציאה מהדף (🏠): כבר נסגרה והטוקנים חזרו — לא נוחתת
         if (!_myBuilds.has(job.id)) return;
         const name = buildReg.nameOf(forEmail);
-        if (buildCardOpen(forEmail, 'plan') && !hasUnsavedTraining() && !planLoadBlocked(forEmail, true)) {
+        if (buildCardOpen(forEmail, 'plan') && _trainSnap !== null && !hasUnsavedTraining() && !planLoadBlocked(forEmail, true)) {
           trainingPlan = mapped.days;
           renderTrainingEditor();
           showPlanStatus({ email: forEmail, n: plan.length, unmatched: unmatchedNames, file: fileInfo, note: daysNote, mem });
@@ -8946,10 +8952,13 @@ ${exLines || 'אין'}
      ולכן "שמור" ואזהרת השינויים שלא נשמרו מגינים עליה כרגיל. אחרי השאלה על
      עריכה שלא נשמרה הכל באותו טיק, בלי await: בודקים שהכרטיס עדיין של המתאמן
      שלה, מציבים, ורק אז סוגרים את הטיוטה בשרת. סגירה שנכשלה משאירה אותה בפס,
-     והתוכנית כבר בעורך */
+     והתוכנית כבר בעורך — והמאמן שומע על זה */
   function applyPlanDraft(id) {
     const job = buildReg && buildReg.list().find(j => j.id === id);
     if (!job || job.kind !== 'plan' || job.status !== 'ready' || !job.result || !Array.isArray(job.result.days)) return;
+    /* הכרטיס באמצע מעבר (_trainSnap === null, selectClient ממתין): העורך עומד
+       להתחלף, בלי שאלה על עריכה — הטיוטה הייתה נסגרת ונעלמת. לא עושים כלום */
+    if (_trainSnap === null) return;
     if (!requireEdit() || planLoadBlocked(activeEmail)) return;
     if (hasUnsavedTraining() && !confirm(UNSAVED_TRAINING_Q)) return;
     if (job.clientEmail !== activeEmail || !buildCardOpen(activeEmail, 'plan')) return;
@@ -8958,7 +8967,10 @@ ${exLines || 'אין'}
     renderTrainingEditor();
     showPlanStatus({ email: activeEmail, n: r.days.length, unmatched: r.unmatched || [], file: r.fileRun || null,
       note: r.note || '', mem: _planDraftFiles.get(id) || null });
-    buildReg.resolve(id, 'applied');
+    buildReg.resolve(id, 'applied').then(d => {
+      if (!(d && (d.ok || d.reason === 'not_found')))
+        toast('התוכנית בעורך, אבל לא הצלחתי לסגור את הטיוטה — אפשר לזרוק אותה מהפס', 'err');
+    });
   }
 
   /* "זרוק": הטיוטה נסגרת בשרת, והפס נעלם ב-onChange. נכשל — נשארת, והכפתור חוזר */
