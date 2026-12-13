@@ -102,7 +102,9 @@
           return { ok: false, reason: d.reason, message: startMsg(d, clientEmail, label),
                    limit: d.limit, active: d.active, balance: d.balance };
         }
-        const job = { id: d.build_id, clientEmail, kind, status: 'running',
+        // own: הדף הזה התחיל אותה. כל עוד היא רצה — כולל בזמן ש-finish בדרך לשרת —
+        // reconcile לא נוגע בה, והדף לא סופר אותה כזרה גם לפני שרשם אותה אצלו
+        const job = { id: d.build_id, clientEmail, kind, status: 'running', own: true,
                       progress: progressText(kind, nameOf(clientEmail)), startedAt: new Date(), result: null };
         jobs.push(job);
         emit();
@@ -168,34 +170,37 @@
 
       // בניות שהדף הזה לא מריץ (לשונית אחרת, מכשיר אחר, או מלפני רענון) מתעדכנות
       // מהשרת, כדי שלא יישארו בפס ⏳ לתמיד: חדשה נכנסת, running שהפכה ל-ready מקבלת
-      // את הטיוטה, ומה שכבר לא בשרת (נסגרה, נטענה, נזרקה) יוצאת. isMine(id) = הדף
-      // מריץ אותה עכשיו — בה לא נוגעים: הזרימה שלה מסיימת אותה. מחזיר את הבניות
-      // שנקטעו (expired) שאינן של הדף, לטוסט כמו load(). אפשר לקרוא שוב ושוב, ובניגוד
-      // ל-load() בלי להחליף את הרשימה: מה שנסגר או התחיל כאן בזמן ההמתנה נשאר כמו שהוא.
+      // את הטיוטה, ומה שכבר לא בשרת (נסגרה, נטענה, נזרקה) יוצאת. בבנייה שהדף מריץ לא
+      // נוגעים: own שעוד רצה (מ-start ועד שתשובת finish הגיעה — גם אם השרת כבר סגר
+      // אותה עצלות, finish_build מקבל אותה ומסמן אותה כנראתה), או isMine(id). מחזיר את
+      // הבניות שנקטעו (expired) שאינן של הדף ולא נסגרו כאן, לטוסט כמו load(). אפשר
+      // לקרוא שוב ושוב, ובניגוד ל-load() בלי להחליף את הרשימה.
       async reconcile(isMine) {
-        const mine = (id) => !!(isMine && isMine(id));
-        const t0 = Date.now();
+        const mine = (id) => {
+          const j = find(id);
+          return !!(j && j.own && j.status === 'running') || !!(isMine && isMine(id));
+        };
         const rows = await call('my_builds', {});
         if (!Array.isArray(rows)) return [];
         const ids = new Set(rows.map((r) => r.id));
         const expired = [];
         let changed = false;
         rows.forEach((r) => {
-          if (mine(r.id)) return;
+          // closed: הדף כבר יודע שנסגרה (ולרוב כבר אמר משהו) — גם expired לא חוזרת
+          if (mine(r.id) || closed.has(r.id)) return;
           const j = find(r.id);
           if (r.status === 'expired') {
             expired.push(fromRow(r)); // עותק: הטוסט, לא הרשימה
             if (j) changed = drop((x) => x === j) || changed;
             return;
           }
-          if (!live(r) || closed.has(r.id)) return;
+          if (!live(r)) return;
           if (!j) { jobs.push(fromRow(r)); changed = true; }
           // רק קדימה: running → ready. תמונה ישנה לא מחזירה טיוטה ל"רצה"
           else if (j.status === 'running' && r.status === 'ready') { fromRow(r, j); changed = true; }
         });
-        // נעלמה מהשרת = נסגרה. חוץ מבנייה שהתחילה כאן אחרי שהבקשה יצאה
-        changed = drop((j) => !ids.has(j.id) && !mine(j.id) &&
-          !(j.status === 'running' && j.startedAt.getTime() >= t0)) || changed;
+        // נעלמה מהשרת = נסגרה. בנייה שהדף התחיל ועוד רצה היא "שלי" ולא יוצאת
+        changed = drop((j) => !ids.has(j.id) && !mine(j.id)) || changed;
         if (changed) emit();
         return expired;
       },
@@ -293,10 +298,15 @@
     };
   }
 
+  // אלמנט שאפשר להחזיר אליו פוקוס: במסמך, לא hidden, ותופס מקום על המסך
+  const shown = (e) => !!e && typeof e.focus === 'function' && e.isConnected !== false && !e.hidden &&
+    (typeof e.getClientRects !== 'function' || e.getClientRects().length > 0);
+
   // מגירה: גיליון תחתון בטלפון, מגירת צד מ-768px. נסגרת בהקשה בחוץ, ב-✕ וב-Esc,
   // ולבד כשאין יותר בניות להציג. הפוקוס נכנס ל-✕, ובסגירה חוזר ל-opts.returnFocus
-  // (הפס) או למה שהיה בפוקוס. Esc ששכבה מעליה כבר טיפלה בו (preventDefault, למשל
-  // התצוגה המקדימה של opts.onPreview) לא סוגר אותה. מחזירה close.
+  // (הפס) או למה שהיה בפוקוס; אם הוא כבר לא על המסך — ל-opts.fallbackFocus (אלמנט
+  // או פונקציה). Esc ששכבה מעליה כבר טיפלה בו (preventDefault, למשל התצוגה
+  // המקדימה של opts.onPreview) לא סוגר אותה. מחזירה close.
   let closeOpen = null;
   function openDrawer(reg, opts) {
     opts = opts || {};
@@ -399,7 +409,10 @@
       off();
       document.removeEventListener('keydown', onKey);
       ov.remove();
-      if (back && typeof back.focus === 'function' && back.isConnected !== false) back.focus({ preventScroll: true });
+      // הפס מוסתר כשהרשימה התרוקנה: אז opts.fallbackFocus, ולא body
+      const fb = typeof opts.fallbackFocus === 'function' ? opts.fallbackFocus() : opts.fallbackFocus;
+      const to = [back, fb].find(shown);
+      if (to) to.focus({ preventScroll: true });
     }
 
     x.addEventListener('click', close);

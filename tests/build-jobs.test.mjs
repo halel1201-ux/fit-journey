@@ -433,6 +433,75 @@ test('reconcile error: returns [] and leaves the list alone, no onChange', async
   assert.equal(reg.list().length, 1);
 });
 
+test('reconcile: a build of this page whose finish is in flight is left alone; the draft still lands', async () => {
+  let rows = [];
+  let releaseFinish;
+  const { reg } = setup({ handlers: {
+    my_builds: () => ({ data: rows, error: null }),
+    finish_build: () => new Promise((r) => { releaseFinish = r; }),
+  } });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  const fin = reg.finish(job.id, 'ready', { days: [1] }); // הדף כבר הוציא אותה מ-_myBuilds
+  rows = [row(job.id, 'a@test.local', 'plan', 'expired')]; // הטאב חזר מהשהיה: השרת סגר עצלות
+  const expired = await reg.reconcile(() => false);
+  assert.equal(expired.length, 0); // לא "נקטעה כי הדף נסגר" — הדף חי
+  assert.equal(reg.list()[0] === job, true);
+  releaseFinish({ data: { ok: true, status: 'ready' }, error: null });
+  await fin;
+  assert.equal(job.status, 'ready');
+  assert.equal(job.result.days[0], 1);
+  rows = [row(job.id, 'a@test.local', 'plan', 'ready', { result: { days: [1] } })];
+  await reg.reconcile(() => false);
+  assert.deepEqual(Array.from(reg.list(), (j) => j.id + ':' + j.status), [job.id + ':ready']);
+});
+
+test('reconcile: after finish answered closed (expired), a late expired row is not returned', async () => {
+  let rows = [];
+  const { reg } = setup({ handlers: {
+    my_builds: () => ({ data: rows, error: null }),
+    finish_build: () => ({ data: { ok: false, reason: 'closed', status: 'expired', already_refunded: false }, error: null }),
+  } });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  await reg.finish(job.id, 'ready', { days: [] });
+  assert.equal(reg.list().length, 0);
+  rows = [row(job.id, 'a@test.local', 'plan', 'expired')];
+  const expired = await reg.reconcile(() => false);
+  assert.equal(expired.length, 0);
+  assert.equal(reg.list().length, 0);
+});
+
+test('reconcile: an expired row for a foreign build in the list drops it, emits once and returns it', async () => {
+  let rows = [row('f1', 'b@test.local', 'plan', 'running'), row('f2', 'c@test.local', 'plan', 'running')];
+  const { reg, changes } = setup({ handlers: { my_builds: () => ({ data: rows, error: null }) } });
+  await reg.load();
+  rows = [row('f1', 'b@test.local', 'plan', 'expired'), row('f2', 'c@test.local', 'plan', 'running')];
+  const before = changes();
+  const expired = await reg.reconcile(() => false);
+  assert.deepEqual(Array.from(expired, (j) => j.id), ['f1']);
+  assert.deepEqual(reg.list().map((j) => j.id), ['f2']);
+  assert.equal(changes() - before, 1);
+});
+
+test('reconcile: a foreign build gone from the server leaves even when its start time is ahead of this clock', async () => {
+  let rows = [row('f1', 'b@test.local', 'plan', 'running', { started_at: '2099-01-01T00:00:00Z' })];
+  const { reg } = setup({ handlers: { my_builds: () => ({ data: rows, error: null }) } });
+  await reg.load();
+  rows = [];
+  await reg.reconcile(() => false);
+  assert.equal(reg.list().length, 0);
+});
+
+test('start(): the job is marked own before anyone hears about it; builds from the server are not', async () => {
+  const { reg } = setup({ handlers: { my_builds: () => ({ data: [row('f1', 'b@test.local', 'plan', 'running')], error: null }) } });
+  await reg.load();
+  let foreignAtEmit = null;
+  reg.subscribe(() => { foreignAtEmit = reg.running().filter((j) => !j.own).map((j) => j.id); });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  assert.equal(job.own, true);
+  assert.deepEqual(foreignAtEmit, ['f1']); // הפס של הדף לא רואה את החדשה כזרה אף לא לרגע
+  assert.equal(!!reg.list().find((j) => j.id === 'f1').own, false);
+});
+
 test('listeners: several coexist, each fires once per mutation, unsubscribe works', async () => {
   const { reg, changes } = setup();
   let a = 0, b = 0;
@@ -603,6 +672,24 @@ test('DOM: drawer is labelled by its title, focus moves in and back, Esc handled
   doc.key('Escape');
   assert.equal(doc.body.children.includes(ov), false);
   assert.equal(doc.activeElement === bar, true); // חזרה לפס
+});
+
+test('DOM: the drawer closing because the list emptied sends focus to fallbackFocus when the bar is hidden', async () => {
+  const { doc, El } = fakeDom();
+  const ctx = load({ document: doc });
+  const { BJ, reg } = setup({ ctx });
+  const b = (await reg.start('b@test.local', 'plan', 'תוכנית')).job;
+  await reg.finish(b.id, 'ready', { days: [] });
+  const bar = new El('div'), main = new El('div');
+  doc.body.appendChild(bar); doc.body.appendChild(main);
+  BJ.mountBar(reg, bar, {});
+  BJ.openDrawer(reg, { onOpenCard() {}, returnFocus: bar, fallbackFocus: () => main });
+  const ov = doc.body.children[2];
+  ov.all().find((e) => e.tagName === 'BUTTON' && e.textContent === 'זרוק').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(doc.body.children.includes(ov), false); // הטיוטה האחרונה נזרקה: המגירה נסגרה
+  assert.equal(bar.hidden, true);
+  assert.equal(doc.activeElement === main, true);
 });
 
 test('DOM: returnFocus wins over the element that was focused', async () => {
