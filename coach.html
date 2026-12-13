@@ -4929,10 +4929,11 @@
   function hasUnsavedTraining() {
     return !selfMode && !!activeEmail && _trainSnap !== null && JSON.stringify(trainingPlan) !== _trainSnap;
   }
+  // אותה שאלה במעבר כרטיס ובטעינת טיוטה לעורך (applyPlanDraft)
+  const UNSAVED_TRAINING_Q = 'יש שינויים בתוכנית האימונים שעוד לא נשמרו — הם יאבדו. להמשיך?';
 
   async function selectClient(email) {
-    if (hasUnsavedTraining() &&
-        !confirm('יש שינויים בתוכנית האימונים שעוד לא נשמרו — הם יאבדו. להמשיך?')) return;
+    if (hasUnsavedTraining() && !confirm(UNSAVED_TRAINING_Q)) return;
     _trainSnap = null;            // ההחלטה התקבלה — מה שעל המסך כבר לא "עריכה שתאבד"
     const seq = ++_cardSeq;
     /* עריכה שטרם נשמרה שייכת למתאמן הקודם. שומרים אותה לפני שמחליפים
@@ -4944,7 +4945,7 @@
     /* קובץ שצורף לבנייה שייך למתאמן שהיה פתוח. הכרטיס החדש נבנה בלי סימון
        קובץ, אבל המערך נשאר בזיכרון — והקובץ של מתאמן א' נכנס בשקט לבנייה
        הבאה של מתאמן ב' (13/12/2026). בנייה שכבר רצה לא נפגעת: תוכנית
-       ממילא נזרקת במעבר, ותפריט כבר קרא את הקובץ לפני המעבר. */
+       ותפריט לוקחים עותק של הקבצים ברגע הלחיצה. */
     if (activeEmail !== email) { _pendingPlanFiles = []; _pendingNutriFiles = []; _planFileRun = null; }
     activeEmail = email;
     _targetsOnSaveFor = null;     // תבנית שלא נשמרה שייכת לכרטיס הקודם
@@ -5707,6 +5708,9 @@ ${exLines || 'אין'}
           <button class="btn-sm btn-outline" style="border-color:rgba(167,139,250,0.45);color:#c4b5fd;" onclick="saveAsTemplate('training')">💾 שמור כתבנית</button>
           <button class="btn-sm btn-outline" style="border-color:rgba(167,139,250,0.45);color:#c4b5fd;" onclick="openTemplates('training')">📚 תבניות</button>
         </div>
+        <!-- טיוטת תוכנית שנבנתה ברקע ומחכה לבדיקה (renderPlanDraftBanner) -->
+        <div id="plan-draft-banner" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;padding:8px 12px;
+          border-radius:10px;background:rgba(60,200,60,0.08);border:1px solid rgba(60,200,60,0.3);color:#70dd70;font-size:0.82rem;font-weight:800;"></div>
         <div id="training-editor"></div>
         <button class="btn-sm btn-orange" style="margin-top:14px;" onclick="saveTraining()">שמור תוכנית</button>
         <div style="margin-top:18px;border-top:1px solid rgba(255,255,255,0.07);padding-top:14px;">
@@ -5828,7 +5832,7 @@ ${exLines || 'אין'}
     renderPlanDaysOptions();   // בלי זה חלונית "אימונים בשבוע" נשארה ריקה
     /* מתאמן עצמאי: רק שני העורכים. שאר הטעינות שייכות לניהול לקוח. */
     if (selfMode) { _selfTrainSnap = JSON.stringify(trainingPlan); return; }
-    syncNutriAiBtn();   // תפריט שנבנה ברקע למתאמן הזה: הכפתור חסום והסטטוס שלו מוצג
+    syncBuildUi();   // בנייה ברקע למתאמן הזה: הכפתורים חסומים והסטטוס מוצג; טיוטת תוכנית — הפס שלה
     loadDefaultTemplate();
     loadCoachExNoteKeys(client.email); // 📝 which exercises have client notes (dot)
     loadClientLogs(client.email);
@@ -8621,9 +8625,41 @@ ${exLines || 'אין'}
     }
     if (run.cuesNote) parts.push(['var(--muted)', 'הדגשים הועתקו מהקובץ, בלי תוספות']);
     statusEl.style.color = parts[0][0];
-    statusEl.innerHTML = parts.map(([c, t]) => `<span style="display:block;color:${c};">${t}</span>`).join('') + (run.missing.length
+    /* ההשלמה צריכה את הקובץ עצמו. טיוטה שנטענה אחרי רענון באה בלעדיו — בלי כפתור */
+    statusEl.innerHTML = parts.map(([c, t]) => `<span style="display:block;color:${c};">${t}</span>`).join('') + (run.missing.length && run.fileBlocks
       ? `<button type="button" class="btn-sm btn-outline" id="plan-fill-missing" onclick="completeMissingPlanDays()"
            style="margin-top:6px;border-color:var(--orange);color:var(--orange);">השלם ימים חסרים</button>` : '');
+  }
+
+  /* הסטטוס שמתחת ל"צור תוכנית" אחרי שתוכנית נכנסה לעורך. משותף לתוכנית שנחתה
+     מול המסך ולטיוטה שנטענה מהפס ("הצג בעורך"), כדי ששתיהן ייראו אותו דבר.
+     file: תוכנית מקובץ, הספירה בלבד (index, missing, notes, exercises, picker) —
+     כמה אימונים חולצו ומה חסר. mem: הקובץ וההקשר מהזיכרון של הדף; בלעדיהם אין
+     "השלם ימים חסרים". בלי קובץ: כמה ימים נבנו, ותרגילים שלא זוהו במאגר. */
+  function showPlanStatus({ email, n, unmatched, file, note, mem, autosaved }) {
+    _planFileRun = null;   // השלמה של תוכנית קודמת לא נכנסת לזו
+    if (file) {
+      const refs = {};
+      file.index.filter(e => !file.missing.includes(e.n)).forEach((e, k) => { refs[e.n] = trainingPlan[k]; });
+      let cuesNote = false;
+      try { cuesNote = !localStorage.getItem('fj_plan_file_cues'); localStorage.setItem('fj_plan_file_cues', '1'); } catch (_) {}
+      _planFileRun = Object.assign({}, file, {
+        email, fileBlocks: mem ? mem.fileBlocks : null, ctx: mem ? mem.ctx : null, refs, autosaved: !!autosaved,
+        unmatched: unmatched.slice(), cuesNote,
+      });
+      planFileStatus(_planFileRun, unmatched);
+      return;
+    }
+    const statusEl = document.getElementById('ai-status');
+    if (!statusEl) return;
+    if (unmatched.length > 0) {
+      const preview = unmatched.slice(0, 3).join(', ') + (unmatched.length > 3 ? ` ועוד ${unmatched.length - 3}` : '');
+      statusEl.style.color = '#ffb020';
+      statusEl.textContent = `⚠ ${n} ימים נבנו — ${unmatched.length} תרגיל/ים לא זוהו במאגר (${preview}). בדוק ידנית 🎬` + note;
+      return;
+    }
+    statusEl.style.color = note ? '#ffb020' : '#70dd70';
+    statusEl.textContent = `✓ ${n} ימי אימון נבנו — כל התרגילים זוהו ✓` + note;
   }
 
   /* "השלם ימים חסרים": רק המספרים שחסרו, עם הספירה והקובץ שבזיכרון, בלי
@@ -8672,33 +8708,49 @@ ${exLines || 'אין'}
     const statusEl = document.getElementById('ai-status');
     const btn = document.getElementById('ai-gen-btn');
     if (!prompt) { statusEl.style.color = '#ff7070'; statusEl.textContent = 'יש לתאר את התוכנית קודם'; return; }
-    if (!await deductTokens(TOKEN_COST_PLAN, 'תוכנית אימון', 'plan')) return;
+    /* כל הקלט נלכד כאן, לפני ה-await הראשון: הבחירות, התבנית, הקבצים והמטרה
+       נקראים מהכרטיס שעל המסך, והמאמן יכול לעבור למתאמן אחר מיד אחרי
+       הלחיצה. מה שנקרא אחרי await היה שייך למתאמן אחר (כך isPL נקרא פעם
+       מהכרטיס שנפתח בינתיים). */
+    const planFiles = _pendingPlanFiles.slice();   // מעבר כרטיס מאפס את המערך
+    const hasFile = planFiles.length > 0;
+    /* התבנית נכתבה כ"חובה" ולכן גברה גם על "5 אימונים" מפורש. עם קובץ
+       היא לא נכנסת בכלל: הקובץ הוא התבנית. */
+    const defaultTmpl = hasFile ? '' : loadDefaultTemplate();
+    const useDefault  = defaultTmpl && !hasCustomStructure(prompt);
+    const daysWanted  = planDaysWanted();
+    const pickerLine  = planPickerLine();
+    const templateSection = useDefault
+      ? `\n\n## תבנית ברירת מחדל — חובה לפעול לפיה:\n${defaultTmpl}` +
+        (daysWanted ? `\n(מספר האימונים שנבחר, ${daysWanted}, גובר על מספר הימים בתבנית. אם בתבנית מספר ימים אחר — התאם אותה ל-${daysWanted} ימים.)` : '')
+      : '';
+    /* חוקי הפאוורליפטינג מחליפים את חוקי ההיפרטרופיה ולא מתווספים
+       להם, ולכן הם נכנסים לפרומפט רק כשזו באמת המטרה: או שהוגדרה
+       בכרטיס המתאמן, או שהמאמן ביקש זאת בטקסט. */
+    const _c = clients.find(x => x.email === forEmail);
+    const isPL = (_c && _c.goal === 'powerlifting') ||
+      /פאוור\s?ליפטינג|powerlifting|כוח מרבי|1RM|תחרות כוח/i.test(prompt || '');
+
+    /* מאמן: בנייה ברקע (start_build מנכה). עצמאי: הניכוי הישן */
+    let job = null;
+    if (selfMode) { if (!await deductTokens(TOKEN_COST_PLAN, 'תוכנית אימון', 'plan')) return; }
+    else if (!(job = await startBuildJob(forEmail, 'plan', 'תוכנית אימון', TOKEN_COST_PLAN))) return;
+    const buildId = job ? job.id : undefined;   // x-fj-build: השרת מאריך את הבנייה בכל קריאה
+    /* מכאן ועד הסוף אין return שלא עובר בסיום הבנייה (finishBuildJob), חוץ
+       מבנייה שבוטלה ביציאה מהדף — cancelMyBuilds כבר סגר אותה. כל סטטוס עובר
+       כאן (buildStatusSetter): התקדמות של הבנייה, ועל המסך רק כשהכרטיס של
+       המתאמן הזה פתוח. */
+    const setStatus = buildStatusSetter(job, 'plan', forEmail, statusEl);
 
     btn.disabled = true; btn.textContent = '⏳ בונה...';
-    statusEl.style.color = 'var(--muted)'; statusEl.textContent = `Claude חושב... (${TOKEN_COST_PLAN} טוקנים)`;
+    setStatus(`Claude חושב... (${TOKEN_COST_PLAN} טוקנים)`, 'var(--muted)');
     _planFileRun = null;
 
     try {
-      const hasFile = _pendingPlanFiles.length > 0;
-      /* התבנית נכתבה כ"חובה" ולכן גברה גם על "5 אימונים" מפורש. עם קובץ
-         היא לא נכנסת בכלל: הקובץ הוא התבנית. */
-      const defaultTmpl = hasFile ? '' : loadDefaultTemplate();
-      const useDefault  = defaultTmpl && !hasCustomStructure(prompt);
-      const daysWanted  = planDaysWanted();
-      const templateSection = useDefault
-        ? `\n\n## תבנית ברירת מחדל — חובה לפעול לפיה:\n${defaultTmpl}` +
-          (daysWanted ? `\n(מספר האימונים שנבחר, ${daysWanted}, גובר על מספר הימים בתבנית. אם בתבנית מספר ימים אחר — התאם אותה ל-${daysWanted} ימים.)` : '')
-        : '';
-      /* חוקי הפאוורליפטינג מחליפים את חוקי ההיפרטרופיה ולא מתווספים
-         להם, ולכן הם נכנסים לפרומפט רק כשזו באמת המטרה: או שהוגדרה
-         בכרטיס המתאמן, או שהמאמן ביקש זאת בטקסט. */
-      const _c = clients.find(x => x.email === activeEmail);
-      const isPL = (_c && _c.goal === 'powerlifting') ||
-        /פאוור\s?ליפטינג|powerlifting|כוח מרבי|1RM|תחרות כוח/i.test(prompt || '');
       /* אם הקובץ המשותף לא נטען (מטמון ישן, רשת שנפלה) אומרים
          זאת במפורש במקום ליפול על ReferenceError. */
       if (typeof buildPlanPrompt !== 'function') throw new Error('קובץ בניית התוכנית לא נטען — רענן את הדף');
-      const promptCtx = { prompt, pickerLine: planPickerLine(), templateSection,
+      const promptCtx = { prompt, pickerLine, templateSection,
         exerciseList: buildExerciseListForPrompt(prompt), hasFile, isPL };
       const aiHeaders = PLAN_AI_HEADERS;
 
@@ -8706,15 +8758,26 @@ ${exLines || 'אין'}
          null = בקובץ אימון אחד או שהספירה נכשלה, ואז הקריאה האחת של היום. */
       let plan = null, fileRun = null, fallbackNote = '';
       if (hasFile && typeof extractPlanByDays === 'function') {
-        statusEl.textContent = 'קורא את הקובץ…';
+        setStatus('קורא את הקובץ…');
+        /* extractPlanByDays בולעת כל תשובה שנכשלה (יום חסר, ניסיון חוזר), ולכן
+           409 של בנייה שפגה בשרת היה נגמר בתוכנית חסרה במקום בכישלון. כאן ה-409
+           נרשם, הקריאות הבאות לא יוצאות בכלל, ואחרי הספירה הבנייה נכשלת (החזר) */
+        let expired = false;
+        const call = !buildId ? planAiCall : async b => {
+          if (expired) return { ok: false, status: 409, data: null };
+          const r = await planAiCall(b, buildId);
+          if (r.status === 409) expired = true;
+          return r;
+        };
         fileRun = await extractPlanByDays({
-          call: planAiCall, fileBlocks: _pendingPlanFiles, ctx: promptCtx, parse: t => parseAiJson(t, 'תוכנית אימון'),
+          call, fileBlocks: planFiles, ctx: promptCtx, parse: t => parseAiJson(t, 'תוכנית אימון'),
           onProgress: p => {
-            if (p.phase === 'index') statusEl.textContent = 'קורא את הקובץ…';
-            else if (p.phase === 'days') statusEl.textContent = `מחלץ אימונים: ${p.done} מתוך ${p.total}…`;
-            else if (p.phase === 'retry') statusEl.textContent = `מנסה שוב את אימון ${p.n}…`;
+            if (p.phase === 'index') setStatus('קורא את הקובץ…');
+            else if (p.phase === 'days') setStatus(`מחלץ אימונים: ${p.done} מתוך ${p.total}…`);
+            else if (p.phase === 'retry') setStatus(`מנסה שוב את אימון ${p.n}…`);
           },
         });
+        if (expired) throw await aiHttpError(new Response(null, { status: 409 }));   // אותו טקסט של 409
         if (fileRun) {
           if (!fileRun.plan.length) throw new Error('לא חולץ אף אימון מהקובץ');
           plan = fileRun.plan;
@@ -8722,7 +8785,7 @@ ${exLines || 'אין'}
       }
 
       if (!plan) {
-        const userContent = _withFile(buildPlanPrompt(promptCtx), _pendingPlanFiles);
+        const userContent = _withFile(buildPlanPrompt(promptCtx), planFiles);
         /* קובץ מלא (כמו תוכנית של 5 אימונים עם כל הדגשים) לא נכנס בתשובה אחת.
            כל קריאה מקבלת עד 6,000 טוקנים — יותר מזה עובר את 150 השניות של השרת —
            וההמשך מגיע בקריאות נוספות עד שכל הימים שבקובץ חזרו */
@@ -8734,7 +8797,8 @@ ${exLines || 'אין'}
             model: 'claude-sonnet-4-6',
             max_tokens: MAX_OUT,
             messages: [{ role: 'user', content: userContent }]
-          })
+          }),
+          buildId
         });
         if (!res.ok) throw await aiHttpError(res);
         const data = await res.json();
@@ -8751,7 +8815,7 @@ ${exLines || 'אין'}
         const dayKey = d => String(d.day || d.name || '').trim() + '|' +
           String(((d.exercises || [])[0] || {}).name || '').trim() + '|' + (d.exercises || []).length;
         for (let round = 0; round < MAX_ROUNDS && (cut || (daysWanted && plan.length < daysWanted)); round++) {
-          statusEl.textContent = `ממשיך לבנות... ${plan.length} ימים עד עכשיו`;
+          setStatus(`ממשיך לבנות... ${plan.length} ימים עד עכשיו`);
           const names = plan.map(d => String(d.day || d.name || '').trim()).filter(Boolean);
           const ask = `התשובה נקטעה. החזר עכשיו רק את ימי האימון שעוד לא החזרת (כבר הוחזרו: ${names.join(' · ')}). ` +
             (hasFile ? 'רק ימים שמופיעים בקובץ. אם כל הימים שבקובץ כבר הוחזרו, החזר מערך ריק []. '
@@ -8761,7 +8825,9 @@ ${exLines || 'אין'}
             model: 'claude-sonnet-4-6', max_tokens: MAX_OUT,
             messages: [{ role: 'user', content: userContent },
                        { role: 'assistant', content: JSON.stringify(plan) },
-                       { role: 'user', content: ask }] }) });
+                       { role: 'user', content: ask }] }), buildId });
+          /* 409: הבנייה פגה בשרת. זה לא "ההמשך נכשל" — כל הבנייה נעצרת (החזר) */
+          if (buildId && r2.status === 409) throw await aiHttpError(r2);
           if (!r2.ok) { fallbackNote = ` · ⚠ ההמשך נכשל, התקבלו ${plan.length} ימים`; break; }
           const d2 = await r2.json();
           let more = [];
@@ -8777,20 +8843,46 @@ ${exLines || 'אין'}
           cut = d2.stop_reason === 'max_tokens';
         }
       }
-      /* המאמן עבר למתאמן אחר בזמן הבנייה. התוכנית הייתה נכנסת לעורך שלו,
-         ו"שמור" אחד היה נותן לו את התוכנית של מתאמן אחר. אצל מאמן היא
-         ממילא לא נשמרת בלי לחיצה — ולכן היא לא מוחלת, והטוקנים חוזרים. */
-      if (activeEmail !== forEmail) {
-        const who = (clients.find(x => x.email === forEmail) || {}).name || forEmail;
-        const before = coachTokens;
-        await refundTokens(TOKEN_COST_PLAN, 'התוכנית');
-        toast(`התוכנית ל${who} הגיעה אחרי המעבר למתאמן אחר ולא הוחלה` +
-          (coachTokens !== before ? ' · הטוקנים הוחזרו' : ''), 'err');
+      const mapped = aiDaysToTraining(plan);
+      const unmatchedNames = mapped.unmatched;
+      /* תוכנית מקובץ: הספירה, בלי הקובץ עצמו — קטנה, ונשמרת גם בטיוטה. הקובץ
+         וההקשר (להשלמת ימים חסרים) נשארים בזיכרון של הדף בלבד */
+      const fileInfo = fileRun && { index: fileRun.index, missing: fileRun.missing, notes: fileRun.notes,
+        exercises: fileRun.exercises, picker: daysWanted || 0 };
+      const mem = fileRun ? { fileBlocks: planFiles, ctx: promptCtx } : null;
+      /* אם הסוכן החזיר מספר ימים אחר ממה שביקשו — אומרים את זה, לא בשקט */
+      const daysNote = fileRun ? '' : (daysWanted && plan.length !== daysWanted
+        ? ` · ⚠ ביקשת ${daysWanted} אימונים והתקבלו ${plan.length}` : '') + fallbackNote;
+
+      /* מאמן: התוכנית נכנסת לעורך רק כשהכרטיס של המתאמן שלה פתוח ואין בו עריכה
+         שלא נשמרה — כמו מול המסך, בלי שמירה ("שמור" כרגיל). אחרת היא טיוטה
+         בשרת, "מוכנה לבדיקה": הפס בכרטיס שלו (או המגירה) טוען אותה לעורך או
+         זורק אותה. כך היא לא נכנסת לעורך של מתאמן אחר, לא דורסת עריכה, ולא
+         נזרקת עם החזר רק כי המאמן עבר כרטיס. כרטיס שהטעינה שלו נכשלה לא שומר,
+         ולכן גם הוא מקבל טיוטה. */
+      if (job) {
+        // בוטלה ביציאה מהדף (🏠): כבר נסגרה והטוקנים חזרו — לא נוחתת
+        if (!_myBuilds.has(job.id)) return;
+        const name = buildReg.nameOf(forEmail);
+        if (buildCardOpen(forEmail, 'plan') && !hasUnsavedTraining() && !planLoadBlocked(forEmail, true)) {
+          trainingPlan = mapped.days;
+          renderTrainingEditor();
+          showPlanStatus({ email: forEmail, n: plan.length, unmatched: unmatchedNames, file: fileInfo, note: daysNote, mem });
+          await finishBuildJob(job, 'applied');
+        } else {
+          setStatus('');   // ההתקדמות האחרונה לא נשארת בכרטיס; הפס שמעל העורך מראה את הטיוטה
+          if (mem) _planDraftFiles.set(job.id, mem);
+          job.finishedAt = new Date();   // השעה בפס הטיוטה (אחרי רענון: שעת ההתחלה)
+          const d = await finishBuildJob(job, 'ready',
+            { days: mapped.days, unmatched: unmatchedNames, fileRun: fileInfo, note: daysNote });
+          /* closed: הבנייה כבר פגה בשרת והטוקנים חזרו בפקיעה — אין טיוטה */
+          if (d && d.reason === 'closed') toast(`הבנייה של ${name} נכשלה · הטוקנים הוחזרו`, 'err');
+          else toast(`התוכנית של ${name} מוכנה לבדיקה`, 'ok');
+        }
         btn.disabled = false; btn.textContent = '✨ צור תוכנית';
         return;
       }
-      const mapped = aiDaysToTraining(plan);
-      const unmatchedNames = mapped.unmatched;
+
       trainingPlan = mapped.days;
       renderTrainingEditor();
       /* מתאמן עצמאי בלי תוכנית שמורה: התוכנית שנבנתה נשמרת מיד. הטוקנים כבר ירדו
@@ -8804,38 +8896,79 @@ ${exLines || 'אין'}
       } else if (selfMode) {
         toast('התוכנית החדשה עוד לא נשמרה — לחץ "שמור" כדי להחליף את הקודמת', 'ok');
       }
-      /* תוכנית מקובץ: כמה אימונים יש בקובץ וכמה חולצו, ומה חסר */
-      if (fileRun) {
-        const refs = {};
-        fileRun.index.filter(e => fileRun.days[e.n]).forEach((e, k) => { refs[e.n] = trainingPlan[k]; });
-        let cuesNote = false;
-        try { cuesNote = !localStorage.getItem('fj_plan_file_cues'); localStorage.setItem('fj_plan_file_cues', '1'); } catch (_) {}
-        _planFileRun = Object.assign({}, fileRun, {
-          email: forEmail, fileBlocks: _pendingPlanFiles.slice(), ctx: promptCtx, refs, autosaved,
-          picker: daysWanted || 0, unmatched: unmatchedNames.slice(), cuesNote,
-        });
-        planFileStatus(_planFileRun, unmatchedNames);
-        btn.disabled = false; btn.textContent = '✨ צור תוכנית';
-        return;
-      }
-      /* אם הסוכן החזיר מספר ימים אחר ממה שביקשו — אומרים את זה, לא בשקט */
-      const daysNote = (daysWanted && plan.length !== daysWanted
-        ? ` · ⚠ ביקשת ${daysWanted} אימונים והתקבלו ${plan.length}` : '') + fallbackNote;
-      if (unmatchedNames.length > 0) {
-        const preview = unmatchedNames.slice(0, 3).join(', ') + (unmatchedNames.length > 3 ? ` ועוד ${unmatchedNames.length - 3}` : '');
-        statusEl.style.color = '#ffb020';
-        statusEl.textContent = `⚠ ${plan.length} ימים נבנו — ${unmatchedNames.length} תרגיל/ים לא זוהו במאגר (${preview}). בדוק ידנית 🎬` + daysNote;
-        btn.disabled = false; btn.textContent = '✨ צור תוכנית';
-        return;
-      }
-      statusEl.style.color = daysNote ? '#ffb020' : '#70dd70';
-      statusEl.textContent = `✓ ${plan.length} ימי אימון נבנו — כל התרגילים זוהו ✓` + daysNote;
+      /* תוכנית מקובץ: כמה אימונים יש בקובץ וכמה חולצו, ומה חסר. אחרת: כמה
+         ימים, ותרגילים שלא זוהו */
+      showPlanStatus({ email: forEmail, n: plan.length, unmatched: unmatchedNames, file: fileInfo, note: daysNote, mem, autosaved });
     } catch (e) {
-      statusEl.style.color = '#ff7070';
-      statusEl.textContent = e.message + ' — הטוקנים הוחזרו';
-      await refundTokens(TOKEN_COST_PLAN, 'התוכנית');
+      // מאמן: השרת מחזיר את הניכוי של הבנייה הזו. בוטלה ביציאה מהדף — בלי כלום
+      if (job) { if (!await failBuildJob(job, e, setStatus)) return; }
+      else {
+        statusEl.style.color = '#ff7070';
+        statusEl.textContent = e.message + ' — הטוקנים הוחזרו';
+        await refundTokens(TOKEN_COST_PLAN, 'התוכנית');
+      }
     }
     btn.disabled = false; btn.textContent = '✨ צור תוכנית';
+  }
+
+  /* ══ טיוטת תוכנית שנבנתה ברקע ══
+     תוכנית של מאמן שנחתה כשהכרטיס של המתאמן היה סגור, או עם עריכה שלא נשמרה,
+     נשמרת בשרת כטיוטה (finish_build ready) ומוצגת כפס מעל עורך האימונים.
+     תוכנית מקובץ: הקובץ וההקשר נשארים כאן, בזיכרון של הדף ולא בשרת, כדי
+     ש"השלם ימים חסרים" יעבוד גם בטיוטה. אחרי רענון אין אותם — ואין השלמה. */
+  const _planDraftFiles = new Map();   // build id → { fileBlocks, ctx }
+
+  /* הפס מתעדכן מכל שינוי בבניות (syncBuildUi), בלי לצייר את העורך מחדש.
+     אותה טיוטה לא מצוירת שוב, כדי שלחיצה באמצע לא תלך לאיבוד */
+  function renderPlanDraftBanner() {
+    const el = document.getElementById('plan-draft-banner');
+    if (!el) return;
+    const job = buildReg && buildCardOpen(activeEmail, 'plan')
+      ? buildReg.forClient(activeEmail).find(j => j.kind === 'plan' && j.status === 'ready' && j.result && Array.isArray(j.result.days)) : null;
+    if (!job) {
+      if (el.dataset.id) { el.style.display = 'none'; el.innerHTML = ''; el.dataset.id = ''; }
+      return;
+    }
+    if (el.dataset.id === job.id) return;
+    const t = job.finishedAt || job.startedAt;
+    const hhmm = t ? new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '';
+    el.dataset.id = job.id;
+    el.innerHTML = `<span style="flex:1;min-width:150px;">תוכנית חדשה מוכנה (${hhmm})</span>` +
+      '<button type="button" class="btn-sm btn-orange">הצג בעורך</button>' +
+      '<button type="button" class="btn-sm btn-outline" style="border-color:rgba(248,113,113,0.45);color:#f87171;">זרוק</button>';
+    const [show, drop] = el.querySelectorAll('button');
+    show.onclick = () => applyPlanDraft(job.id);
+    drop.onclick = () => discardPlanDraft(job.id, drop);
+    el.style.display = 'flex';
+  }
+
+  /* "הצג בעורך": הטיוטה נכנסת לעורך כמו תוכנית שנחתה מול המסך — בלי שמירה,
+     ולכן "שמור" ואזהרת השינויים שלא נשמרו מגינים עליה כרגיל. אחרי השאלה על
+     עריכה שלא נשמרה הכל באותו טיק, בלי await: בודקים שהכרטיס עדיין של המתאמן
+     שלה, מציבים, ורק אז סוגרים את הטיוטה בשרת. סגירה שנכשלה משאירה אותה בפס,
+     והתוכנית כבר בעורך */
+  function applyPlanDraft(id) {
+    const job = buildReg && buildReg.list().find(j => j.id === id);
+    if (!job || job.kind !== 'plan' || job.status !== 'ready' || !job.result || !Array.isArray(job.result.days)) return;
+    if (!requireEdit() || planLoadBlocked(activeEmail)) return;
+    if (hasUnsavedTraining() && !confirm(UNSAVED_TRAINING_Q)) return;
+    if (job.clientEmail !== activeEmail || !buildCardOpen(activeEmail, 'plan')) return;
+    const r = JSON.parse(JSON.stringify(job.result));   // עריכה בעורך לא נוגעת בטיוטה שבפס
+    trainingPlan = r.days;
+    renderTrainingEditor();
+    showPlanStatus({ email: activeEmail, n: r.days.length, unmatched: r.unmatched || [], file: r.fileRun || null,
+      note: r.note || '', mem: _planDraftFiles.get(id) || null });
+    buildReg.resolve(id, 'applied');
+  }
+
+  /* "זרוק": הטיוטה נסגרת בשרת, והפס נעלם ב-onChange. נכשל — נשארת, והכפתור חוזר */
+  async function discardPlanDraft(id, btn) {
+    if (!buildReg) return;
+    if (btn) btn.disabled = true;
+    const d = await buildReg.resolve(id, 'discarded');
+    if (d && (d.ok || d.reason === 'not_found')) return;
+    if (btn) btn.disabled = false;
+    toast('לא הצלחתי לזרוק את הטיוטה — נסה שוב', 'err');
   }
 
   // מצמיד לכל תרגיל demo_ex_id + סרטון + דגשים מהמאגר, בלי לשנות את שם התרגיל שהמאמן כתב
@@ -10001,7 +10134,7 @@ ${buildFoodListForPrompt()}`;
       rpc: (n, a) => sb.rpc(n, a),
       isPremium: () => isPremium,       // כולל אדמין
       nameOf: email => (clients.find(c => c.email === email) || {}).name || String(email || '').split('@')[0],
-      onChange: () => syncNutriAiBtn(),
+      onChange: () => syncBuildUi(),
     });
     const bar = document.getElementById('build-jobs-bar');
     if (bar) BuildJobs.mountBar(buildReg, bar, { onOpen: openBuildsDrawer });
@@ -10011,28 +10144,31 @@ ${buildFoodListForPrompt()}`;
   function openBuildsDrawer() {
     if (buildReg) BuildJobs.openDrawer(buildReg, { premium: isPremium, onOpenCard: openBuildCard });
   }
-  /* "פתח בכרטיס": הכרטיס של המתאמן, וגלילה לעורך של סוג הבנייה */
+  /* "פתח בכרטיס": הכרטיס של המתאמן, וגלילה לעורך של סוג הבנייה. טיוטת תוכנית:
+     לפס שלה, שיושב מעל העורך — אחרת הוא היה נגלל אל מתחת לכותרת הדביקה */
   async function openBuildCard(job) {
     if (job.clientEmail !== activeEmail) {
       if (!clients.some(c => c.email === job.clientEmail)) return;
       await selectClient(job.clientEmail);
       if (activeEmail !== job.clientEmail) return;   // ויתר (עריכה שלא נשמרה) או עבר שוב
     }
-    document.getElementById(job.kind === 'plan' ? 'training-editor' : 'nutrition-editor')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const draft = document.getElementById('plan-draft-banner');
+    const to = job.kind === 'plan' && draft && draft.dataset.id === job.id ? draft
+      : document.getElementById(job.kind === 'plan' ? 'training-editor' : 'nutrition-editor');
+    to?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   /* תופס מקום ומנכה בשרת. מחזיר את ה-job, או null אחרי שהמאמן קיבל הסבר */
   async function startBuildJob(email, kind, label, cost) {
     if (!buildReg) { toast('לא הצלחתי להתחיל את הבנייה — נסה שוב', 'err'); return null; }
     const key = email + '|' + kind;
-    _buildStarting.add(key); syncNutriAiBtn();   // לחיצה כפולה לא שולחת בקשה שנייה
+    _buildStarting.add(key); syncBuildBtn(kind);   // לחיצה כפולה לא שולחת בקשה שנייה
     let r;
     try {
       r = await buildReg.start(email, kind, label);
       if (r.ok) _myBuilds.add(r.job.id);   // לפני הסנכרון שב-finally, בלי הבהוב של הכפתור
     }
-    finally { _buildStarting.delete(key); syncNutriAiBtn(); }
+    finally { _buildStarting.delete(key); syncBuildBtn(kind); }
     if (typeof r.balance === 'number') { coachTokens = r.balance; renderTokenBadge(); }
     if (r.ok) {
       if (typeof r.balance !== 'number') loadTokens().catch(() => {});
@@ -10055,27 +10191,73 @@ ${buildFoodListForPrompt()}`;
     return d;
   }
 
-  /* הכרטיס של המתאמן הזה פתוח ובנוי. בזמן טעינת כרטיס activeEmail כבר של החדש
-     אבל על המסך עוד הקודם (main-area inert), ולכן הוא עדיין לא "פתוח" */
-  function nutriCardOpen(email) {
+  /* העורך, הכפתור והסטטוס של כל סוג בנייה בכרטיס */
+  const BUILD_UI = {
+    nutrition: { editor: 'nutrition-editor', btn: 'nutri-ai-btn', status: 'nutri-ai-status', idle: '✨ בנה תפריט' },
+    plan:      { editor: 'training-editor',  btn: 'ai-gen-btn',   status: 'ai-status',       idle: '✨ צור תוכנית' },
+  };
+  /* הכרטיס של המתאמן הזה פתוח ובנוי, עם העורך של סוג הבנייה. בזמן טעינת כרטיס
+     activeEmail כבר של החדש אבל על המסך עוד הקודם (main-area inert), ולכן הוא
+     עדיין לא "פתוח" */
+  function buildCardOpen(email, kind) {
     const main = document.getElementById('main-area');
-    return !!email && activeEmail === email && !!main && !main.inert && !!document.getElementById('nutrition-editor');
+    return !!email && activeEmail === email && !!main && !main.inert && !!document.getElementById(BUILD_UI[kind].editor);
   }
 
-  /* כפתור "בנה תפריט" בכרטיס שעל המסך: חסום כל עוד תפריט למתאמן הזה נבנה ברקע
-     בדף הזה, ומי שחוזר לכרטיס באמצע רואה את ההתקדמות. בנייה מלשונית אחרת לא
-     חוסמת כאן (היא הייתה נשארת חסומה לתמיד); בנייה שנייה באמת נעצרת בשרת
-     (duplicate). נקרא מכל שינוי בבניות ומכל ציור כרטיס */
-  function syncNutriAiBtn() {
-    if (!buildReg || !nutriCardOpen(activeEmail)) return;
-    const btn = document.getElementById('nutri-ai-btn');
+  /* הסטטוס של בנייה (setStatus של התפריט ושל התוכנית): נרשם כהתקדמות שלה (פס
+     ומגירה), ועל המסך רק כשהכרטיס של המתאמן שלה פתוח — כרטיס של מתאמן אחר לא
+     מקבל את הטקסט. הכרטיס נבנה מחדש בכל פתיחה, ולכן הסטטוס נמצא לפי id ולא
+     נשמר מראש. בנייה שכבר נסגרה (או בוטלה ביציאה) לא כותבת: התקדמות מאוחרת של
+     נתיב מקביל לא תדרוס את הודעת הכישלון. עצמאי (בלי job): statusEl, כמו קודם */
+  function buildStatusSetter(job, kind, email, statusEl) {
+    return (text, color) => {
+      if (job && !_myBuilds.has(job.id)) return;
+      const el = !job ? statusEl : buildCardOpen(email, kind) ? document.getElementById(BUILD_UI[kind].status) : null;
+      if (el) { if (color) el.style.color = color; el.textContent = text; }
+      if (job) buildReg.setProgress(job.id, text);
+    };
+  }
+
+  /* כישלון של בנייה: ההודעה בכרטיס (אם פתוח), finish_build(failed) — שמחזיר
+     בדיוק את הניכוי של הבנייה הזו, לא refundTokens — וטוסט. false: הבנייה
+     בוטלה ביציאה מהדף וכבר נסגרה (ולרוב זו ה-409 שבאה אחרי הביטול) — בלי
+     סיום שני ובלי טוסט */
+  async function failBuildJob(job, e, setStatus) {
+    if (!_myBuilds.has(job.id)) return false;
+    const msg = (e && e.message) || String(e);
+    setStatus(msg + ' — הטוקנים הוחזרו', '#ff7070');
+    await finishBuildJob(job, 'failed', null, msg.slice(0, 300));
+    toast(`הבנייה של ${buildReg.nameOf(job.clientEmail)} נכשלה · הטוקנים הוחזרו`, 'err');
+    return true;
+  }
+
+  /* כפתור הבנייה בכרטיס שעל המסך ("בנה תפריט" / "צור תוכנית"): חסום כל עוד
+     בנייה מאותו סוג למתאמן הזה רצה בדף הזה, ומי שחוזר לכרטיס באמצע רואה את
+     ההתקדמות. כל סוג לעצמו: תפריט שנבנה לא חוסם תוכנית, ולהפך. בנייה מלשונית
+     אחרת לא חוסמת כאן (היא הייתה נשארת חסומה לתמיד); בנייה שנייה באמת נעצרת
+     בשרת (duplicate) */
+  function syncBuildBtn(kind) {
+    if (!buildReg || !buildCardOpen(activeEmail, kind)) return;
+    const ui = BUILD_UI[kind];
+    const btn = document.getElementById(ui.btn);
     if (!btn) return;
-    const job = myRunningBuilds().find(j => j.clientEmail === activeEmail && j.kind === 'nutrition');
-    const busy = !!job || _buildStarting.has(activeEmail + '|nutrition');
+    const job = myRunningBuilds().find(j => j.clientEmail === activeEmail && j.kind === kind);
+    const busy = !!job || _buildStarting.has(activeEmail + '|' + kind);
     btn.disabled = busy;
-    btn.textContent = busy ? '⏳ בונה...' : '✨ בנה תפריט';
-    const st = document.getElementById('nutri-ai-status');
+    btn.textContent = busy ? '⏳ בונה...' : ui.idle;
+    const st = document.getElementById(ui.status);
     if (job && job.progress && st && st.textContent !== job.progress) st.textContent = job.progress;
+  }
+  /* נקרא מכל שינוי בבניות ומכל ציור כרטיס: שני הכפתורים ופס טיוטת התוכנית */
+  function syncBuildUi() {
+    syncBuildBtn('nutrition');
+    syncBuildBtn('plan');
+    if (buildReg) {
+      // קבצים של טיוטה שכבר לא ברשימה (נטענה, נזרקה, הוחלפה) — משתחררים
+      const ids = new Set(buildReg.list().map(j => j.id));
+      _planDraftFiles.forEach((_, id) => { if (!ids.has(id)) _planDraftFiles.delete(id); });
+    }
+    renderPlanDraftBanner();
   }
 
   async function generateNutritionWithAI() {
@@ -10117,17 +10299,10 @@ ${buildFoodListForPrompt()}`;
     const buildId = job ? job.id : undefined;   // x-fj-build: השרת מאריך את הבנייה בכל קריאה
     /* מכאן ועד הסוף אין return שלא עובר בסיום הבנייה (finishBuildJob), חוץ
        מבנייה שבוטלה ביציאה מהדף — cancelMyBuilds כבר סגר אותה.
-       כל סטטוס עובר כאן: נרשם כהתקדמות של הבנייה (פס ומגירה), ועל המסך רק
-       כשהכרטיס של המתאמן הזה פתוח — כרטיס של מתאמן אחר לא מקבל את הטקסט.
-       הכרטיס נבנה מחדש בכל פתיחה, ולכן הסטטוס נמצא לפי id ולא נשמר מראש.
-       בנייה שכבר נסגרה (או בוטלה ביציאה) לא כותבת: התקדמות מאוחרת של נתיב
-       האופציות השני לא תדרוס את הודעת הכישלון. */
-    const setStatus = (text, color) => {
-      if (job && !_myBuilds.has(job.id)) return;
-      const el = !job ? statusEl : nutriCardOpen(forEmail) ? document.getElementById('nutri-ai-status') : null;
-      if (el) { if (color) el.style.color = color; el.textContent = text; }
-      if (job) buildReg.setProgress(job.id, text);
-    };
+       כל סטטוס עובר כאן (buildStatusSetter): התקדמות של הבנייה, ועל המסך רק
+       כשהכרטיס של המתאמן הזה פתוח. התקדמות מאוחרת של נתיב האופציות השני
+       לא תדרוס את הודעת הכישלון. */
+    const setStatus = buildStatusSetter(job, 'nutrition', forEmail, statusEl);
     btn.disabled = true; btn.textContent = '⏳ בונה...';
     setStatus('Claude בונה תפריט...', 'var(--muted)');
     const hasFile = nutriFiles.length > 0;
@@ -10363,7 +10538,7 @@ ${buildFoodListForPrompt()}
       if (job) {
         // בוטלה ביציאה מהדף (🏠): כבר נסגרה ככישלון והטוקנים חזרו — לא נוחתת
         if (!_myBuilds.has(job.id)) return;
-        const open = nutriCardOpen(forEmail);
+        const open = buildCardOpen(forEmail, 'nutrition');
         if (open) {
           nutritionPlan = plan;
           renderNutritionEditor();
@@ -10406,15 +10581,9 @@ ${buildFoodListForPrompt()}
           : synced ? `התפריט והיעדים נשמרו ✓` : 'התפריט נשמר ✓ · היעדים לא עודכנו', saved ? 'ok' : 'err');
       }
     } catch(e) {
-      if (job) {
-        // בוטלה ביציאה מהדף: כבר נסגרה (ולרוב זו ה-409 שבאה אחרי הביטול) — בלי סיום שני ובלי טוסט
-        if (!_myBuilds.has(job.id)) return;
-        // השרת מחזיר את הניכוי של הבנייה הזו (finish_build failed) — לא refundTokens
-        const msg = (e && e.message) || String(e);
-        setStatus(msg + ' — הטוקנים הוחזרו', '#ff7070');
-        await finishBuildJob(job, 'failed', null, msg.slice(0, 300));
-        toast(`הבנייה של ${buildReg.nameOf(forEmail)} נכשלה · הטוקנים הוחזרו`, 'err');
-      } else {
+      // מאמן: השרת מחזיר את הניכוי של הבנייה הזו. בוטלה ביציאה מהדף — בלי כלום
+      if (job) { if (!await failBuildJob(job, e, setStatus)) return; }
+      else {
         statusEl.style.color = '#ff7070';
         statusEl.textContent = e.message + ' — הטוקנים הוחזרו';
         await refundTokens(TOKEN_COST_NUTRI, 'התפריט');
