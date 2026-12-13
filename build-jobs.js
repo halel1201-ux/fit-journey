@@ -24,6 +24,9 @@
     const listeners = new Set();
     let jobs = [];
     let lastLimit = null; // ה-limit האחרון ש-start_build החזיר
+    // בניות שיצאו מהרשימה כאן כי נסגרו (סיום, טיוטה שנטענה / נזרקה, נעלמה מהשרת).
+    // סגירה בשרת סופית: תמונה של my_builds שיצאה לפני הסגירה לא מחזירה אותן
+    const closed = new Set();
 
     function nameOf(email) {
       let n = '';
@@ -31,6 +34,24 @@
       return n || email || '';
     }
     const find = (id) => jobs.find((j) => j.id === id);
+
+    // שורה של my_builds → job. j קיים נשאר אותו אובייקט (המגירה והבנייה מחזיקות אותו)
+    function fromRow(r, j) {
+      j = j || { id: r.id, clientEmail: r.client_email, kind: r.kind, progress: '',
+                 startedAt: new Date(r.started_at), finishedAt: null };
+      j.status = r.status;
+      j.result = r.result == null ? null : r.result;
+      j.note = r.note == null ? null : r.note;
+      j.refunded = !!r.refunded;
+      if (r.finished_at) j.finishedAt = new Date(r.finished_at); // השעה בפס הטיוטה
+      return j;
+    }
+    // מוציא מהרשימה את מה ש-pred מסמן, וזוכר שנסגרו. מחזיר אם משהו יצא
+    function drop(pred) {
+      const n = jobs.length;
+      jobs = jobs.filter((x) => { if (!pred(x)) return true; closed.add(x.id); return false; });
+      return jobs.length !== n;
+    }
 
     function emit() {
       Array.from(listeners).forEach((fn) => {
@@ -106,10 +127,9 @@
           if (outcome === 'ready') j.result = result == null ? null : result;
           if (j.status === 'ready') {
             // השרת שומר טיוטה אחת לכל מתאמן וסוג: הישנה יוצאת
-            jobs = jobs.filter((x) => x === j ||
-              !(x.status === 'ready' && x.clientEmail === j.clientEmail && x.kind === j.kind));
+            drop((x) => x !== j && x.status === 'ready' && x.clientEmail === j.clientEmail && x.kind === j.kind);
           }
-          jobs = jobs.filter(live);
+          drop((x) => !live(x));
           emit();
         }
         return d || { ok: false };
@@ -122,10 +142,8 @@
         const d = await call('resolve_build', { p_id: id, p_outcome: outcome });
         if (!d) return { ok: false, reason: 'error' };
         if (!d.ok && d.reason !== 'not_found') return d;
-        if (find(id)) {
-          jobs = jobs.filter((x) => x.id !== id);
-          emit();
-        }
+        closed.add(id);
+        if (drop((x) => x.id === id)) emit();
         return d;
       },
 
@@ -138,22 +156,48 @@
         const rows = await call('my_builds', {});
         if (!Array.isArray(rows)) return [];
         const mine = new Map(jobs.map((j) => [j.id, j]));
-        const fresh = rows.map((r) => {
-          // בנייה שהדף הזה התחיל נשארת אותו אובייקט (עם ההתקדמות שלה)
-          const j = mine.get(r.id) || { id: r.id, clientEmail: r.client_email, kind: r.kind,
-                                        progress: '', startedAt: new Date(r.started_at) };
-          j.status = r.status;
-          j.result = r.result == null ? null : r.result;
-          j.note = r.note == null ? null : r.note;
-          j.refunded = !!r.refunded;
-          return j;
-        });
+        // בנייה שהדף הזה התחיל נשארת אותו אובייקט (עם ההתקדמות שלה)
+        const fresh = rows.map((r) => fromRow(r, mine.get(r.id)));
         // בנייה שהתחילה בזמן שהבקשה הייתה בדרך עוד לא בתמונה של השרת
         const ids = new Set(rows.map((r) => r.id));
         const late = jobs.filter((j) => !ids.has(j.id) && j.status === 'running' && j.startedAt.getTime() >= t0);
         jobs = fresh.filter(live).concat(late);
         emit();
         return fresh.filter((j) => j.status === 'expired');
+      },
+
+      // בניות שהדף הזה לא מריץ (לשונית אחרת, מכשיר אחר, או מלפני רענון) מתעדכנות
+      // מהשרת, כדי שלא יישארו בפס ⏳ לתמיד: חדשה נכנסת, running שהפכה ל-ready מקבלת
+      // את הטיוטה, ומה שכבר לא בשרת (נסגרה, נטענה, נזרקה) יוצאת. isMine(id) = הדף
+      // מריץ אותה עכשיו — בה לא נוגעים: הזרימה שלה מסיימת אותה. מחזיר את הבניות
+      // שנקטעו (expired) שאינן של הדף, לטוסט כמו load(). אפשר לקרוא שוב ושוב, ובניגוד
+      // ל-load() בלי להחליף את הרשימה: מה שנסגר או התחיל כאן בזמן ההמתנה נשאר כמו שהוא.
+      async reconcile(isMine) {
+        const mine = (id) => !!(isMine && isMine(id));
+        const t0 = Date.now();
+        const rows = await call('my_builds', {});
+        if (!Array.isArray(rows)) return [];
+        const ids = new Set(rows.map((r) => r.id));
+        const expired = [];
+        let changed = false;
+        rows.forEach((r) => {
+          if (mine(r.id)) return;
+          const j = find(r.id);
+          if (r.status === 'expired') {
+            expired.push(fromRow(r)); // עותק: הטוסט, לא הרשימה
+            if (j) changed = drop((x) => x === j) || changed;
+            return;
+          }
+          if (!live(r) || closed.has(r.id)) return;
+          if (!j) { jobs.push(fromRow(r)); changed = true; }
+          // רק קדימה: running → ready. תמונה ישנה לא מחזירה טיוטה ל"רצה"
+          else if (j.status === 'running' && r.status === 'ready') { fromRow(r, j); changed = true; }
+        });
+        // נעלמה מהשרת = נסגרה. חוץ מבנייה שהתחילה כאן אחרי שהבקשה יצאה
+        changed = drop((j) => !ids.has(j.id) && !mine(j.id) &&
+          !(j.status === 'running' && j.startedAt.getTime() >= t0)) || changed;
+        if (changed) emit();
+        return expired;
       },
     };
 
@@ -164,7 +208,7 @@
   // ── DOM: פס ומגירה. נוגעים ב-document רק כשקוראים לפונקציות ──
 
   const CSS = `
-.bj-bar{position:sticky;top:var(--bj-top,0px);z-index:9997;display:flex;align-items:center;gap:8px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:7px 14px;background:rgba(9,9,9,.97);border-bottom:1px solid rgba(255,107,0,.2);cursor:pointer;font-family:'Heebo',sans-serif;font-size:.8rem;color:#fff;-webkit-tap-highlight-color:transparent}
+.bj-bar{position:sticky;top:var(--bj-top,0px);z-index:9997;box-sizing:border-box;min-height:44px;display:flex;align-items:center;gap:8px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:7px 14px;background:rgba(9,9,9,.97);border-bottom:1px solid rgba(255,107,0,.2);cursor:pointer;font-family:'Heebo',sans-serif;font-size:.8rem;color:#fff;-webkit-tap-highlight-color:transparent}
 .bj-bar[hidden]{display:none}
 .bj-bar::-webkit-scrollbar{display:none}
 .bj-count{flex-shrink:0;font-weight:900;color:#FF6B00}
@@ -174,14 +218,14 @@
 .bj-dr{box-sizing:border-box;width:100%;max-width:520px;max-height:70vh;overflow-y:auto;background:#131313;border:1px solid rgba(255,107,0,.2);border-radius:18px 18px 0 0;padding:18px 16px calc(18px + var(--sab,0px));color:#fff;font-family:'Heebo',sans-serif}
 @media (min-width:768px){.bj-ov{align-items:stretch;justify-content:flex-start}.bj-dr{max-width:380px;max-height:none;height:100%;border-radius:0;border-width:0 0 0 1px}}
 .bj-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;font-size:1rem;font-weight:900}
-.bj-x{width:30px;height:30px;border:none;border-radius:50%;background:rgba(255,255,255,.07);color:#888;font-size:1rem;cursor:pointer}
+.bj-x{flex-shrink:0;width:44px;height:44px;border:none;border-radius:50%;background:rgba(255,255,255,.07);color:#888;font-size:1rem;cursor:pointer}
 .bj-row{padding:12px;margin-bottom:8px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:10px}
 .bj-top{display:flex;align-items:center;gap:8px;font-size:.92rem}
 .bj-kind{padding:2px 8px;border-radius:10px;font-size:.72rem;color:#FF6B00;background:rgba(255,107,0,.1);border:1px solid rgba(255,107,0,.3)}
 .bj-prog{margin-top:6px;font-size:.8rem;color:#999}
 .bj-prog.bj-ready{color:#70dd70}
 .bj-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.bj-btn{min-height:36px;padding:7px 14px;border-radius:7px;font-family:inherit;font-size:.8rem;font-weight:700;cursor:pointer;background:transparent;border:1px solid rgba(255,255,255,.15);color:#fff}
+.bj-btn{min-height:44px;padding:7px 14px;border-radius:7px;font-family:inherit;font-size:.8rem;font-weight:700;cursor:pointer;background:transparent;border:1px solid rgba(255,255,255,.15);color:#fff}
 .bj-btn.bj-main{background:rgba(255,107,0,.15);border-color:#FF6B00;color:#FF6B00}
 .bj-btn.bj-del{color:#ff7070;border-color:rgba(255,112,112,.35)}
 .bj-btn:disabled{opacity:.5;cursor:default}
@@ -218,6 +262,7 @@
     if (!/(^|\s)bj-bar(\s|$)/.test(bar.className || '')) bar.className = ((bar.className || '') + ' bj-bar').trim();
     bar.setAttribute('role', 'button');
     bar.setAttribute('tabindex', '0');
+    bar.setAttribute('aria-haspopup', 'dialog');
     let shown = null;
     function render() {
       const list = reg.list();
@@ -249,19 +294,24 @@
   }
 
   // מגירה: גיליון תחתון בטלפון, מגירת צד מ-768px. נסגרת בהקשה בחוץ, ב-✕ וב-Esc,
-  // ולבד כשאין יותר בניות להציג. מחזירה close.
+  // ולבד כשאין יותר בניות להציג. הפוקוס נכנס ל-✕, ובסגירה חוזר ל-opts.returnFocus
+  // (הפס) או למה שהיה בפוקוס. Esc ששכבה מעליה כבר טיפלה בו (preventDefault, למשל
+  // התצוגה המקדימה של opts.onPreview) לא סוגר אותה. מחזירה close.
   let closeOpen = null;
   function openDrawer(reg, opts) {
     opts = opts || {};
     if (closeOpen) closeOpen();
     ensureCss();
+    const back = opts.returnFocus || document.activeElement;
     const ov = el('div', 'bj-ov');
     ov.setAttribute('dir', 'rtl');
     const dr = el('div', 'bj-dr');
     dr.setAttribute('role', 'dialog');
     dr.setAttribute('aria-modal', 'true');
+    dr.setAttribute('aria-labelledby', 'bj-title');
     const head = el('div', 'bj-head');
     const title = el('span');
+    title.id = 'bj-title';
     const x = el('button', 'bj-x', '✕');
     x.type = 'button';
     x.setAttribute('aria-label', 'סגור');
@@ -282,11 +332,12 @@
       if (discarding.has(id)) return;
       discarding.add(id);
       update(item);
-      // הצליחה: השורה יוצאת ב-onChange. נכשלה: הכפתור חוזר לעבוד
-      reg.resolve(id, 'discarded').then(() => {
+      // הצליחה: השורה יוצאת ב-onChange. נכשלה: הכפתור חוזר לעבוד, ו-onDiscardFailed (טוסט)
+      reg.resolve(id, 'discarded').then((d) => {
         discarding.delete(id);
         const it = rows.get(id);
         if (it) update(it);
+        if (!(d && (d.ok || d.reason === 'not_found')) && opts.onDiscardFailed) opts.onDiscardFailed(item.job, d);
       });
     }
 
@@ -341,13 +392,14 @@
       });
     }
 
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const onKey = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) close(); };
     function close() {
       if (closeOpen !== close) return;
       closeOpen = null;
       off();
       document.removeEventListener('keydown', onKey);
       ov.remove();
+      if (back && typeof back.focus === 'function' && back.isConnected !== false) back.focus({ preventScroll: true });
     }
 
     x.addEventListener('click', close);
@@ -357,6 +409,7 @@
     closeOpen = close;
     document.body.appendChild(ov);
     render();
+    if (closeOpen === close) x.focus({ preventScroll: true }); // render סוגר כשאין בניות
     return close;
   }
 

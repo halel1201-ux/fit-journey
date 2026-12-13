@@ -336,6 +336,103 @@ test('load error: returns [] and leaves the list alone', async () => {
   assert.equal(reg.list().length, 1);
 });
 
+const row = (id, email, kind, status, extra = {}) => ({ id, client_email: email, kind, status,
+  started_at: '2026-12-13T08:00:00Z', finished_at: null, result: null, note: null, refunded: false, ...extra });
+
+test('load copies finished_at to finishedAt (the draft banner shows HH:MM after a reload)', async () => {
+  const rows = [
+    row('r1', 'a@test.local', 'plan', 'running'),
+    row('r2', 'b@test.local', 'plan', 'ready', { finished_at: '2026-12-13T09:03:00Z', result: { days: [] } }),
+  ];
+  const { reg } = setup({ handlers: { my_builds: () => ({ data: rows, error: null }) } });
+  await reg.load();
+  assert.equal(reg.forClient('b@test.local')[0].finishedAt.getTime(), Date.parse('2026-12-13T09:03:00Z'));
+  assert.equal(reg.forClient('a@test.local')[0].finishedAt == null, true);
+});
+
+test('reconcile: foreign builds follow the server, mine are untouched, foreign expired come back', async () => {
+  let rows = [row('f1', 'b@test.local', 'plan', 'running'), row('f2', 'c@test.local', 'nutrition', 'running')];
+  const { reg, changes } = setup({ premium: true, handlers: { my_builds: () => ({ data: rows, error: null }) } });
+  await reg.load();
+  const m = (await reg.start('a@test.local', 'plan', 'תוכנית')).job; // של הדף הזה
+  reg.setProgress(m.id, 'שלב 2');
+  const f1 = reg.list().find((j) => j.id === 'f1');
+  rows = [
+    row('f1', 'b@test.local', 'plan', 'ready', { finished_at: '2026-12-13T08:04:00Z', result: { days: [{ name: 'A', exercises: [] }] } }),
+    // f2 נסגרה בלשונית האחרת
+    row('f3', 'c@test.local', 'plan', 'running'),
+    row('x1', 'c@test.local', 'plan', 'expired', { refunded: true }),
+    row(m.id, 'a@test.local', 'plan', 'expired'), // השרת אומר expired — הזרימה של הדף מחליטה
+  ];
+  const before = changes();
+  const expired = await reg.reconcile((id) => id === m.id);
+  assert.equal(changes() - before, 1);
+  assert.deepEqual(Array.from(expired, (j) => j.id), ['x1']);
+  assert.equal(expired[0].clientEmail, 'c@test.local');
+  assert.equal(expired[0].status, 'expired');
+  assert.equal(expired[0].refunded, true);
+  assert.deepEqual(reg.list().map((j) => j.id).sort(), ['f1', 'f3', m.id].sort());
+  assert.equal(reg.list().find((j) => j.id === 'f1') === f1, true); // אותו אובייקט: המגירה מחזיקה אותו
+  assert.equal(f1.status, 'ready');
+  assert.equal(f1.result.days[0].name, 'A');
+  assert.equal(f1.finishedAt.getTime(), Date.parse('2026-12-13T08:04:00Z'));
+  assert.equal(reg.list().find((j) => j.id === 'f3').status, 'running');
+  assert.equal(reg.list().find((j) => j.id === m.id) === m, true);
+  assert.equal(m.status, 'running');
+  assert.equal(m.progress, 'שלב 2');
+});
+
+test('reconcile: a build of mine missing on the server stays; nothing new → no onChange', async () => {
+  const rows = [row('f1', 'b@test.local', 'plan', 'running')];
+  const { reg, changes } = setup({ handlers: { my_builds: () => ({ data: rows, error: null }) } });
+  await reg.load();
+  const m = (await reg.start('a@test.local', 'plan', 'תוכנית')).job;
+  const before = changes();
+  const expired = await reg.reconcile((id) => id === m.id);
+  assert.equal(expired.length, 0);
+  assert.equal(changes(), before);
+  assert.deepEqual(reg.list().map((j) => j.id).sort(), ['f1', m.id].sort());
+});
+
+test('reconcile: a draft closed while my_builds is pending does not come back; a start during it stays', async () => {
+  let release;
+  let pending = false;
+  const rows = [row('f1', 'b@test.local', 'plan', 'ready', { result: { days: [] } })];
+  const { reg } = setup({ handlers: { my_builds: () => (pending ? new Promise((r) => { release = r; }) : { data: rows, error: null }) } });
+  await reg.load();
+  pending = true;
+  const rec = reg.reconcile(() => false);
+  await reg.resolve('f1', 'discarded'); // זרוק מהמגירה בזמן שהבקשה בדרך
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית'); // עוד לא סומנה "שלי"
+  release({ data: rows, error: null }); // תמונה מלפני שתיהן
+  await rec;
+  assert.deepEqual(reg.list().map((j) => j.id), [job.id]);
+});
+
+test('reconcile: an older snapshot does not turn a ready draft back to running', async () => {
+  let rows = [];
+  const { reg } = setup({ handlers: { my_builds: () => ({ data: rows, error: null }) } });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  await reg.finish(job.id, 'ready', { days: [1] });
+  rows = [row(job.id, 'a@test.local', 'plan', 'running')];
+  await reg.reconcile(() => false);
+  assert.equal(job.status, 'ready');
+  assert.equal(job.result.days[0], 1);
+  assert.equal(reg.list().length, 1);
+});
+
+test('reconcile error: returns [] and leaves the list alone, no onChange', async () => {
+  let fail = false;
+  const { reg, changes } = setup({ handlers: { my_builds: () => (fail ? { data: null, error: { message: 'x' } } : { data: [row('f1', 'b@test.local', 'plan', 'running')], error: null }) } });
+  await reg.load();
+  fail = true;
+  const before = changes();
+  const expired = await reg.reconcile(() => false);
+  assert.equal(expired.length, 0);
+  assert.equal(changes(), before);
+  assert.equal(reg.list().length, 1);
+});
+
 test('listeners: several coexist, each fires once per mutation, unsubscribe works', async () => {
   const { reg, changes } = setup();
   let a = 0, b = 0;
@@ -360,11 +457,17 @@ function fakeDom() {
     get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
     set textContent(v) { this.children = []; this._text = String(v); }
     click() { (this.listeners.click || []).forEach((fn) => fn({ target: this, stopPropagation() {} })); }
+    focus() { doc.activeElement = this; }
+    get isConnected() { let e = this; while (e.parent) e = e.parent; return e === body || e === head; }
     all() { return [this, ...this.children.flatMap((c) => c.all())]; }
   }
   const head = new El('head'), body = new El('body');
   const doc = {
-    head, body, listeners: {},
+    head, body, listeners: {}, activeElement: null,
+    key(k, prevented = false) {
+      const e = { key: k, defaultPrevented: prevented, preventDefault() { this.defaultPrevented = true; } };
+      (this.listeners.keydown || []).slice().forEach((fn) => fn(e));
+    },
     createElement: (t) => new El(t),
     getElementById: (id) => [...head.all(), ...body.all()].find((e) => e.id === id) || null,
     addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
@@ -457,6 +560,62 @@ test('DOM smoke: drawer keeps the same elements across changes; a tapped זרו�
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(reg.list().length, 2); // נכשלה: הטיוטה נשארת
   assert.equal(del.disabled, false); // והכפתור חוזר לעבוד
+});
+
+test('DOM: a failed discard calls onDiscardFailed once; a successful one does not', async () => {
+  const { doc } = fakeDom();
+  const ctx = load({ document: doc });
+  let reply = { data: null, error: { message: 'net' } };
+  const { BJ, reg } = setup({ ctx, handlers: { resolve_build: () => reply } });
+  const b = (await reg.start('b@test.local', 'plan', 'תוכנית')).job;
+  await reg.finish(b.id, 'ready', { days: [] });
+  const failed = [];
+  BJ.openDrawer(reg, { onOpenCard() {}, onDiscardFailed: (j) => failed.push(j.id) });
+  const del = () => doc.body.children[0].all().find((e) => e.tagName === 'BUTTON' && e.textContent === 'זרוק');
+  del().click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(failed, [b.id]);
+  assert.equal(reg.list().length, 1);
+  reply = { data: { ok: true, status: 'discarded' }, error: null };
+  del().click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(failed, [b.id]);
+  assert.equal(reg.list().length, 0);
+});
+
+test('DOM: drawer is labelled by its title, focus moves in and back, Esc handled above it does not close it', async () => {
+  const { doc, El } = fakeDom();
+  const ctx = load({ document: doc });
+  const { BJ, reg } = setup({ ctx });
+  await reg.start('a@test.local', 'plan', 'תוכנית');
+  const bar = new El('div');
+  doc.body.appendChild(bar);
+  BJ.mountBar(reg, bar, {});
+  bar.focus();
+  BJ.openDrawer(reg, { onOpenCard() {} });
+  const ov = doc.body.children[1];
+  const dialog = ov.all().find((e) => e.attrs.role === 'dialog');
+  const label = ov.all().find((e) => e.id && e.id === dialog.attrs['aria-labelledby']);
+  assert.match(label.textContent, /בניות 1\/2/);
+  assert.equal(ov.all().includes(doc.activeElement), true); // הפוקוס בתוך המגירה
+  doc.key('Escape', true); // שכבה מעל (תצוגה מקדימה) כבר טיפלה ב-Esc
+  assert.equal(doc.body.children.includes(ov), true);
+  doc.key('Escape');
+  assert.equal(doc.body.children.includes(ov), false);
+  assert.equal(doc.activeElement === bar, true); // חזרה לפס
+});
+
+test('DOM: returnFocus wins over the element that was focused', async () => {
+  const { doc, El } = fakeDom();
+  const ctx = load({ document: doc });
+  const { BJ, reg } = setup({ ctx });
+  await reg.start('a@test.local', 'plan', 'תוכנית');
+  const bar = new El('div'), other = new El('button');
+  doc.body.appendChild(bar); doc.body.appendChild(other);
+  other.focus();
+  const close = BJ.openDrawer(reg, { onOpenCard() {}, returnFocus: bar });
+  close();
+  assert.equal(doc.activeElement === bar, true);
 });
 
 test('DOM smoke: no preview button without premium', async () => {
