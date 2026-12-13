@@ -4869,9 +4869,9 @@
 
   window.addEventListener('beforeunload', e => {
     const editing = (typeof hasUnsavedNutrition === 'function' && hasUnsavedNutrition()) || hasUnsavedTraining();
-    /* בנייה ברקע רצה בדף הזה: סגירה או רענון עוצרים אותה. כאן הדפדפן שואל
-       בניסוח שלו. 🏠 כבר שאל בניסוח שלנו ואושר — בלי שאלה שנייה, אלא אם יש עריכה */
-    const building = !!(buildReg && buildReg.running().length);
+    /* בנייה ברקע שהדף הזה התחיל ועוד רצה: סגירה או רענון עוצרים אותה. כאן הדפדפן
+       שואל בניסוח שלו. 🏠 כבר שאל בניסוח שלנו ואושר — בלי שאלה שנייה, אלא אם יש עריכה */
+    const building = myRunningBuilds().length > 0;
     if (_leaveConfirmed && !editing) return;
     if (!activeEmail && !editing && !building) return;
     e.preventDefault();
@@ -6806,15 +6806,26 @@ ${exLines || 'אין'}
     el.textContent = msg; el.className = 'toast '+type+' show';
     setTimeout(() => el.classList.remove('show'), 2500);
   }
-  function goHomeCoach() {
+  async function goHomeCoach() {
     // return to the coach main panel — reload is the safe, always-correct reset
     // (studio/client views replace #main-area, so a soft reset can't reliably rebuild the lobby)
     const reload = !!activeEmail || !document.getElementById('lobby-view');
-    /* הרענון עוצר את הבניות שרצות בדף הזה: שואלים לפני, ובלי אישור נשארים */
-    const n = reload && buildReg ? buildReg.running().length : 0;
+    /* הרענון עוצר את הבניות שהדף הזה התחיל ועוד רצות: שואלים לפני, ובלי אישור
+       נשארים. בניות מלשונית אחרת לא נעצרות כאן ולכן לא נספרות */
+    const mine = reload ? myRunningBuilds() : [];
+    const n = mine.length;
     if (n && !confirm(`יש ${n} בניות באמצע — יציאה תעצור אותן. לצאת?`)) return;
     rememberOpenClient(null);   // חזרה ללובי מבטלת את השחזור אחרי הרענון
-    if (reload) { if (n) _leaveConfirmed = true; location.reload(); return; }
+    if (reload) {
+      if (n) {
+        await cancelMyBuilds(mine);   // הטוקנים חוזרים והמקומות מתפנים עכשיו, לא בפקיעה
+        /* בלי שאלה שנייה של הדפדפן. אם הדף עדיין כאן אחרי רגע (המאמן ביטל את
+           הדיאלוג של עריכה שלא נשמרה), האזהרה של beforeunload חוזרת לעבוד */
+        _leaveConfirmed = true;
+        setTimeout(() => { _leaveConfirmed = false; }, 1500);
+      }
+      location.reload(); return;
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   async function logout() { await sb.auth.signOut(); window.location.href = 'login.html'; }
@@ -9966,6 +9977,23 @@ ${buildFoodListForPrompt()}`;
   let buildReg = null;                 // נוצר באתחול המאמן; במצב עצמאי נשאר null
   const _buildStarting = new Set();    // "מייל|סוג" שבקשת start_build שלהם בדרך
   let _leaveConfirmed = false;         // 🏠 שאל על בניות שרצות והמאמן אישר יציאה
+  /* הבניות שהדף הזה התחיל ועוד לא סיים. load() מביא גם בניות שרצות בלשונית
+     אחרת, או בדף הזה לפני רענון — הדף לא מסיים אותן ולא יכול לעצור אותן. לכן
+     הכפתור החסום, אזהרת היציאה ו-beforeunload סופרים רק את אלה; האחרות
+     נשארות בפס. id שיצא מכאן = הבנייה נסגרה (או בוטלה ביציאה), והזרימה שלה
+     לא נוחתת, לא מסיימת שוב ולא כותבת סטטוס. */
+  const _myBuilds = new Set();
+  function myRunningBuilds() {
+    return buildReg ? buildReg.running().filter(j => _myBuilds.has(j.id)) : [];
+  }
+  /* יציאה מאושרת ב-🏠: הבניות של הדף נסגרות ככישלון לפני הרענון, כדי שהטוקנים
+     יחזרו והמקומות יתפנו מיד ולא רק בפקיעת החכירה. במקביל, עד 3 שניות — רשת
+     איטית לא עוצרת את היציאה — ובלי טוסט לכל בנייה, כי הדף יוצא */
+  function cancelMyBuilds(jobs) {
+    jobs.forEach(j => _myBuilds.delete(j.id));
+    const all = Promise.all(jobs.map(j => buildReg.finish(j.id, 'failed', null, 'יציאה מהדף')));
+    return Promise.race([all, new Promise(r => setTimeout(r, 3000))]);
+  }
 
   function initBuildJobs() {
     if (buildReg || selfMode || !window.BuildJobs) return;
@@ -10000,7 +10028,10 @@ ${buildFoodListForPrompt()}`;
     const key = email + '|' + kind;
     _buildStarting.add(key); syncNutriAiBtn();   // לחיצה כפולה לא שולחת בקשה שנייה
     let r;
-    try { r = await buildReg.start(email, kind, label); }
+    try {
+      r = await buildReg.start(email, kind, label);
+      if (r.ok) _myBuilds.add(r.job.id);   // לפני הסנכרון שב-finally, בלי הבהוב של הכפתור
+    }
     finally { _buildStarting.delete(key); syncNutriAiBtn(); }
     if (typeof r.balance === 'number') { coachTokens = r.balance; renderTokenBadge(); }
     if (r.ok) {
@@ -10017,6 +10048,7 @@ ${buildFoodListForPrompt()}`;
 
   /* סיום בשרת ורענון היתרה. failed מחזיר שם את הניכוי של הבנייה הזו בלבד */
   async function finishBuildJob(job, outcome, result, note) {
+    _myBuilds.delete(job.id);   // מיד: קריאה מאוחרת לא תסיים שוב ולא תכתוב סטטוס
     const d = await buildReg.finish(job.id, outcome, result, note);
     if (d && typeof d.balance === 'number') { coachTokens = d.balance; renderTokenBadge(); }
     else loadTokens().catch(() => {});
@@ -10030,16 +10062,18 @@ ${buildFoodListForPrompt()}`;
     return !!email && activeEmail === email && !!main && !main.inert && !!document.getElementById('nutrition-editor');
   }
 
-  /* כפתור "בנה תפריט" בכרטיס שעל המסך: חסום כל עוד תפריט למתאמן הזה נבנה ברקע,
-     ומי שחוזר לכרטיס באמצע רואה את ההתקדמות. נקרא מכל שינוי בבניות ומכל ציור כרטיס */
+  /* כפתור "בנה תפריט" בכרטיס שעל המסך: חסום כל עוד תפריט למתאמן הזה נבנה ברקע
+     בדף הזה, ומי שחוזר לכרטיס באמצע רואה את ההתקדמות. בנייה מלשונית אחרת לא
+     חוסמת כאן (היא הייתה נשארת חסומה לתמיד); בנייה שנייה באמת נעצרת בשרת
+     (duplicate). נקרא מכל שינוי בבניות ומכל ציור כרטיס */
   function syncNutriAiBtn() {
     if (!buildReg || !nutriCardOpen(activeEmail)) return;
     const btn = document.getElementById('nutri-ai-btn');
     if (!btn) return;
-    const busy = buildReg.isBusy(activeEmail, 'nutrition') || _buildStarting.has(activeEmail + '|nutrition');
+    const job = myRunningBuilds().find(j => j.clientEmail === activeEmail && j.kind === 'nutrition');
+    const busy = !!job || _buildStarting.has(activeEmail + '|nutrition');
     btn.disabled = busy;
     btn.textContent = busy ? '⏳ בונה...' : '✨ בנה תפריט';
-    const job = buildReg.forClient(activeEmail).find(j => j.kind === 'nutrition' && j.status === 'running');
     const st = document.getElementById('nutri-ai-status');
     if (job && job.progress && st && st.textContent !== job.progress) st.textContent = job.progress;
   }
@@ -10081,11 +10115,15 @@ ${buildFoodListForPrompt()}`;
     if (selfMode) { if (!await deductTokens(TOKEN_COST_NUTRI, 'תפריט תזונה', 'nutrition')) return; }
     else if (!(job = await startBuildJob(forEmail, 'nutrition', 'תפריט תזונה', TOKEN_COST_NUTRI))) return;
     const buildId = job ? job.id : undefined;   // x-fj-build: השרת מאריך את הבנייה בכל קריאה
-    /* מכאן ועד הסוף אין return שלא עובר בסיום הבנייה (finishBuildJob).
+    /* מכאן ועד הסוף אין return שלא עובר בסיום הבנייה (finishBuildJob), חוץ
+       מבנייה שבוטלה ביציאה מהדף — cancelMyBuilds כבר סגר אותה.
        כל סטטוס עובר כאן: נרשם כהתקדמות של הבנייה (פס ומגירה), ועל המסך רק
        כשהכרטיס של המתאמן הזה פתוח — כרטיס של מתאמן אחר לא מקבל את הטקסט.
-       הכרטיס נבנה מחדש בכל פתיחה, ולכן הסטטוס נמצא לפי id ולא נשמר מראש. */
+       הכרטיס נבנה מחדש בכל פתיחה, ולכן הסטטוס נמצא לפי id ולא נשמר מראש.
+       בנייה שכבר נסגרה (או בוטלה ביציאה) לא כותבת: התקדמות מאוחרת של נתיב
+       האופציות השני לא תדרוס את הודעת הכישלון. */
     const setStatus = (text, color) => {
+      if (job && !_myBuilds.has(job.id)) return;
       const el = !job ? statusEl : nutriCardOpen(forEmail) ? document.getElementById('nutri-ai-status') : null;
       if (el) { if (color) el.style.color = color; el.textContent = text; }
       if (job) buildReg.setProgress(job.id, text);
@@ -10323,6 +10361,8 @@ ${buildFoodListForPrompt()}
          הצעה. הכרטיס שלו פתוח: גם העורך והסטטוס מתעדכנים, כמו מול המסך.
          שמירה שנכשלה זורקת, והבנייה נסגרת ככישלון (החזר) ב-catch. */
       if (job) {
+        // בוטלה ביציאה מהדף (🏠): כבר נסגרה ככישלון והטוקנים חזרו — לא נוחתת
+        if (!_myBuilds.has(job.id)) return;
         const open = nutriCardOpen(forEmail);
         if (open) {
           nutritionPlan = plan;
@@ -10340,6 +10380,7 @@ ${buildFoodListForPrompt()}
           if (ok) synced = await syncMenuToClientTargets(true, forEmail, plan);
         }
         if (!ok) throw new Error(dep ? 'התפריט נבנה אבל לא נשלח לאישור' : 'התפריט נבנה אבל לא נשמר');
+        if (!_myBuilds.has(job.id)) return;   // בוטלה בזמן השמירה: הדף יוצא, בלי סיום שני ובלי טוסט
         await finishBuildJob(job, 'applied');
         const name = buildReg.nameOf(forEmail);
         toast(dep ? `התפריט של ${name} נשלח לאישור המאמן הבכיר ✓`
@@ -10366,6 +10407,8 @@ ${buildFoodListForPrompt()}
       }
     } catch(e) {
       if (job) {
+        // בוטלה ביציאה מהדף: כבר נסגרה (ולרוב זו ה-409 שבאה אחרי הביטול) — בלי סיום שני ובלי טוסט
+        if (!_myBuilds.has(job.id)) return;
         // השרת מחזיר את הניכוי של הבנייה הזו (finish_build failed) — לא refundTokens
         const msg = (e && e.message) || String(e);
         setStatus(msg + ' — הטוקנים הוחזרו', '#ff7070');
