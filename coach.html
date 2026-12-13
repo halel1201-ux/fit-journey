@@ -3569,6 +3569,11 @@
       ['btn-deputies', 'bn-deputies'].forEach(id => {
         const el = document.getElementById(id); if (el) el.style.display = 'none';
       });
+      /* גם רשימת בדיקות הדם: המתאמנים שהסגן מלווה רואים את הרשימה של
+         הבכיר, כך שרשימה שסגן שומר לא מגיעה לאף אחד */
+      ['btn-blood-panel', 'bn-blood-panel'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.style.display = 'none';
+      });
     }
     /* הבאנר הועבר לכאן: לפני טעינת מצב הסגן עוד לא ידוע שהוא סגן,
        והוא קיבל "מצב צפייה בלבד" למרות שהוא כן פועל — דרך הצעות. */
@@ -6926,6 +6931,7 @@ ${exLines || 'אין'}
         amountBg: '#f0fdf4', amountBorder: '#4ade80', amountFg: '#15803d', badge: '#f87171' },
       header: {
         logoUrl: r.coach_logo_url || null,
+        logoFallback: false,   // לוגו שנכשל → בלי לוגו, לא הסמל של Fit Journey על קבלה של מאמן
         kicker: r.business_name || r.coach_name || '',
         title: 'קבלה ' + (r.receipt_number || '') + (cx ? ' · מבוטלת' : ''),
         badge: cx ? { text: '✕ קבלה מבוטלת', sub: r.cancelled_reason ? 'סיבה: ' + r.cancelled_reason : '' } : null,
@@ -6946,28 +6952,35 @@ ${exLines || 'אין'}
     };
   }
 
-  /* בלי פרמטר: הקבלה שנפתחה אחרונה להדפסה (הכפתור שבתוך הקבלה).
+  /* הקבלה מגיעה כפרמטר. הכפתור שבתוך קבלה מודפסת מעביר את הקבלה שלו
+     מתוך _printedReceipts (מפתח לכל פתיחה, ראו printReceipt), כך
+     ששתי קבלות פתוחות לא מתחלפות. _lastPrintedReceipt רק כשאין פרמטר.
      חלון הקבלה שבתוך הדף (z-index 99999) יורד, אחרת הוא מסתיר את התצוגה.
      שליחה בצ'אט רק כשהקבלה של המתאמן שפתוח עכשיו, ולא כסגן. */
   let _lastPrintedReceipt = null;
+  window._printedReceipts = window._printedReceipts || {};
   let _receiptBusy = false;
   async function shareReceipt(r) {
-    r = r || _lastPrintedReceipt;
-    if (!r || !window.DocImage || _receiptBusy) return;
-    const pov = document.getElementById('printable-ov');
-    if (pov) pov.remove();
+    r = (r && typeof r === 'object') ? r : _lastPrintedReceipt;
+    if (!r || !window.DocImage) return;
+    if (_receiptBusy) { toast('המסמך כבר בהכנה…', 'ok'); return; }
     _receiptBusy = true;
-    toast('מכין תמונה…', 'ok');
     let out = null;
-    try { out = await window.DocImage.render(receiptDocSpec(r)); }
-    catch (e) { out = null; }
+    try {
+      document.querySelectorAll('#printable-ov').forEach(x => x.remove());
+      toast('מכין תמונה…', 'ok');
+      out = await window.DocImage.render(receiptDocSpec(r));
+    } catch (e) { out = null; }
     finally { _receiptBusy = false; }
     if (!out) { toast('לא הצלחתי להכין את המסמך, נסה שוב', 'err'); return; }
-    const canSend = r.client_email === activeEmail && canEdit && !isDeputyFor(r.client_email);
+    const email = r.client_email;
+    const canSend = email === activeEmail && canEdit && !isDeputyFor(email);
     window.DocImage.openPreview({
       title: 'קבלה ' + (r.receipt_number || ''), pages: out.pages, pdf: out.pdf,
       baseName: 'receipt-' + (r.receipt_number || ''), toast: docToast, upload: uploadDocFile,
-      onSendChat: canSend ? f => sendDocToChat(r.client_email, f.png, '🧾 קבלה ' + (r.receipt_number || '')) : null,
+      /* נפתח בינתיים מתאמן אחר — לא שולחים מתוך תצוגה ישנה */
+      onSendChat: canSend ? f => (email !== activeEmail ? 'המתאמן התחלף — פתח שוב את הקבלה'
+        : sendDocToChat(email, f.png, '🧾 קבלה ' + (r.receipt_number || ''))) : null,
     });
   }
   function shareReceiptById(id) {
@@ -7506,6 +7519,9 @@ ${exLines || 'אין'}
       win.focus();
       return true;
     }
+    /* חלון אחד בכל פעם: שכבה ישנה מתחת לחדשה ממילא לא נראית, ועם אותו
+       מזהה shareReceipt היה מוריד את הלא נכונה ומשאיר את החדשה מעל התצוגה */
+    document.querySelectorAll('#printable-ov').forEach(x => x.remove());
     const ov = document.createElement('div');
     ov.id = 'printable-ov';
     ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0a0a0a;display:flex;' +
@@ -7536,7 +7552,11 @@ ${exLines || 'אין'}
   }
 
   function printReceipt(r) {
-    _lastPrintedReceipt = r;   // לכפתור "📤 שתף כתמונה" שבתוך הקבלה
+    _lastPrintedReceipt = r;
+    /* מפתח לכל פתיחה: הכפתור "📤 שתף כתמונה" שבתוך הקבלה משתף אותה,
+       גם אם בינתיים נפתחה להדפסה קבלה אחרת */
+    const shareKey = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    window._printedReceipts[shareKey] = r;
     const fmt = (n) => Number(n).toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const logoHtml = r.coach_logo_url
       ? `<img src="${r.coach_logo_url}" alt="logo" style="height:60px;max-width:180px;object-fit:contain;margin-bottom:8px;"/>`
@@ -7654,7 +7674,7 @@ ${exLines || 'אין'}
         style="padding:10px 24px;background:#15803d;color:#fff;border:none;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:700;cursor:pointer;">
         🖨 הדפס / שמור PDF
       </button>
-      <button onclick="try{(window.opener||window.parent).shareReceipt()}catch(e){};window.close()"
+      <button onclick="try{(window.opener||window.parent).shareReceipt((window.opener||window.parent)._printedReceipts['${shareKey}'])}catch(e){};window.close()"
         style="padding:10px 24px;background:#1a1a1a;color:#fff;border:none;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:700;cursor:pointer;">
         📤 שתף כתמונה
       </button>
@@ -14073,16 +14093,20 @@ ${buildFoodListForPrompt()}
     if (!email || !window.BloodPanel) return;
     const owner = threadCoach(email);
     toast('מכין מסמך…', 'ok');
-    const [{ panel }, brand] = await Promise.all([window.BloodPanel.fetch(sb, owner), coachBrandOf(owner)]);
+    const [{ panel, error }, brand] = await Promise.all([window.BloodPanel.fetch(sb, owner), coachBrandOf(owner)]);
     if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
+    /* הרשימה לא נטענה: לא מציגים (ולא שולחים) את ברירת המחדל כאילו היא הרשימה של המאמן */
+    if (error) { toast('לא הצלחתי לטעון את הרשימה, נסה שוב', 'err'); return; }
     /* שליחה בצ'אט רק למי שעורך: סגן ומאמן במצב צפייה פותחים ומשתפים בלבד */
     const canSend = canEdit && !isDeputyFor(email);
     window.BloodPanel.openDoc({
       panel, brand,
       toast: docToast,
       upload: uploadDocFile,
-      /* עמוד אחד → תמונה, שנפתחת בצ'אט כתמונה. כמה עמודים → PDF אחד ולא שרשרת תמונות */
-      onSendChat: canSend ? f => sendDocToChat(email, f.pages > 1 ? f.pdf : f.png, '📋 רשימת בדיקות הדם') : null,
+      /* עמוד אחד → תמונה, שנפתחת בצ'אט כתמונה. כמה עמודים → PDF אחד ולא שרשרת תמונות.
+         נפתח בינתיים מתאמן אחר — לא שולחים לקודם מתוך תצוגה ישנה */
+      onSendChat: canSend ? f => (email !== activeEmail ? 'המתאמן התחלף — פתח שוב את הרשימה'
+        : sendDocToChat(email, f.pages > 1 ? f.pdf : f.png, '📋 רשימת בדיקות הדם')) : null,
     });
   }
 
@@ -14122,14 +14146,19 @@ ${buildFoodListForPrompt()}
      החלון מחדש, לא מוחקות מה שהוקלד. הודעות מוצגות בתוך החלון: הטוסט
      יושב מתחתיו. */
   let _bpDraft = null;
+  let _bpBase = '';   // הצורה הקנונית של מה שנטען — לזיהוי שינוי שלא נשמר
   const bpToDraft = p => ({ title: p.title, sections: p.sections.map(s => ({ title: s.title, text: window.BloodPanel.itemsToText(s.items) })) });
   const bpFromDraft = () => ({ v: 1, title: _bpDraft.title,
     sections: _bpDraft.sections.map(s => ({ title: s.title, items: window.BloodPanel.textToItems(s.text) })) });
+  const bpCanon = () => window.BloodPanel.canonical(window.BloodPanel.normalize(bpFromDraft()));
 
   async function openBloodPanelEditor() {
     if (selfMode || !window.BloodPanel) return;
-    const { panel } = await window.BloodPanel.fetch(sb, coachEmail);
+    const { panel, error } = await window.BloodPanel.fetch(sb, coachEmail);
+    /* בלי הרשימה האמיתית אין מה לערוך: שמירה מעל ברירת המחדל הייתה דורסת אותה */
+    if (error) { toast('לא הצלחתי לטעון את הרשימה, נסה שוב', 'err'); return; }
     _bpDraft = bpToDraft(panel);
+    _bpBase = bpCanon();
     let ov = document.getElementById('bp-modal');
     if (!ov) {
       ov = document.createElement('div');
@@ -14139,9 +14168,9 @@ ${buildFoodListForPrompt()}
       ov.setAttribute('aria-label', 'רשימת בדיקות הדם שלי');
       ov.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,0.9);display:flex;align-items:center;justify-content:center;' +
         'padding:calc(16px + var(--sat,0px)) 16px calc(16px + var(--sab,0px));box-sizing:border-box;';
-      ov.onclick = e => { if (e.target === ov) closeBloodPanelEditor(); };
+      ov.onclick = e => { if (e.target === ov) bpRequestClose(); };
       ov.innerHTML = '<div style="background:linear-gradient(160deg,#17181c,#0d0e11);border:1px solid rgba(255,107,0,0.35);border-radius:20px;max-width:560px;width:100%;max-height:100%;overflow-y:auto;padding:22px 18px;position:relative;box-sizing:border-box;">' +
-        '<button type="button" aria-label="סגור" onclick="closeBloodPanelEditor()" style="position:absolute;top:12px;left:14px;background:none;border:none;color:#666;font-size:1.3rem;cursor:pointer;z-index:1;">✕</button>' +
+        '<button type="button" aria-label="סגור" onclick="bpRequestClose()" style="position:absolute;top:12px;left:14px;background:none;border:none;color:#666;font-size:1.3rem;cursor:pointer;z-index:1;">✕</button>' +
         '<div id="bp-body"></div></div>';
       document.body.appendChild(ov);
     }
@@ -14151,6 +14180,11 @@ ${buildFoodListForPrompt()}
   function closeBloodPanelEditor() {
     const ov = document.getElementById('bp-modal');
     if (ov) ov.style.display = 'none';
+  }
+  /* ✕ ולחיצה על הרקע: לחיצה בטעות לא מוחקת עריכה */
+  function bpRequestClose() {
+    if (_bpDraft && bpCanon() !== _bpBase && !confirm('לסגור בלי לשמור? השינויים יימחקו.')) return;
+    closeBloodPanelEditor();
   }
 
   function renderBloodPanelEditor() {
@@ -14198,6 +14232,10 @@ ${buildFoodListForPrompt()}
     renderBloodPanelEditor();
   }
   function bpDeleteSection(i) {
+    const s = _bpDraft.sections[i];
+    if (!s) return;
+    const n = window.BloodPanel.textToItems(s.text).length;
+    if (n && !confirm(`למחוק את החלק "${(s.title || '').trim() || 'בלי שם'}" עם ${n === 1 ? 'בדיקה אחת' : n + ' בדיקות'}?`)) return;
     _bpDraft.sections.splice(i, 1);
     renderBloodPanelEditor();
   }
@@ -14208,20 +14246,27 @@ ${buildFoodListForPrompt()}
     if (tas.length) tas[tas.length - 1].focus();
   }
 
-  /* requireEdit מציג טוסט שיושב מתחת לחלון — לכן גם הודעה בתוכו */
+  /* canEdit ולא requireEdit: requireEdit מעביר סגן (כדי שיוכל להציע
+     שינוי בתוכנית), אבל רשימה שסגן שומר לא מגיעה לאף מתאמן.
+     ההודעה בתוך החלון — הטוסט יושב מתחתיו. */
   function bpCanEdit() {
-    if (requireEdit()) return true;
+    if (canEdit) return true;
     bpSay('מצב צפייה בלבד — אין הרשאת עריכה', true);
     return false;
   }
 
   async function saveBloodPanel() {
     if (!bpCanEdit()) return;
-    const p = window.BloodPanel.normalize(bpFromDraft());
+    const BP = window.BloodPanel;
+    const p = BP.normalize(bpFromDraft());
     if (!p) { bpSay('הרשימה ריקה', true); toast('הרשימה ריקה', 'err'); return; }
+    /* המסד מגביל את השורה ל-20,000 בתים, ועברית היא שני בתים לתו */
+    if (BP.byteSize(p) > BP.MAX_BYTES) { bpSay(BP.TOO_BIG, true); toast(BP.TOO_BIG, 'err'); return; }
     const btn = document.getElementById('bp-save');
     if (btn) btn.disabled = true;
-    const { error } = await window.BloodPanel.save(sb, coachEmail, p);
+    /* בלי שינוי מברירת המחדל — אין שורה (כמו "חזרה לברירת המחדל"), כך
+       ששינוי עתידי בברירת המחדל מגיע גם אליו */
+    const { error } = BP.isDefault(p) ? await BP.reset(sb, coachEmail) : await BP.save(sb, coachEmail, p);
     if (btn) btn.disabled = false;
     if (error) { bpSay('שגיאה: ' + (error.message || 'השמירה נכשלה'), true); return; }
     closeBloodPanelEditor();
@@ -14247,6 +14292,7 @@ ${buildFoodListForPrompt()}
     const { error } = await window.BloodPanel.reset(sb, coachEmail);
     if (error) { bpSay('שגיאה: ' + (error.message || 'לא הצלחתי'), true); return; }
     _bpDraft = bpToDraft(window.BloodPanel.DEFAULT);
+    _bpBase = bpCanon();
     renderBloodPanelEditor();
     bpSay('חזרת לרשימת ברירת המחדל ✓');
   }
