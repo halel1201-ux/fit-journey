@@ -6817,7 +6817,7 @@ ${exLines || 'אין'}
     const el = document.getElementById('toast');
     const overSheet = !!document.querySelector('.bj-ov, #bj-preview');   // מגירת הבניות: ראו .over-sheet
     el.textContent = msg; el.className = 'toast '+type+(overSheet ? ' over-sheet' : '')+' show';
-    setTimeout(() => el.classList.remove('show'), 2500);
+    clearTimeout(el._hide); el._hide = setTimeout(() => el.classList.remove('show'), 2500);   // הטיימר של הקודם לא יסתיר את החדש
   }
   async function goHomeCoach() {
     // return to the coach main panel — reload is the safe, always-correct reset
@@ -8884,15 +8884,26 @@ ${exLines || 'אין'}
           renderTrainingEditor();
           showPlanStatus({ email: forEmail, n: plan.length, unmatched: unmatchedNames, file: fileInfo, note: daysNote, mem });
           await finishBuildJob(job, 'applied');
+          /* חדשה מחליפה ישנה: טיוטת תוכנית קודמת של המתאמן הזה, שמחכה בפס, כבר
+             ישנה מזו שבעורך. נזרקת בשקט; נכשל — נשארת בפס ואפשר לזרוק אותה משם */
+          buildReg.forClient(forEmail)
+            .filter(j => j.kind === 'plan' && j.status === 'ready' && j.id !== job.id)
+            .forEach(j => buildReg.resolve(j.id, 'discarded'));
         } else {
           setStatus('');   // ההתקדמות האחרונה לא נשארת בכרטיס; הפס שמעל העורך מראה את הטיוטה
           if (mem) _planDraftFiles.set(job.id, mem);
           job.finishedAt = new Date();   // השעה בפס הטיוטה (אחרי רענון: finished_at מהשרת)
           const d = await finishBuildJob(job, 'ready',
             { days: mapped.days, unmatched: unmatchedNames, fileRun: fileInfo, note: daysNote });
-          /* closed: הבנייה כבר פגה בשרת והטוקנים חזרו בפקיעה — אין טיוטה */
-          if (d && d.reason === 'closed') toast(`הבנייה של ${name} נכשלה · הטוקנים הוחזרו`, 'err');
-          else toast(`התוכנית של ${name} מוכנה לבדיקה`, 'ok');
+          /* closed: הבנייה כבר פגה בשרת — אין טיוטה, ו"הוחזרו" רק אם השרת אישר.
+             בלי תשובה (רשת, אחרי כל הניסיונות): לא ידוע אם הטיוטה נשמרה, ולא
+             מציגים טיוטה שקיימת רק בזיכרון של הדף. אם היא בשרת — הפס יראה אותה
+             (reconcile, או רענון) */
+          if (d && d.ok) toastBuild(`התוכנית של ${name} מוכנה לבדיקה`, 'ok');
+          else if (d && d.reason === 'closed')
+            toastBuild(buildRefundConfirmed(d) ? `הבנייה של ${name} נכשלה · הטוקנים הוחזרו`
+              : `הבנייה של ${name} נכשלה · לא הצלחנו לאשר החזר טוקנים — נסה לרענן או פנה אלינו`, 'err');
+          else toastBuild(`התוכנית של ${name} נבנתה, אבל לא הצלחנו לוודא שנשמרה — נסה לרענן או פנה אלינו`, 'err');
         }
         btn.disabled = false; btn.textContent = '✨ צור תוכנית';
         return;
@@ -8951,18 +8962,22 @@ ${exLines || 'אין'}
     el.innerHTML = `<span style="flex:1;min-width:150px;">תוכנית חדשה מוכנה (${hhmm})</span>` +
       '<button type="button" class="btn-sm btn-orange">הצג בעורך</button>' +
       '<button type="button" class="btn-sm btn-outline" style="border-color:rgba(248,113,113,0.45);color:#f87171;">זרוק</button>';
-    const [show, drop] = el.querySelectorAll('button');
-    show.onclick = () => applyPlanDraft(job.id);
-    drop.onclick = () => discardPlanDraft(job.id, drop);
+    const btns = Array.from(el.querySelectorAll('button'));
+    const [show, drop] = btns;
+    show.onclick = () => applyPlanDraft(job.id, btns);
+    drop.onclick = () => discardPlanDraft(job.id, btns);
     el.style.display = 'flex';
   }
+  /* שני הכפתורים של פס הטיוטה ננעלים יחד כשהסגירה בדרך לשרת: לחיצה כפולה לא
+     שולחת סגירה שנייה. הצליחה — הפס נעלם; נכשלה — הכפתורים חוזרים לעבוד */
+  function lockDraftButtons(btns, on) { (btns || []).forEach(b => { b.disabled = on; }); }
 
   /* "הצג בעורך": הטיוטה נכנסת לעורך כמו תוכנית שנחתה מול המסך — בלי שמירה,
      ולכן "שמור" ואזהרת השינויים שלא נשמרו מגינים עליה כרגיל. אחרי השאלה על
      עריכה שלא נשמרה הכל באותו טיק, בלי await: בודקים שהכרטיס עדיין של המתאמן
      שלה, מציבים, ורק אז סוגרים את הטיוטה בשרת. סגירה שנכשלה משאירה אותה בפס,
      והתוכנית כבר בעורך — והמאמן שומע על זה */
-  function applyPlanDraft(id) {
+  function applyPlanDraft(id, btns) {
     const job = buildReg && buildReg.list().find(j => j.id === id);
     if (!job || job.kind !== 'plan' || job.status !== 'ready' || !job.result || !Array.isArray(job.result.days)) return;
     /* הכרטיס באמצע מעבר (_trainSnap === null, selectClient ממתין): העורך עומד
@@ -8976,19 +8991,21 @@ ${exLines || 'אין'}
     renderTrainingEditor();
     showPlanStatus({ email: activeEmail, n: r.days.length, unmatched: r.unmatched || [], file: r.fileRun || null,
       note: r.note || '', mem: _planDraftFiles.get(id) || null });
+    lockDraftButtons(btns, true);
     buildReg.resolve(id, 'applied').then(d => {
-      if (!(d && (d.ok || d.reason === 'not_found')))
-        toast('התוכנית בעורך, אבל לא הצלחתי לסגור את הטיוטה — אפשר לזרוק אותה מהפס', 'err');
+      if (d && (d.ok || d.reason === 'not_found')) return;
+      lockDraftButtons(btns, false);
+      toast('התוכנית בעורך, אבל לא הצלחתי לסגור את הטיוטה — אפשר לזרוק אותה מהפס', 'err');
     });
   }
 
-  /* "זרוק": הטיוטה נסגרת בשרת, והפס נעלם ב-onChange. נכשל — נשארת, והכפתור חוזר */
-  async function discardPlanDraft(id, btn) {
+  /* "זרוק": הטיוטה נסגרת בשרת, והפס נעלם ב-onChange. נכשל — נשארת, והכפתורים חוזרים */
+  async function discardPlanDraft(id, btns) {
     if (!buildReg) return;
-    if (btn) btn.disabled = true;
+    lockDraftButtons(btns, true);
     const d = await buildReg.resolve(id, 'discarded');
     if (d && (d.ok || d.reason === 'not_found')) return;
-    if (btn) btn.disabled = false;
+    lockDraftButtons(btns, false);
     toast('לא הצלחתי לזרוק את הטיוטה — נסה שוב', 'err');
   }
 
@@ -10165,11 +10182,20 @@ ${buildFoodListForPrompt()}`;
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reconcileBuilds(); });
   }
 
+  /* הודעה על בנייה (נחתה, נכשלה, נקטעה). טוסט אחד מחליף את הקודם, ובניות נגמרות
+     יחד — חזרה מרקע באייפון מכשילה את כולן באותו רגע (409), בטעינה מגיעות כמה
+     שנקטעו. לכן הן בתור: כל אחת 2.8 שניות, בזו אחר זו */
+  let _buildToastAt = 0;   // מתי התור מתפנה
+  function toastBuild(msg, type) {
+    const now = Date.now(), at = Math.max(now, _buildToastAt);
+    _buildToastAt = at + 2800;
+    if (at === now) toast(msg, type);
+    else setTimeout(() => toast(msg, type), at - now);
+  }
   /* בניות שנקטעו: הדף שלהן נסגר והחכירה פגה. my_builds כבר סימן אותן כנראו, ולכן
-     כל אחת מדווחת פעם אחת. טוסט אחד מחליף את הקודם — אז בזו אחר זו */
+     כל אחת מדווחת פעם אחת */
   function toastExpiredBuilds(rows) {
-    (rows || []).forEach((j, i) => setTimeout(() =>
-      toast(`הבנייה של ${buildReg.nameOf(j.clientEmail)} נקטעה כי הדף נסגר`, 'err'), i * 2800));
+    (rows || []).forEach(j => toastBuild(`הבנייה של ${buildReg.nameOf(j.clientEmail)} נקטעה כי הדף נסגר`, 'err'));
   }
 
   /* בניות שרצות בלשונית אחרת, במכשיר אחר או מלפני רענון: הדף הזה לא יסיים אותן,
@@ -10217,7 +10243,7 @@ ${buildFoodListForPrompt()}`;
   /* "הצג" במגירה (פרימיום, טיוטה מוכנה): הצצה לקריאה בלבד, מעל המגירה. תוכנית —
      שם כל אימון ומספר התרגילים; תפריט — שמות הארוחות. בלי עריכה: "פתח בכרטיס"
      סוגר הכל ופותח את הכרטיס, ושם הטיוטה נטענת לעורך. Esc סוגר קודם אותה ורק
-     אחר כך את המגירה. שמות הם מידע של משתמשים: textContent בלבד */
+     אחר כך את המגירה, ו-Tab נשאר בתוכה. שמות הם מידע של משתמשים: textContent בלבד */
   let _closeBuildPreview = null;
   function openBuildPreview(job, closeDrawer) {
     if (_closeBuildPreview) _closeBuildPreview();
@@ -10284,7 +10310,11 @@ ${buildFoodListForPrompt()}`;
     box.appendChild(acts);
     ov.appendChild(box);
 
-    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    /* Esc סוגר אותה; Tab נשאר בתוכה (המגירה שמתחת רואה שהוא טופל ולא נוגעת) */
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else BuildJobs.trapTab(box, e);
+    };
     // הטיוטה יצאה מהרשימה (נטענה, נזרקה, לשונית אחרת): אין מה להציג
     const off = buildReg.subscribe(() => { if (!buildReg.list().some(j => j.id === job.id)) close(); });
     function close() {
@@ -10337,7 +10367,12 @@ ${buildFoodListForPrompt()}`;
     if (r.reason === 'insufficient') {
       if (confirm(`אין מספיק טוקנים לבניית ${label}.\nנדרש: ${cost} | נותר: ${coachTokens}\n\nלחץ אישור לרכישת טוקנים`))
         openTokenShop();
-    } else toast(r.message, 'err');
+    } else {
+      toast(r.message, 'err');
+      /* אולי בנייה מלשונית או ממכשיר אחר היא שתופסת את המקום, והדף עוד לא ראה
+         אותה: הפס מתעדכן מהשרת ומראה מה רץ */
+      if (r.reason === 'busy' || r.reason === 'duplicate' || r.reason === 'error') reconcileBuilds();
+    }
     return null;
   }
 
@@ -10362,6 +10397,16 @@ ${buildFoodListForPrompt()}`;
     const main = document.getElementById('main-area');
     return !!email && activeEmail === email && !!main && !main.inert && !!document.getElementById(BUILD_UI[kind].editor);
   }
+  /* הכרטיס של email באמצע טעינה (selectClient: activeEmail כבר שלו ו-main-area
+     inert עד שהכרטיס מצויר, באותו טיק): מחכה עד שייפתח, או שהמאמן עבר למתאמן אחר
+     — בדיקה כל 100ms, עד 10 שניות. מי שלא באמצע טעינה של הכרטיס הזה לא מחכה */
+  async function waitBuildCard(email, kind) {
+    const loading = () => {
+      const main = document.getElementById('main-area');
+      return activeEmail === email && !buildCardOpen(email, kind) && !!main && !!main.inert;
+    };
+    for (let i = 0; i < 100 && loading(); i++) await new Promise(r => setTimeout(r, 100));
+  }
 
   /* הסטטוס של בנייה (setStatus של התפריט ושל התוכנית): נרשם כהתקדמות שלה (פס
      ומגירה), ועל המסך רק כשהכרטיס של המתאמן שלה פתוח — כרטיס של מתאמן אחר לא
@@ -10377,16 +10422,30 @@ ${buildFoodListForPrompt()}`;
     };
   }
 
+  /* השרת אישר שהטוקנים של הבנייה חזרו: failed עבר עכשיו (ok), או שהבנייה כבר
+     הייתה סגורה וההחזר שלה כבר נעשה. בלי תשובה (רשת, אחרי כל הניסיונות של
+     finish) — לא ידוע, ולא אומרים "הוחזרו" */
+  const buildRefundConfirmed = d => !!(d && (d.ok || (d.reason === 'closed' && d.already_refunded)));
+
   /* כישלון של בנייה: ההודעה בכרטיס (אם פתוח), finish_build(failed) — שמחזיר
-     בדיוק את הניכוי של הבנייה הזו, לא refundTokens — וטוסט. false: הבנייה
-     בוטלה ביציאה מהדף וכבר נסגרה (ולרוב זו ה-409 שבאה אחרי הביטול) — בלי
-     סיום שני ובלי טוסט */
+     בדיוק את הניכוי של הבנייה הזו, לא refundTokens — וטוסט. "הוחזרו" רק כשהשרת
+     אישר. false: הבנייה בוטלה ביציאה מהדף וכבר נסגרה (ולרוב זו ה-409 שבאה אחרי
+     הביטול) — בלי סיום שני ובלי טוסט */
   async function failBuildJob(job, e, setStatus) {
     if (!_myBuilds.has(job.id)) return false;
     const msg = (e && e.message) || String(e);
-    setStatus(msg + ' — הטוקנים הוחזרו', '#ff7070');
-    await finishBuildJob(job, 'failed', null, msg.slice(0, 300));
-    toast(`הבנייה של ${buildReg.nameOf(job.clientEmail)} נכשלה · הטוקנים הוחזרו`, 'err');
+    setStatus(msg + ' — מחזיר את הטוקנים…', '#ff7070');
+    const back = buildRefundConfirmed(await finishBuildJob(job, 'failed', null, msg.slice(0, 300)));
+    /* setStatus כבר סגור (הבנייה יצאה מ-_myBuilds): השורה בכרטיס נכתבת כאן, אם
+       הכרטיס של המתאמן הזה פתוח עכשיו */
+    const st = buildCardOpen(job.clientEmail, job.kind) ? document.getElementById(BUILD_UI[job.kind].status) : null;
+    if (st) {
+      st.style.color = '#ff7070';
+      st.textContent = msg + (back ? ' — הטוקנים הוחזרו' : ' — לא הצלחנו לאשר החזר טוקנים, נסה לרענן או פנה אלינו');
+    }
+    const name = buildReg.nameOf(job.clientEmail);
+    toastBuild(back ? `הבנייה של ${name} נכשלה · הטוקנים הוחזרו`
+      : `הבנייה של ${name} נכשלה · לא הצלחנו לאשר החזר טוקנים — נסה לרענן או פנה אלינו`, 'err');
     return true;
   }
 
@@ -10698,6 +10757,12 @@ ${buildFoodListForPrompt()}
       if (job) {
         // בוטלה ביציאה מהדף (🏠): כבר נסגרה ככישלון והטוקנים חזרו — לא נוחתת
         if (!_myBuilds.has(job.id)) return;
+        /* המאמן פותח עכשיו את הכרטיס של המתאמן הזה (activeEmail כבר שלו, והכרטיס
+           עוד נטען). שמירה עכשיו, בלי העורך, הייתה הולכת לאיבוד: הכרטיס היה מציג את
+           התפריט שנטען לפני השמירה, ועריכה ראשונה הייתה שומרת אותו מעל החדש. מחכים
+           שהכרטיס ייפתח, ואז נוחתים בו כמו מול המסך */
+        await waitBuildCard(forEmail, 'nutrition');
+        if (!_myBuilds.has(job.id)) return;   // בוטלה בזמן ההמתנה
         const open = buildCardOpen(forEmail, 'nutrition');
         if (open) {
           nutritionPlan = plan;
@@ -10718,8 +10783,8 @@ ${buildFoodListForPrompt()}
         if (!_myBuilds.has(job.id)) return;   // בוטלה בזמן השמירה: הדף יוצא, בלי סיום שני ובלי טוסט
         await finishBuildJob(job, 'applied');
         const name = buildReg.nameOf(forEmail);
-        toast(dep ? `התפריט של ${name} נשלח לאישור המאמן הבכיר ✓`
-                  : `התפריט של ${name} נשמר ✓` + (synced ? '' : ' · היעדים לא עודכנו'), 'ok');
+        toastBuild(dep ? `התפריט של ${name} נשלח לאישור המאמן הבכיר ✓`
+                       : `התפריט של ${name} נשמר ✓` + (synced ? '' : ' · היעדים לא עודכנו'), 'ok');
         btn.disabled = false; btn.textContent = '✨ בנה תפריט';
         return;
       }

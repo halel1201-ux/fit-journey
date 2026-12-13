@@ -1908,9 +1908,12 @@
        דרך פעולות בשרת שכותבות רק לשורה של הקורא. */
     if (typeof selfMode !== 'undefined' && selfMode) return selfSaveNutrition(plan, silent);
     /* יעדי סוג היום שבמסך שייכים למתאמן שבמסך. תפריט שנשמר למתאמן אחר
-       (סוכן שסיים אחרי מעבר כרטיס) לא דורס לו את היעדים שלו. */
+       (סוכן שסיים אחרי מעבר כרטיס) לא דורס לו את היעדים שלו. גם לא בזמן
+       שהכרטיס שלו עוד נטען (פאנל המאמן: activeEmail כבר שלו, main-area
+       inert) — אז nutritionDayTargets עוד של הכרטיס הקודם. */
     const row = {client_email:email,plan:plan,updated_at:new Date().toISOString()};
-    if (email === activeEmail) row.day_targets = nutritionDayTargets;
+    const mainEl = document.getElementById('main-area');
+    if (email === activeEmail && !(mainEl && mainEl.inert)) row.day_targets = nutritionDayTargets;
     const { error } = await sb.from('nutrition_plans').upsert(row,{onConflict:'client_email'});
     /* התפריט מתבנית נשמר עכשיו בפועל — רק כאן היעדים עוברים אליו */
     if (!error && _targetsOnSaveFor && _targetsOnSaveFor === email) {
