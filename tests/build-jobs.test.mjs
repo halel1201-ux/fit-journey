@@ -15,10 +15,11 @@ function load(extra = {}) {
 
 const NAMES = { 'a@test.local': 'דני', 'b@test.local': 'רוני', 'c@test.local': 'מיכל' };
 
-function setup({ premium = false, handlers = {}, ctx } = {}) {
+function setup({ premium = false, handlers = {}, ctx, sleep } = {}) {
   ctx = ctx || load();
   const BJ = ctx.window.BuildJobs;
   const calls = [];
+  const slept = []; // ההמתנות בין ניסיונות finish_build, בלי לחכות באמת
   let n = 0;
   const h = {
     start_build: () => ({ data: { ok: true, build_id: 'b' + (++n), balance: 900, limit: premium ? 5 : 2, active: 1 }, error: null }),
@@ -34,8 +35,9 @@ function setup({ premium = false, handlers = {}, ctx } = {}) {
     isPremium: () => premium,
     nameOf: (e) => NAMES[e] || e,
     onChange: () => { changes++; },
+    sleep: async (ms) => { slept.push(ms); if (sleep) await sleep(ms); },
   });
-  return { BJ, reg, calls, changes: () => changes, ctx };
+  return { BJ, reg, calls, changes: () => changes, ctx, slept };
 }
 
 const busy = (limit, active) => () => ({ data: { ok: false, reason: 'busy', limit, active }, error: null });
@@ -514,6 +516,114 @@ test('listeners: several coexist, each fires once per mutation, unsubscribe work
   assert.deepEqual([changes(), a, b], [2, 2, 1]);
 });
 
+const netErr = { data: null, error: { message: 'net' } };
+
+test('finish: no answer, then an answer: one retry after 0.5 s; meanwhile the build stays running and this page\'s', async () => {
+  let n = 0;
+  let rows = [];
+  let reg, job, during = null;
+  const s = setup({
+    handlers: {
+      finish_build: (a) => (++n === 1 ? netErr : { data: { ok: true, status: a.p_outcome }, error: null }),
+      my_builds: () => ({ data: rows, error: null }),
+    },
+    // בזמן ההמתנה לניסיון הבא: השרת כבר סגר עצלות, ו-reconcile רץ
+    sleep: async () => {
+      rows = [row(job.id, 'a@test.local', 'plan', 'expired')];
+      const expired = await reg.reconcile(() => false);
+      during = { status: job.status, inList: reg.list().includes(job), expired: expired.length };
+    },
+  });
+  reg = s.reg;
+  job = (await reg.start('a@test.local', 'plan', 'תוכנית')).job;
+  const r = await reg.finish(job.id, 'ready', { days: [1] });
+  assert.equal(s.calls.filter((c) => c.name === 'finish_build').length, 2);
+  assert.deepEqual(s.slept, [500]);
+  assert.deepEqual(during, { status: 'running', inList: true, expired: 0 }); // לא נסגרה כאן בלי תשובה
+  assert.equal(r.ok, true);
+  assert.equal(job.status, 'ready');
+  assert.equal(job.result.days[0], 1);
+  assert.equal(reg.list()[0] === job, true);
+});
+
+test('finish: no answer three times: 3 attempts (0.5 s, 1.5 s), reason error; the build leaves the list with no local draft, and reconcile shows what the server has', async () => {
+  let rows = [];
+  const { reg, calls, slept, changes } = setup({ handlers: {
+    finish_build: () => { throw new Error('offline'); },
+    my_builds: () => ({ data: rows, error: null }),
+  } });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  const before = changes();
+  const r = await reg.finish(job.id, 'failed', null, 'timeout');
+  assert.equal(calls.filter((c) => c.name === 'finish_build').length, 3);
+  assert.deepEqual(slept, [500, 1500]);
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'error');
+  assert.equal(reg.list().length, 0); // לא נשאר ⏳ שהדף כבר לא מריץ
+  assert.equal(changes() - before, 1);
+
+  // השרת עוד מחזיק אותה כרצה: הפס מראה את המקום התפוס, כמו בנייה של לשונית אחרת
+  rows = [row(job.id, 'a@test.local', 'plan', 'running')];
+  await reg.reconcile(() => false);
+  assert.deepEqual(Array.from(reg.list(), (j) => j.id + ':' + j.status + ':' + !!j.own), [job.id + ':running:false']);
+  // ופגה: יוצאת בשקט — המאמן כבר שמע עליה, היא לא "נקטעה כי הדף נסגר"
+  rows = [row(job.id, 'a@test.local', 'plan', 'expired')];
+  const expired = await reg.reconcile(() => false);
+  assert.equal(expired.length, 0);
+  assert.equal(reg.list().length, 0);
+});
+
+test('finish ready with no answer: no draft from page memory; a draft that did reach the server comes back through reconcile', async () => {
+  let rows = [];
+  const { reg } = setup({ handlers: { finish_build: () => netErr, my_builds: () => ({ data: rows, error: null }) } });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  const r = await reg.finish(job.id, 'ready', { days: [1] });
+  assert.equal(r.reason, 'error');
+  assert.equal(reg.list().length, 0);
+  assert.equal(job.result, null); // הטיוטה שבזיכרון לא מוצגת כאילו נשמרה
+  rows = [row(job.id, 'a@test.local', 'plan', 'ready', { finished_at: '2026-12-13T08:04:00Z', result: { days: [7] } })];
+  await reg.reconcile(() => false);
+  assert.equal(reg.list().length, 1);
+  assert.equal(reg.list()[0].status, 'ready');
+  assert.equal(reg.list()[0].result.days[0], 7);
+});
+
+test('finish: a retry answered closed with the asked status = the earlier attempt landed, its answer was lost: ok', async () => {
+  let n = 0;
+  const { reg } = setup({ handlers: { finish_build: () => (++n === 1 ? netErr
+    : { data: { ok: false, reason: 'closed', status: 'ready', already_refunded: false }, error: null }) } });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  const r = await reg.finish(job.id, 'ready', { days: [1] });
+  assert.equal(r.ok, true);
+  assert.equal(job.status, 'ready');
+  assert.equal(job.result.days[0], 1);
+  assert.equal(reg.list().length, 1);
+});
+
+test('finish: a first answer of closed is not turned into ok', async () => {
+  const { reg, calls } = setup({ handlers: { finish_build: () =>
+    ({ data: { ok: false, reason: 'closed', status: 'expired', already_refunded: true }, error: null }) } });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  const r = await reg.finish(job.id, 'ready', { days: [] });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'closed');
+  assert.equal(calls.filter((c) => c.name === 'finish_build').length, 1); // תשובה = בלי ניסיון נוסף
+});
+
+test('resolve: not_ready for a draft already closed elsewhere (applied / discarded / expired) drops it like not_found', async () => {
+  for (const status of ['applied', 'discarded', 'expired']) {
+    const { reg, changes } = setup({ handlers: { resolve_build: () => ({ data: { ok: false, reason: 'not_ready', status }, error: null }) } });
+    const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+    await reg.finish(job.id, 'ready', { days: [] });
+    const before = changes();
+    const r = await reg.resolve(job.id, 'applied');
+    assert.equal(r.ok, false);
+    assert.equal(r.reason, 'not_found', status);
+    assert.equal(reg.list().length, 0, status);
+    assert.equal(changes() - before, 1, status);
+  }
+});
+
 // ── DOM: בדיקת עשן עם document מדומה וקטן ──
 function fakeDom() {
   class El {
@@ -521,6 +631,12 @@ function fakeDom() {
     appendChild(c) { c.parent = this; this.children.push(c); return c; }
     remove() { if (this.parent) { this.parent.children = this.parent.children.filter((x) => x !== this); this.parent = null; } }
     setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); }
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+    // רק מה שהקוד שואל: רשימת תגיות ו-[מאפיין], מופרדים בפסיק
+    querySelectorAll(sel) {
+      const parts = sel.split(',').map((s) => s.trim());
+      return this.all().slice(1).filter((e) => parts.some((p) => (p[0] === '[' ? p.slice(1, -1) in e.attrs : e.tagName === p.toUpperCase())));
+    }
     addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
     removeEventListener(t, fn) { this.listeners[t] = (this.listeners[t] || []).filter((f) => f !== fn); }
     get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
@@ -533,9 +649,10 @@ function fakeDom() {
   const head = new El('head'), body = new El('body');
   const doc = {
     head, body, listeners: {}, activeElement: null,
-    key(k, prevented = false) {
-      const e = { key: k, defaultPrevented: prevented, preventDefault() { this.defaultPrevented = true; } };
+    key(k, prevented = false, shiftKey = false) {
+      const e = { key: k, shiftKey, defaultPrevented: prevented, preventDefault() { this.defaultPrevented = true; } };
       (this.listeners.keydown || []).slice().forEach((fn) => fn(e));
+      return e;
     },
     createElement: (t) => new El(t),
     getElementById: (id) => [...head.all(), ...body.all()].find((e) => e.id === id) || null,
@@ -650,6 +767,74 @@ test('DOM: a failed discard calls onDiscardFailed once; a successful one does no
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(failed, [b.id]);
   assert.equal(reg.list().length, 0);
+});
+
+test('DOM: זרוק on a draft already closed in another tab: the row leaves, no onDiscardFailed', async () => {
+  const { doc } = fakeDom();
+  const ctx = load({ document: doc });
+  const { BJ, reg } = setup({ ctx, handlers: { resolve_build: () => ({ data: { ok: false, reason: 'not_ready', status: 'discarded' }, error: null }) } });
+  const a = (await reg.start('a@test.local', 'plan', 'תוכנית')).job;
+  const b = (await reg.start('b@test.local', 'plan', 'תוכנית')).job;
+  await reg.finish(b.id, 'ready', { days: [] });
+  const failed = [];
+  BJ.openDrawer(reg, { onOpenCard() {}, onDiscardFailed: (j) => failed.push(j.id) });
+  doc.body.children[0].all().find((e) => e.tagName === 'BUTTON' && e.textContent === 'זרוק').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(failed, []);
+  assert.deepEqual(Array.from(reg.list(), (j) => j.id), [a.id]);
+});
+
+test('DOM: Tab / Shift+Tab cycle inside the drawer; focus outside comes back in; a Tab handled above it is left alone', async () => {
+  const { doc, El } = fakeDom();
+  const ctx = load({ document: doc });
+  const { BJ, reg } = setup({ ctx, premium: true });
+  const b = (await reg.start('b@test.local', 'plan', 'תוכנית')).job;
+  await reg.finish(b.id, 'ready', { days: [] });
+  const outside = new El('button');
+  doc.body.appendChild(outside);
+  BJ.openDrawer(reg, { premium: true, onOpenCard() {}, onPreview() {} });
+  const ov = doc.body.children[1];
+  const btns = ov.all().filter((e) => e.tagName === 'BUTTON'); // ✕ · פתח בכרטיס · הצג · זרוק
+  assert.equal(btns.length, 4);
+  const at = () => btns.indexOf(doc.activeElement);
+  assert.equal(at(), 0);
+  let e = doc.key('Tab');
+  assert.equal(e.defaultPrevented, true);
+  assert.equal(at(), 1);
+  doc.key('Tab', false, true);
+  assert.equal(at(), 0);
+  doc.key('Tab', false, true); // מהראשון אחורה → לאחרון
+  assert.equal(at(), 3);
+  doc.key('Tab'); // מהאחרון קדימה → לראשון
+  assert.equal(at(), 0);
+  btns[1].disabled = true; // כפתור כבוי לא מקבל פוקוס
+  doc.key('Tab');
+  assert.equal(at(), 2);
+  outside.focus();
+  doc.key('Tab');
+  assert.equal(at(), 0);
+  e = doc.key('Tab', true); // שכבה מעל (התצוגה המקדימה) כבר טיפלה
+  assert.equal(at(), 0);
+});
+
+test('trapTab: keeps Tab inside any modal box (the preview over the drawer) and marks it handled', () => {
+  const { doc, El } = fakeDom();
+  const ctx = load({ document: doc });
+  const box = new El('div');
+  const one = box.appendChild(new El('button')), two = box.appendChild(new El('button'));
+  box.appendChild(new El('span'));
+  doc.body.appendChild(box);
+  const page = doc.body.appendChild(new El('button'));
+  two.focus();
+  const e = { key: 'Tab', shiftKey: false, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  ctx.window.BuildJobs.trapTab(box, e);
+  assert.equal(doc.activeElement === one, true);
+  assert.equal(e.defaultPrevented, true);
+  page.focus();
+  const other = { key: 'a', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  ctx.window.BuildJobs.trapTab(box, other); // לא Tab: לא נוגע
+  assert.equal(doc.activeElement === page, true);
+  assert.equal(other.defaultPrevented, false);
 });
 
 test('DOM: drawer is labelled by its title, focus moves in and back, Esc handled above it does not close it', async () => {

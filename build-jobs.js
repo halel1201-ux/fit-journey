@@ -9,6 +9,8 @@
 
   const KIND = { plan: 'תוכנית', nutrition: 'תפריט' };
   const ERR_START = 'לא הצלחתי להתחיל את הבנייה — נסה שוב';
+  // finish_build בלי תשובה (רשת): עוד שני ניסיונות, אחרי ההמתנות האלה. 3 בסך הכל
+  const FINISH_RETRY_MS = [500, 1500];
 
   const busyMsg = (n, premium) =>
     `אתה בונה עכשיו ל-${n} מתאמנים. כשאחת תסתיים אפשר להתחיל עוד אחת.` +
@@ -21,12 +23,16 @@
   function create(opts) {
     const rpc = opts.rpc;
     const isPremium = opts.isPremium || (() => false);
+    const sleep = opts.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
     const listeners = new Set();
     let jobs = [];
     let lastLimit = null; // ה-limit האחרון ש-start_build החזיר
     // בניות שיצאו מהרשימה כאן כי נסגרו (סיום, טיוטה שנטענה / נזרקה, נעלמה מהשרת).
     // סגירה בשרת סופית: תמונה של my_builds שיצאה לפני הסגירה לא מחזירה אותן
     const closed = new Set();
+    // בניות שה-finish שלהן לא קיבל תשובה: המאמן כבר שמע מה קרה, ולכן כשהן פגות
+    // בשרת reconcile לא מחזיר אותן ל"נקטעה כי הדף נסגר"
+    const quiet = new Set();
 
     function nameOf(email) {
       let n = '';
@@ -118,12 +124,30 @@
         emit();
       },
 
-      // outcome: 'ready' | 'applied' | 'failed'. גם כשהשרת אומר closed או לא עונה,
-      // הבנייה יוצאת מ"רצות" כאן, כדי שלא יישאר בפס ⏳ שאף אחד לא יסגור
+      // outcome: 'ready' | 'applied' | 'failed'. finish_build בטוחה לחזרה, ולכן בלי
+      // תשובה (רשת) מנסים שוב: עד 3 ניסיונות, אחרי 0.5 ו-1.5 שניות. עד שיש תשובה
+      // הבנייה נשארת רצה ושל הדף (own), ו-reconcile לא נוגע בה.
+      // ניסיון חוזר שעונה closed עם הסטטוס שביקשנו: הניסיון הקודם עבר ורק התשובה
+      // שלו אבדה — ok. תשובה (גם closed): הבנייה יוצאת מ"רצות" כאן, כדי שלא יישאר
+      // בפס ⏳ שאף אחד לא יסגור.
+      // בלי תשובה אחרי כל הניסיונות הדף לא יודע מה בשרת: הבנייה יוצאת מהרשימה בלי
+      // להיחשב סגורה ובלי טיוטה מקומית, ו-reconcile / load מראים את מה שבשרת (רצה,
+      // או טיוטה שבכל זאת נשמרה). מחזירה { ok:false, reason:'error' }
       async finish(id, outcome, result, note) {
-        const d = await call('finish_build', { p_id: id, p_outcome: outcome,
-          p_result: result == null ? null : result, p_note: note == null ? null : note });
+        const args = { p_id: id, p_outcome: outcome,
+          p_result: result == null ? null : result, p_note: note == null ? null : note };
+        let d = null;
+        for (let i = 0; !d && i <= FINISH_RETRY_MS.length; i++) {
+          if (i) await sleep(FINISH_RETRY_MS[i - 1]);
+          d = await call('finish_build', args);
+          if (d && i && !d.ok && d.reason === 'closed' && d.status === outcome) d = Object.assign({}, d, { ok: true });
+        }
         const j = find(id);
+        if (!d) {
+          quiet.add(id);
+          if (j) { jobs = jobs.filter((x) => x !== j); emit(); }
+          return { ok: false, reason: 'error' };
+        }
         if (j) {
           j.status = (d && d.status) || outcome;
           if (outcome === 'ready') j.result = result == null ? null : result;
@@ -134,15 +158,20 @@
           drop((x) => !live(x));
           emit();
         }
-        return d || { ok: false };
+        return d;
       },
 
       // outcome: 'applied' (נטענה לעורך) | 'discarded' (נזרקה).
-      // נכשל (שגיאה, או ok:false שאינו not_found): הטיוטה נשארת, בלי onChange,
-      // והתשובה חוזרת כדי ש-coach.html יציג טוסט. not_found = כבר אין מה לסגור, יוצאת.
+      // נכשל (שגיאה, או ok:false אחר): הטיוטה נשארת, בלי onChange, והתשובה חוזרת
+      // כדי ש-coach.html יציג טוסט. כבר אין מה לסגור — not_found, או not_ready של
+      // טיוטה שכבר נסגרה במקום אחר (נטענה / נזרקה / פגה בלשונית אחרת) — יוצאת,
+      // ולמתקשר שתיהן not_found, בלי טוסט שגיאה.
       async resolve(id, outcome) {
-        const d = await call('resolve_build', { p_id: id, p_outcome: outcome });
+        let d = await call('resolve_build', { p_id: id, p_outcome: outcome });
         if (!d) return { ok: false, reason: 'error' };
+        if (!d.ok && d.reason === 'not_ready' && d.status && d.status !== 'running') {
+          d = Object.assign({}, d, { reason: 'not_found' });
+        }
         if (!d.ok && d.reason !== 'not_found') return d;
         closed.add(id);
         if (drop((x) => x.id === id)) emit();
@@ -173,8 +202,8 @@
       // את הטיוטה, ומה שכבר לא בשרת (נסגרה, נטענה, נזרקה) יוצאת. בבנייה שהדף מריץ לא
       // נוגעים: own שעוד רצה (מ-start ועד שתשובת finish הגיעה — גם אם השרת כבר סגר
       // אותה עצלות, finish_build מקבל אותה ומסמן אותה כנראתה), או isMine(id). מחזיר את
-      // הבניות שנקטעו (expired) שאינן של הדף ולא נסגרו כאן, לטוסט כמו load(). אפשר
-      // לקרוא שוב ושוב, ובניגוד ל-load() בלי להחליף את הרשימה.
+      // הבניות שנקטעו (expired) שאינן של הדף, לא נסגרו כאן ולא דווחו כבר (quiet), לטוסט
+      // כמו load(). אפשר לקרוא שוב ושוב, ובניגוד ל-load() בלי להחליף את הרשימה.
       async reconcile(isMine) {
         const mine = (id) => {
           const j = find(id);
@@ -190,7 +219,7 @@
           if (mine(r.id) || closed.has(r.id)) return;
           const j = find(r.id);
           if (r.status === 'expired') {
-            expired.push(fromRow(r)); // עותק: הטוסט, לא הרשימה
+            if (!quiet.has(r.id)) expired.push(fromRow(r)); // עותק: הטוסט, לא הרשימה
             if (j) changed = drop((x) => x === j) || changed;
             return;
           }
@@ -302,8 +331,25 @@
   const shown = (e) => !!e && typeof e.focus === 'function' && e.isConnected !== false && !e.hidden &&
     (typeof e.getClientRects !== 'function' || e.getClientRects().length > 0);
 
+  // Tab / Shift+Tab בתוך שכבה מודלית (aria-modal): הפוקוס עובר במעגל בין מה שאפשר
+  // להגיע אליו בתוכה ולא בורח לדף שמתחת. כל Tab מטופל כאן (preventDefault), כך
+  // ששכבה שמתחתיה — המגירה, כשהתצוגה המקדימה פתוחה מעליה — רואה defaultPrevented
+  // ולא נוגעת. פוקוס שנמצא מחוץ לשכבה חוזר לתחילתה (או לסופה ב-Shift+Tab)
+  const FOCUSABLE = 'button,[href],input,select,textarea,[tabindex]';
+  function trapTab(box, e) {
+    if (e.key !== 'Tab' || e.defaultPrevented) return;
+    e.preventDefault();
+    const list = Array.from(box.querySelectorAll(FOCUSABLE))
+      .filter((x) => !x.disabled && x.getAttribute('tabindex') !== '-1' && shown(x));
+    if (!list.length) return;
+    const n = list.length;
+    const i = list.indexOf(document.activeElement);
+    const next = i < 0 ? (e.shiftKey ? n - 1 : 0) : (i + (e.shiftKey ? n - 1 : 1)) % n;
+    list[next].focus({ preventScroll: true });
+  }
+
   // מגירה: גיליון תחתון בטלפון, מגירת צד מ-768px. נסגרת בהקשה בחוץ, ב-✕ וב-Esc,
-  // ולבד כשאין יותר בניות להציג. הפוקוס נכנס ל-✕, ובסגירה חוזר ל-opts.returnFocus
+  // ולבד כשאין יותר בניות להציג. Tab נשאר בתוכה (trapTab). הפוקוס נכנס ל-✕, ובסגירה חוזר ל-opts.returnFocus
   // (הפס) או למה שהיה בפוקוס; אם הוא כבר לא על המסך — ל-opts.fallbackFocus (אלמנט
   // או פונקציה). Esc ששכבה מעליה כבר טיפלה בו (preventDefault, למשל התצוגה
   // המקדימה של opts.onPreview) לא סוגר אותה. מחזירה close.
@@ -402,7 +448,10 @@
       });
     }
 
-    const onKey = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) close(); };
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) close();
+      else trapTab(dr, e);
+    };
     function close() {
       if (closeOpen !== close) return;
       closeOpen = null;
@@ -426,5 +475,5 @@
     return close;
   }
 
-  root.BuildJobs = { create, mountBar, openDrawer };
+  root.BuildJobs = { create, mountBar, openDrawer, trapTab };
 })();
