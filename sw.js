@@ -18,6 +18,7 @@ const STATIC = [
   './android-badge.svg',
   './terms-freelancer.html',
   './freelancer-terms.js',
+  './input-clean.js',        // ניקוי מייל וטלפון מודבקים — נטען במאמן, באדמין ובהתחברות
   './plan-prompt.js',
   './nutrition-editor.js',   // עורך התזונה המשותף — נטען בכל אחד משני הפאנלים
   './macro-choice.js',       // בחירת מקור לכל מאקרו — נטען במאמן, באדמין ובמתאמן

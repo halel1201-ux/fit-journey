@@ -569,6 +569,7 @@
 </div>
 
 <!-- עורך התזונה משותף עם פאנל המאמן: כל פיצ׳ר שנוסף שם מופיע גם כאן. -->
+<script src="input-clean.js"></script>  <!-- ניקוי מייל וטלפון מודבקים (סימנים נסתרים, ‎+972) -->
 <script src="plan-prompt.js"></script>
 <script src="macro-choice.js"></script>  <!-- בחירת מקור לכל מאקרו — הליבה המשותפת -->
 <script src="nutrition-editor.js"></script>
@@ -2926,7 +2927,7 @@
             </label>
             <input id="e-email" type="email" value="${esc(client.email)}" style="direction:ltr;text-align:right;"/>
           </div>
-          <div class="f-group"><label>טלפון (סיסמה)</label><input id="e-phone" value="${esc(client.phone||'')}" placeholder="050-0000000 או סיסמה חופשית" type="text" style="direction:ltr;text-align:right;"/></div>
+          <div class="f-group"><label>טלפון (סיסמה)</label><input id="e-phone" data-clean="phone" value="${esc(client.phone||'')}" placeholder="050-0000000 או סיסמה חופשית" type="text" style="direction:ltr;text-align:right;"/></div>
           <div class="f-group"><label>מאמן אחראי</label>
             <select id="e-coach">
               <option value="">— ללא מאמן —</option>
@@ -3793,9 +3794,12 @@ ${hasFile ? '' : `4. התאם כמויות וערכים מדויקים למשק�
     const raw = document.getElementById('e-phone').value.trim();
     const email = activeEmail;
     if (!raw) { toast('יש להזין טלפון או סיסמה בשדה', 'err'); return; }
-    // טלפון → ספרות בלבד · ערך אחר (אותיות/סימנים) → סיסמה חופשית כמו שהיא
-    const digitsOnly = /^[\d\s()+-]+$/.test(raw);
-    const password = digitsOnly ? raw.replace(/\D/g, '') : raw;
+    /* טלפון → ספרות בלבד (‎+972 50… → 050…) · ערך אחר (אותיות/סימנים) → סיסמה
+       חופשית, בלי תווים נסתרים. טלפון מוואטסאפ הגיע עם סימני כיוון נסתרים
+       ונשמר כסיסמה שהמתאמן לא יכול להקליד (input-clean.js). */
+    const C = window.fjClean;
+    const digitsOnly = C ? C.isPhoneLike(raw) : /^[\d\s()+-]+$/.test(raw);
+    const password = C ? C.phone(raw) : (digitsOnly ? raw.replace(/\D/g, '') : raw);
     if (password.length < 6) {
       toast(digitsOnly ? 'מספר טלפון קצר מדי (מינימום 6 ספרות)' : 'סיסמה קצרה מדי (מינימום 6 תווים)', 'err');
       return;
