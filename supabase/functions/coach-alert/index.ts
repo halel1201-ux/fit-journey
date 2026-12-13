@@ -15,8 +15,35 @@ const ANON_KEY       = 'sb_publishable_k3M7SfBeiBGs3rTKewBzWQ_7RHRskB9'
 const ONESIGNAL_APP_ID = 'fe16a494-b8de-47e9-8a29-de052e048ec8'
 const ONESIGNAL_REST   = Deno.env.get('ONESIGNAL_REST_KEY') || ''   // ב-Secrets בלבד — היה קשיח בריפו ציבורי
 const ADMIN_EMAIL    = 'halel1201@gmail.com'
+const PUSH_ACCOUNTS  = [ADMIN_EMAIL, 'halelsheli@gmail.com']   // הפעמון נשאר אצל ADMIN_EMAIL
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } })
+
+/* ── פוש לכל המכשירים (push_devices, מ-13/12/2026) — זהה לשאר הפונקציות ──
+   על שגיאה (הטבלה חסרה) נופלים ל-push_tokens; על תוצאה ריקה לא נופלים. */
+// deno-lint-ignore no-explicit-any
+async function deviceIds(db: any, emails: string[]): Promise<string[]> {
+  const list = [...new Set(emails.filter(Boolean))]
+  if (!list.length) return []
+  const d = await db.from('push_devices').select('onesignal_player_id').in('user_email', list)
+  const rows = d.error
+    ? (await db.from('push_tokens').select('onesignal_player_id').in('user_email', list)).data
+    : d.data
+  return [...new Set((rows ?? []).map((r: { onesignal_player_id?: string }) => r.onesignal_player_id).filter(Boolean))] as string[]
+}
+/* OneSignal מחזיר 200 גם כשאף מכשיר לא מנוי (id ריק). מזהים שהוא מסמן כלא קיימים יוצאים מהרשימה. */
+// deno-lint-ignore no-explicit-any
+async function osDelivered(db: any, res: Response, tag: string): Promise<boolean> {
+  // deno-lint-ignore no-explicit-any
+  let j: any = null
+  try { j = await res.json() } catch { /* גוף ריק */ }
+  const bad = j?.errors?.invalid_player_ids
+  if (Array.isArray(bad) && bad.length) {
+    await db.from('push_devices').delete().in('onesignal_player_id', bad.slice(0, 200)).then(() => {}, () => {})
+  }
+  if (!res.ok || !j?.id) console.error(`${tag}: פוש לא נמסר`, res.status, JSON.stringify(j ?? '').slice(0, 300))
+  return res.ok && !!j?.id
+}
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -80,20 +107,21 @@ Deno.serve(async (req) => {
       data: { kind: 'coach_activity_alert', event, label, meta, coach_role: role },
     })
 
-    // 3. push to admin
+    // 3. push to admin — לכל המכשירים של שני החשבונות של הלל (כמו coaching-lead)
     try {
-      const { data: tok } = await admin.from('push_tokens').select('onesignal_player_id').eq('user_email', ADMIN_EMAIL).maybeSingle()
-      if (tok?.onesignal_player_id) {
-        await fetch('https://onesignal.com/api/v1/notifications', {
+      const ids = await deviceIds(admin, PUSH_ACCOUNTS)
+      if (ids.length) {
+        const r = await fetch('https://onesignal.com/api/v1/notifications', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Key ${ONESIGNAL_REST}` },
           body: JSON.stringify({
             app_id: ONESIGNAL_APP_ID,
-            include_subscription_ids: [tok.onesignal_player_id],
+            include_subscription_ids: ids,
             headings: { he: `🛡️ התראת פעילות — ${coachName}`, en: 'Activity alert' },
             contents: { he: label, en: label },
           }),
         })
+        await osDelivered(admin, r, 'coach-alert')
       }
     } catch (_) { /* push is best-effort */ }
 
