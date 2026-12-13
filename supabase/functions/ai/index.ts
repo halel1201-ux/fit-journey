@@ -12,7 +12,7 @@ const ANON_KEY      = 'sb_publishable_k3M7SfBeiBGs3rTKewBzWQ_7RHRskB9' // publis
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-fj-build',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
@@ -27,6 +27,17 @@ Deno.serve(async (req) => {
     const { data: { user }, error } = await sb.auth.getUser(token)
     if (error || !user) return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401, headers: { ...cors, 'content-type': 'application/json' } })
 
+    // x-fj-build: this call belongs to a coach build job (table ai_builds). Without the header nothing changes.
+    // touch_build/mark_build_call_ok run as the caller (their JWT), so they only touch the caller's own job.
+    const buildId = req.headers.get('x-fj-build') || ''
+    let ub = null // user-scoped client; TS infers its type from the createClient() below
+    if (buildId) {
+      ub = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: 'Bearer ' + token } } })
+      let alive = false
+      try { alive = (await ub.rpc('touch_build', { p_id: buildId })).data === true } catch (_) { alive = false }
+      if (!alive) return new Response(JSON.stringify({ error: 'build_expired' }), { status: 409, headers: { ...cors, 'content-type': 'application/json' } })
+    }
+
     const body = await req.text()
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -34,6 +45,9 @@ Deno.serve(async (req) => {
       body,
     })
     const text = await res.text()
+    if (buildId && res.ok && ub) {
+      try { await ub.rpc('mark_build_call_ok', { p_id: buildId }) } catch (_) { /* best effort, never fails the AI call */ }
+    }
     return new Response(text, { status: res.status, headers: { ...cors, 'content-type': 'application/json' } })
   } catch (e) {
     return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: { ...cors, 'content-type': 'application/json' } })
