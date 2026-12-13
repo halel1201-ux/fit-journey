@@ -1,0 +1,394 @@
+// בדיקות ל-build-jobs.js: טעינה ב-vm עם window מדומה, rpc מזויף, בלי תלויות.
+// הקוד רץ ב-realm אחר (vm), לכן משווים שדות פשוטים ולא deepStrictEqual על אובייקטים שלו.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+
+const code = readFileSync(new URL('../build-jobs.js', import.meta.url), 'utf8');
+
+function load(extra = {}) {
+  const ctx = vm.createContext({ window: {}, console, ...extra });
+  vm.runInContext(code, ctx, { filename: 'build-jobs.js' });
+  return ctx;
+}
+
+const NAMES = { 'a@test.local': 'דני', 'b@test.local': 'רוני', 'c@test.local': 'מיכל' };
+
+function setup({ premium = false, handlers = {}, ctx } = {}) {
+  ctx = ctx || load();
+  const BJ = ctx.window.BuildJobs;
+  const calls = [];
+  let n = 0;
+  const h = {
+    start_build: () => ({ data: { ok: true, build_id: 'b' + (++n), balance: 900, limit: premium ? 5 : 2, active: 1 }, error: null }),
+    finish_build: (a) => ({ data: { ok: true, status: a.p_outcome }, error: null }),
+    resolve_build: (a) => ({ data: { ok: true, status: a.p_outcome }, error: null }),
+    my_builds: () => ({ data: [], error: null }),
+    ...handlers,
+  };
+  const rpc = async (name, args) => { calls.push({ name, args }); return h[name](args); };
+  let changes = 0;
+  const reg = BJ.create({
+    rpc,
+    isPremium: () => premium,
+    nameOf: (e) => NAMES[e] || e,
+    onChange: () => { changes++; },
+  });
+  return { BJ, reg, calls, changes: () => changes, ctx };
+}
+
+const busy = (limit, active) => () => ({ data: { ok: false, reason: 'busy', limit, active }, error: null });
+
+test('loads without document and exposes BuildJobs', () => {
+  const ctx = load();
+  assert.equal(typeof ctx.window.BuildJobs, 'object');
+  assert.equal(typeof ctx.window.BuildJobs.create, 'function');
+  assert.equal(typeof ctx.window.BuildJobs.mountBar, 'function');
+  assert.equal(typeof ctx.window.BuildJobs.openDrawer, 'function');
+});
+
+test('start ok: one running job, one slot used, rpc args, default progress, onChange once', async () => {
+  const { reg, calls, changes } = setup();
+  const r = await reg.start('a@test.local', 'plan', 'תוכנית אימונים');
+  assert.equal(r.ok, true);
+  assert.equal(reg.running().length, 1);
+  assert.equal(reg.slots().used, 1);
+  assert.equal(changes(), 1);
+  assert.equal(calls[0].name, 'start_build');
+  assert.equal(calls[0].args.p_client, 'a@test.local');
+  assert.equal(calls[0].args.p_kind, 'plan');
+  assert.equal(calls[0].args.p_label, 'תוכנית אימונים');
+  const job = r.job;
+  assert.equal(job.id, 'b1');
+  assert.equal(job.clientEmail, 'a@test.local');
+  assert.equal(job.kind, 'plan');
+  assert.equal(job.status, 'running');
+  assert.equal(job.progress, 'בונה תוכנית לדני…');
+  assert.equal(Object.prototype.toString.call(job.startedAt), '[object Date]');
+});
+
+test('start nutrition: default progress text', async () => {
+  const { reg } = setup();
+  const r = await reg.start('b@test.local', 'nutrition', 'תפריט');
+  assert.equal(r.job.progress, 'בונה תפריט לרוני…');
+});
+
+test('busy, not premium: two lines, n = active from the server', async () => {
+  const { reg, changes } = setup({ handlers: { start_build: busy(2, 2) } });
+  const r = await reg.start('c@test.local', 'plan', 'תוכנית');
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'busy');
+  assert.equal(r.message, 'אתה בונה עכשיו ל-2 מתאמנים. כשאחת תסתיים אפשר להתחיל עוד אחת.\nבפרימיום אפשר 5 במקביל.');
+  assert.equal(reg.running().length, 0);
+  assert.equal(changes(), 0);
+});
+
+test('busy, premium: no second line', async () => {
+  const { reg } = setup({ premium: true, handlers: { start_build: busy(5, 5) } });
+  const r = await reg.start('c@test.local', 'plan', 'תוכנית');
+  assert.equal(r.message, 'אתה בונה עכשיו ל-5 מתאמנים. כשאחת תסתיים אפשר להתחיל עוד אחת.');
+});
+
+test('duplicate: message uses nameOf', async () => {
+  const { reg } = setup({ handlers: { start_build: () => ({ data: { ok: false, reason: 'duplicate', limit: 2, active: 1 }, error: null }) } });
+  const r = await reg.start('a@test.local', 'plan', 'תוכנית');
+  assert.equal(r.reason, 'duplicate');
+  assert.equal(r.message, 'כבר נבנה כאן משהו לדני — חכה שיסתיים');
+});
+
+test('insufficient and forbidden messages', async () => {
+  const ins = setup({ handlers: { start_build: () => ({ data: { ok: false, reason: 'insufficient', limit: 2, active: 0, balance: 40 }, error: null }) } });
+  const r1 = await ins.reg.start('a@test.local', 'nutrition', 'תפריט');
+  assert.equal(r1.reason, 'insufficient');
+  assert.equal(r1.message, 'אין מספיק טוקנים לבניית תפריט');
+  const fb = setup({ handlers: { start_build: () => ({ data: { ok: false, reason: 'forbidden', limit: 2, active: 0 }, error: null }) } });
+  const r2 = await fb.reg.start('a@test.local', 'plan', 'תוכנית');
+  assert.equal(r2.reason, 'forbidden');
+  assert.equal(r2.message, 'אין לך גישה למתאמן הזה');
+});
+
+test('rpc error or throw: reason error with the retry message', async () => {
+  const MSG = 'לא הצלחתי להתחיל את הבנייה — נסה שוב';
+  const e1 = setup({ handlers: { start_build: () => ({ data: null, error: { message: 'boom' } }) } });
+  const r1 = await e1.reg.start('a@test.local', 'plan', 'תוכנית');
+  assert.equal(r1.ok, false);
+  assert.equal(r1.reason, 'error');
+  assert.equal(r1.message, MSG);
+  const e2 = setup({ handlers: { start_build: () => { throw new Error('offline'); } } });
+  const r2 = await e2.reg.start('a@test.local', 'plan', 'תוכנית');
+  assert.equal(r2.reason, 'error');
+  assert.equal(r2.message, MSG);
+  assert.equal(e2.reg.running().length, 0);
+});
+
+test('plan + nutrition for the same trainee take one slot', async () => {
+  const { reg } = setup({ premium: true });
+  await reg.start('a@test.local', 'plan', 'תוכנית');
+  await reg.start('a@test.local', 'nutrition', 'תפריט');
+  assert.equal(reg.running().length, 2);
+  assert.equal(reg.slots().used, 1);
+  await reg.start('b@test.local', 'plan', 'תוכנית');
+  assert.equal(reg.slots().used, 2);
+});
+
+test('isBusy and forClient', async () => {
+  const { reg } = setup();
+  await reg.start('a@test.local', 'plan', 'תוכנית');
+  assert.equal(reg.isBusy('a@test.local', 'plan'), true);
+  assert.equal(reg.isBusy('a@test.local', 'nutrition'), false);
+  assert.equal(reg.isBusy('b@test.local', 'plan'), false);
+  assert.equal(reg.forClient('a@test.local').length, 1);
+  assert.equal(reg.forClient('b@test.local').length, 0);
+});
+
+test('slots().limit: fallback by premium, then the last limit from start_build', async () => {
+  assert.equal(setup().reg.slots().limit, 2);
+  assert.equal(setup({ premium: true }).reg.slots().limit, 5);
+  const s = setup({ handlers: { start_build: () => ({ data: { ok: true, build_id: 'x', balance: 1, limit: 5, active: 1 }, error: null }) } });
+  await s.reg.start('a@test.local', 'plan', 'תוכנית');
+  assert.equal(s.reg.slots().limit, 5);
+});
+
+test('a failed start that changes the limit notifies once', async () => {
+  const { reg, changes } = setup({ handlers: { start_build: busy(5, 5) } });
+  await reg.start('a@test.local', 'plan', 'תוכנית');
+  assert.equal(reg.slots().limit, 5);
+  assert.equal(changes(), 1);
+});
+
+test('finish failed: status failed, leaves running(), onChange once, returns server data', async () => {
+  const { reg, calls, changes } = setup({
+    handlers: { finish_build: () => ({ data: { ok: true, status: 'failed', refunded: 100, balance: 1000 }, error: null }) },
+  });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  const before = changes();
+  const r = await reg.finish(job.id, 'failed', null, 'timeout');
+  assert.equal(job.status, 'failed');
+  assert.equal(reg.running().length, 0);
+  assert.equal(reg.list().length, 0);
+  assert.equal(changes() - before, 1);
+  assert.equal(r.ok, true);
+  assert.equal(r.refunded, 100);
+  assert.equal(r.balance, 1000);
+  const fc = calls.find((c) => c.name === 'finish_build');
+  assert.equal(fc.args.p_id, job.id);
+  assert.equal(fc.args.p_outcome, 'failed');
+  assert.equal(fc.args.p_note, 'timeout');
+});
+
+test('finish applied: leaves the list', async () => {
+  const { reg } = setup();
+  const { job } = await reg.start('a@test.local', 'nutrition', 'תפריט');
+  await reg.finish(job.id, 'applied');
+  assert.equal(job.status, 'applied');
+  assert.equal(reg.list().length, 0);
+});
+
+test('finish ready: stays in the list with its result, replaces an older draft of the same kind', async () => {
+  const { reg, calls } = setup();
+  const a = (await reg.start('a@test.local', 'plan', 'תוכנית')).job;
+  await reg.finish(a.id, 'ready', { days: [1] });
+  const b = (await reg.start('a@test.local', 'plan', 'תוכנית')).job;
+  await reg.finish(b.id, 'ready', { days: [2] });
+  assert.equal(reg.running().length, 0);
+  assert.equal(reg.list().length, 1);
+  assert.equal(reg.list()[0].id, b.id);
+  assert.equal(b.status, 'ready');
+  assert.equal(b.result.days[0], 2);
+  assert.equal(calls.filter((c) => c.name === 'finish_build')[1].args.p_result.days[0], 2);
+});
+
+test('finish closed: takes the server status (no ghost running job)', async () => {
+  const { reg } = setup({
+    handlers: { finish_build: () => ({ data: { ok: false, reason: 'closed', status: 'expired', already_refunded: true }, error: null }) },
+  });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  const r = await reg.finish(job.id, 'failed');
+  assert.equal(r.ok, false);
+  assert.equal(job.status, 'expired');
+  assert.equal(reg.running().length, 0);
+});
+
+test('finish transport error: returns ok:false, job still leaves running()', async () => {
+  const { reg, changes } = setup({ handlers: { finish_build: () => ({ data: null, error: { message: 'net' } }) } });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  const before = changes();
+  const r = await reg.finish(job.id, 'failed');
+  assert.equal(r.ok, false);
+  assert.equal(reg.running().length, 0);
+  assert.equal(changes() - before, 1);
+});
+
+test('resolve: calls resolve_build, removes the job, onChange once', async () => {
+  const { reg, calls, changes } = setup();
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  await reg.finish(job.id, 'ready', { days: [] });
+  const before = changes();
+  await reg.resolve(job.id, 'discarded');
+  assert.equal(reg.list().length, 0);
+  assert.equal(changes() - before, 1);
+  const rc = calls.find((c) => c.name === 'resolve_build');
+  assert.equal(rc.args.p_id, job.id);
+  assert.equal(rc.args.p_outcome, 'discarded');
+});
+
+test('setProgress: updates text, onChange once', async () => {
+  const { reg, changes } = setup();
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  const before = changes();
+  reg.setProgress(job.id, 'יום 2 מתוך 4…');
+  assert.equal(job.progress, 'יום 2 מתוך 4…');
+  assert.equal(changes() - before, 1);
+});
+
+test('load: maps rows, keeps running + ready, returns expired, onChange once', async () => {
+  const rows = [
+    { id: 'r1', client_email: 'a@test.local', kind: 'plan', status: 'running', started_at: '2026-12-13T10:00:00Z', finished_at: null, result: null, note: null, refunded: false },
+    { id: 'r2', client_email: 'b@test.local', kind: 'nutrition', status: 'ready', started_at: '2026-12-13T09:00:00Z', finished_at: '2026-12-13T09:03:00Z', result: { meals: ['א'] }, note: null, refunded: false },
+    { id: 'r3', client_email: 'c@test.local', kind: 'plan', status: 'expired', started_at: '2026-12-13T08:00:00Z', finished_at: null, result: null, note: null, refunded: true },
+  ];
+  const { reg, calls, changes } = setup({ handlers: { my_builds: () => ({ data: rows, error: null }) } });
+  const expired = await reg.load();
+  assert.equal(calls[0].name, 'my_builds');
+  assert.equal(changes(), 1);
+  assert.equal(expired.length, 1);
+  assert.equal(expired[0].id, 'r3');
+  assert.equal(expired[0].clientEmail, 'c@test.local');
+  assert.equal(expired[0].status, 'expired');
+  assert.equal(expired[0].refunded, true);
+  assert.equal(reg.list().length, 2);
+  assert.equal(reg.running().length, 1);
+  const r1 = reg.forClient('a@test.local')[0];
+  assert.equal(r1.id, 'r1');
+  assert.equal(r1.kind, 'plan');
+  assert.equal(r1.status, 'running');
+  assert.equal(r1.startedAt.getTime(), Date.parse('2026-12-13T10:00:00Z'));
+  const r2 = reg.forClient('b@test.local')[0];
+  assert.equal(r2.status, 'ready');
+  assert.equal(r2.result.meals[0], 'א');
+  assert.equal(reg.isBusy('a@test.local', 'plan'), true);
+});
+
+test('load keeps the same job object for a build this page started', async () => {
+  let rows = [];
+  const { reg } = setup({ handlers: { my_builds: () => ({ data: rows, error: null }) } });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  reg.setProgress(job.id, 'שלב 3');
+  rows = [{ id: job.id, client_email: 'a@test.local', kind: 'plan', status: 'running', started_at: '2026-12-13T10:00:00Z', finished_at: null, result: null, note: null, refunded: false }];
+  await reg.load();
+  assert.equal(reg.list().length, 1);
+  assert.equal(reg.list()[0] === job, true);
+  assert.equal(job.progress, 'שלב 3');
+});
+
+test('load error: returns [] and leaves the list alone', async () => {
+  const { reg } = setup({ handlers: { my_builds: () => ({ data: null, error: { message: 'x' } }) } });
+  await reg.start('a@test.local', 'plan', 'תוכנית');
+  const expired = await reg.load();
+  assert.equal(expired.length, 0);
+  assert.equal(reg.list().length, 1);
+});
+
+test('listeners: several coexist, each fires once per mutation, unsubscribe works', async () => {
+  const { reg, changes } = setup();
+  let a = 0, b = 0;
+  reg.subscribe(() => { a++; });
+  const offB = reg.subscribe(() => { b++; });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  assert.deepEqual([changes(), a, b], [1, 1, 1]);
+  offB();
+  reg.setProgress(job.id, 'x');
+  assert.deepEqual([changes(), a, b], [2, 2, 1]);
+});
+
+// ── DOM: בדיקת עשן עם document מדומה וקטן ──
+function fakeDom() {
+  class El {
+    constructor(tag) { this.tagName = tag.toUpperCase(); this.children = []; this.parent = null; this.attrs = {}; this.listeners = {}; this.hidden = false; this.className = ''; this.disabled = false; this._text = ''; }
+    appendChild(c) { c.parent = this; this.children.push(c); return c; }
+    remove() { if (this.parent) { this.parent.children = this.parent.children.filter((x) => x !== this); this.parent = null; } }
+    setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); }
+    addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
+    removeEventListener(t, fn) { this.listeners[t] = (this.listeners[t] || []).filter((f) => f !== fn); }
+    get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
+    set textContent(v) { this.children = []; this._text = String(v); }
+    click() { (this.listeners.click || []).forEach((fn) => fn({ target: this, stopPropagation() {} })); }
+    all() { return [this, ...this.children.flatMap((c) => c.all())]; }
+  }
+  const head = new El('head'), body = new El('body');
+  const doc = {
+    head, body, listeners: {},
+    createElement: (t) => new El(t),
+    getElementById: (id) => [...head.all(), ...body.all()].find((e) => e.id === id) || null,
+    addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
+    removeEventListener(t, fn) { this.listeners[t] = (this.listeners[t] || []).filter((f) => f !== fn); },
+  };
+  return { doc, El };
+}
+
+test('DOM smoke: bar hides when empty, shows used/limit and items, click opens', async () => {
+  const { doc, El } = fakeDom();
+  const ctx = load({ document: doc });
+  const { BJ, reg } = setup({ ctx });
+  const bar = new El('div');
+  let opened = 0;
+  BJ.mountBar(reg, bar, { onOpen: () => { opened++; } });
+  assert.equal(bar.hidden, true);
+  assert.equal(doc.head.children.length, 1); // CSS נכנס פעם אחת
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  assert.equal(bar.hidden, false);
+  assert.match(bar.textContent, /בניות 1\/2/);
+  assert.match(bar.textContent, /⏳ דני/);
+  await reg.finish(job.id, 'ready', { days: [] });
+  assert.match(bar.textContent, /✓ דני/);
+  bar.click();
+  assert.equal(opened, 1);
+  BJ.mountBar(reg, new El('div'), {});
+  assert.equal(doc.head.children.length, 1);
+});
+
+test('DOM smoke: drawer rows and buttons call back; discard resolves; outside tap closes', async () => {
+  const { doc } = fakeDom();
+  const ctx = load({ document: doc });
+  const { BJ, reg, calls } = setup({ ctx, premium: true });
+  const a = (await reg.start('a@test.local', 'plan', 'תוכנית')).job;
+  const b = (await reg.start('b@test.local', 'nutrition', 'תפריט')).job;
+  await reg.finish(b.id, 'ready', { meals: [] });
+  const seen = [];
+  BJ.openDrawer(reg, { premium: true, onOpenCard: (j) => seen.push(['card', j.id]), onPreview: (j) => seen.push(['preview', j.id]) });
+  const ov = doc.body.children[0];
+  const btns = ov.all().filter((e) => e.tagName === 'BUTTON');
+  const label = (t) => btns.filter((x) => x.textContent === t);
+  assert.equal(label('פתח בכרטיס').length, 2);
+  assert.equal(label('הצג').length, 1);
+  assert.equal(label('זרוק').length, 1);
+  assert.match(ov.textContent, /דני/);
+  assert.match(ov.textContent, /תוכנית/);
+  assert.match(ov.textContent, /תפריט/);
+  label('הצג')[0].click();
+  assert.deepEqual(seen[0], ['preview', b.id]);
+  label('זרוק')[0].click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls.some((c) => c.name === 'resolve_build' && c.args.p_id === b.id), true);
+  assert.equal(reg.list().length, 1);
+  ov.click(); // הקשה בחוץ
+  assert.equal(doc.body.children.length, 0);
+  assert.equal(a.status, 'running');
+});
+
+test('DOM smoke: no preview button without premium', async () => {
+  const { doc } = fakeDom();
+  const ctx = load({ document: doc });
+  const { BJ, reg } = setup({ ctx });
+  const b = (await reg.start('b@test.local', 'nutrition', 'תפריט')).job;
+  await reg.finish(b.id, 'ready', { meals: [] });
+  const seen = [];
+  BJ.openDrawer(reg, { premium: false, onOpenCard: (j) => seen.push(j.id), onPreview: () => {} });
+  const ov = doc.body.children[0];
+  const btns = ov.all().filter((e) => e.tagName === 'BUTTON');
+  assert.equal(btns.some((x) => x.textContent === 'הצג'), false);
+  btns.find((x) => x.textContent === 'פתח בכרטיס').click();
+  assert.deepEqual(seen, [b.id]);
+  assert.equal(doc.body.children.length, 0); // פתח בכרטיס סוגר את המגירה
+});
