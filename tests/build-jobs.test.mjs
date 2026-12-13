@@ -84,6 +84,12 @@ test('busy, not premium: two lines, n = active from the server', async () => {
   assert.equal(changes(), 0);
 });
 
+test('busy: n is active, not limit (active 2, limit 3, not premium)', async () => {
+  const { reg } = setup({ handlers: { start_build: busy(3, 2) } });
+  const r = await reg.start('c@test.local', 'plan', 'תוכנית');
+  assert.equal(r.message, 'אתה בונה עכשיו ל-2 מתאמנים. כשאחת תסתיים אפשר להתחיל עוד אחת.\nבפרימיום אפשר 5 במקביל.');
+});
+
 test('busy, premium: no second line', async () => {
   const { reg } = setup({ premium: true, handlers: { start_build: busy(5, 5) } });
   const r = await reg.start('c@test.local', 'plan', 'תוכנית');
@@ -231,6 +237,34 @@ test('resolve: calls resolve_build, removes the job, onChange once', async () =>
   const rc = calls.find((c) => c.name === 'resolve_build');
   assert.equal(rc.args.p_id, job.id);
   assert.equal(rc.args.p_outcome, 'discarded');
+  assert.equal(job.status, 'ready'); // לא ממציאים סטטוס: היציאה מהרשימה מספיקה
+});
+
+test('resolve fails: the draft stays, no onChange, the result comes back', async () => {
+  let reply;
+  const { reg, changes } = setup({ handlers: { resolve_build: () => reply } });
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  await reg.finish(job.id, 'ready', { days: [] });
+  const before = changes();
+
+  reply = { data: null, error: { message: 'net' } };
+  const r1 = await reg.resolve(job.id, 'discarded');
+  assert.equal(r1.ok, false);
+  assert.equal(r1.reason, 'error');
+  assert.equal(reg.list().length, 1);
+  assert.equal(job.status, 'ready');
+
+  reply = { data: { ok: false, reason: 'not_ready', status: 'running' }, error: null };
+  const r2 = await reg.resolve(job.id, 'applied');
+  assert.equal(r2.reason, 'not_ready');
+  assert.equal(reg.list().length, 1);
+  assert.equal(changes(), before);
+
+  reply = { data: { ok: false, reason: 'not_found' }, error: null };
+  const r3 = await reg.resolve(job.id, 'discarded');
+  assert.equal(r3.reason, 'not_found');
+  assert.equal(reg.list().length, 0); // not_found: אין מה לסגור, יוצאת
+  assert.equal(changes(), before + 1);
 });
 
 test('setProgress: updates text, onChange once', async () => {
@@ -280,6 +314,18 @@ test('load keeps the same job object for a build this page started', async () =>
   assert.equal(reg.list().length, 1);
   assert.equal(reg.list()[0] === job, true);
   assert.equal(job.progress, 'שלב 3');
+});
+
+test('load: a start that completes while my_builds is pending stays in the list', async () => {
+  let release;
+  const { reg } = setup({ handlers: { my_builds: () => new Promise((r) => { release = r; }) } });
+  const loading = reg.load();
+  const { job } = await reg.start('a@test.local', 'plan', 'תוכנית');
+  release({ data: [], error: null }); // התמונה של השרת לפני ה-start
+  await loading;
+  assert.equal(reg.list().length, 1);
+  assert.equal(reg.list()[0] === job, true);
+  assert.equal(reg.isBusy('a@test.local', 'plan'), true);
 });
 
 test('load error: returns [] and leaves the list alone', async () => {
@@ -340,6 +386,9 @@ test('DOM smoke: bar hides when empty, shows used/limit and items, click opens',
   assert.equal(bar.hidden, false);
   assert.match(bar.textContent, /בניות 1\/2/);
   assert.match(bar.textContent, /⏳ דני/);
+  const chip = bar.children[1];
+  reg.setProgress(job.id, 'יום 2'); // התקדמות לא נוגעת בפס
+  assert.equal(bar.children[1] === chip, true);
   await reg.finish(job.id, 'ready', { days: [] });
   assert.match(bar.textContent, /✓ דני/);
   bar.click();
@@ -366,6 +415,7 @@ test('DOM smoke: drawer rows and buttons call back; discard resolves; outside ta
   assert.match(ov.textContent, /דני/);
   assert.match(ov.textContent, /תוכנית/);
   assert.match(ov.textContent, /תפריט/);
+  assert.match(ov.textContent, /✓ מוכנה לבדיקה/);
   label('הצג')[0].click();
   assert.deepEqual(seen[0], ['preview', b.id]);
   label('זרוק')[0].click();
@@ -375,6 +425,38 @@ test('DOM smoke: drawer rows and buttons call back; discard resolves; outside ta
   ov.click(); // הקשה בחוץ
   assert.equal(doc.body.children.length, 0);
   assert.equal(a.status, 'running');
+});
+
+test('DOM smoke: drawer keeps the same elements across changes; a tapped זרוק stays locked until resolve settles', async () => {
+  const { doc } = fakeDom();
+  const ctx = load({ document: doc });
+  let release;
+  const { BJ, reg, calls } = setup({ ctx, premium: true, handlers: { resolve_build: () => new Promise((r) => { release = r; }) } });
+  const a = (await reg.start('a@test.local', 'plan', 'תוכנית')).job;
+  const b = (await reg.start('b@test.local', 'plan', 'תוכנית')).job;
+  await reg.finish(b.id, 'ready', { days: [] });
+  BJ.openDrawer(reg, { premium: true, onOpenCard() {}, onPreview() {} });
+  const ov = doc.body.children[0];
+  const buttons = () => ov.all().filter((e) => e.tagName === 'BUTTON');
+  const openA = buttons().find((x) => x.textContent === 'פתח בכרטיס'); // השורה הראשונה = a
+  const del = buttons().find((x) => x.textContent === 'זרוק');
+
+  reg.setProgress(a.id, 'יום 2 מתוך 4…');
+  assert.equal(buttons().includes(openA), true);
+  assert.match(ov.textContent, /יום 2 מתוך 4…/);
+
+  del.click();
+  assert.equal(del.disabled, true);
+  reg.setProgress(a.id, 'יום 3 מתוך 4…'); // ציור נוסף בזמן שהזריקה בדרך
+  assert.equal(buttons().includes(del), true);
+  assert.equal(del.disabled, true);
+  del.click(); // הקשה שנייה: לא נשלחת בקשה נוספת
+  assert.equal(calls.filter((c) => c.name === 'resolve_build').length, 1);
+
+  release({ data: null, error: { message: 'net' } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(reg.list().length, 2); // נכשלה: הטיוטה נשארת
+  assert.equal(del.disabled, false); // והכפתור חוזר לעבוד
 });
 
 test('DOM smoke: no preview button without premium', async () => {

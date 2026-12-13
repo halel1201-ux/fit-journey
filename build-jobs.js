@@ -115,19 +115,24 @@
         return d || { ok: false };
       },
 
-      // outcome: 'applied' (נטענה לעורך) | 'discarded' (נזרקה)
+      // outcome: 'applied' (נטענה לעורך) | 'discarded' (נזרקה).
+      // נכשל (שגיאה, או ok:false שאינו not_found): הטיוטה נשארת, בלי onChange,
+      // והתשובה חוזרת כדי ש-coach.html יציג טוסט. not_found = כבר אין מה לסגור, יוצאת.
       async resolve(id, outcome) {
         const d = await call('resolve_build', { p_id: id, p_outcome: outcome });
-        const j = find(id);
-        if (j) {
-          j.status = outcome;
-          jobs = jobs.filter((x) => x !== j);
+        if (!d) return { ok: false, reason: 'error' };
+        if (!d.ok && d.reason !== 'not_found') return d;
+        if (find(id)) {
+          jobs = jobs.filter((x) => x.id !== id);
           emit();
         }
-        return d || { ok: false };
+        return d;
       },
 
-      // ממלא את הרשימה מהשרת; מחזיר את הבניות שנקטעו (expired) בשביל טוסט
+      // ממלא את הרשימה מהשרת; מחזיר את הבניות שנקטעו (expired) בשביל טוסט.
+      // לקרוא פעם אחת באתחול הדף, לפני שהלשונית הזו מתחילה בנייה: finish / resolve
+      // שנגמרים בזמן ההמתנה ל-my_builds לא מטופלים כאן. מטופל רק start שנגמר
+      // בזמן ההמתנה (נשאר ברשימה, ראו late).
       async load() {
         const t0 = Date.now();
         const rows = await call('my_builds', {});
@@ -213,18 +218,20 @@
     if (!/(^|\s)bj-bar(\s|$)/.test(bar.className || '')) bar.className = ((bar.className || '') + ' bj-bar').trim();
     bar.setAttribute('role', 'button');
     bar.setAttribute('tabindex', '0');
+    let shown = null;
     function render() {
       const list = reg.list();
+      const s = reg.slots();
+      const chips = list.map((j) => (j.status === 'ready' ? '✓ ' : '⏳ ') + reg.nameOf(j.clientEmail));
+      const next = list.length ? `בניות ${s.used}/${s.limit}\n${chips.join('\n')}` : '';
+      // setProgress לא משנה את הפס: לא מחליפים אלמנטים מתחת לאצבע
+      if (next === shown) return;
+      shown = next;
       bar.hidden = !list.length;
       bar.textContent = '';
       if (!list.length) return;
-      const s = reg.slots();
       bar.appendChild(el('span', 'bj-count', `בניות ${s.used}/${s.limit}`));
-      list.forEach((j) => {
-        const ready = j.status === 'ready';
-        bar.appendChild(el('span', 'bj-chip' + (ready ? ' bj-ready' : ''),
-          (ready ? '✓ ' : '⏳ ') + reg.nameOf(j.clientEmail)));
-      });
+      chips.forEach((t) => bar.appendChild(el('span', 'bj-chip' + (t[0] === '✓' ? ' bj-ready' : ''), t)));
     }
     const open = () => { if (opts.onOpen) opts.onOpen(); };
     const onKey = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
@@ -265,34 +272,73 @@
     dr.appendChild(body);
     ov.appendChild(dr);
 
-    function row(job) {
+    // שורה לכל job.id. בשינוי לא בונים מחדש: מוסיפים / מסירים שורות ומעדכנים טקסט
+    // וכפתורים במקום, כדי שפוקוס והקשה באמצע לא יאבדו
+    const rows = new Map();
+    const discarding = new Set(); // זריקות בדרך לשרת, שורדות כל ציור
+
+    function discard(item) {
+      const id = item.job.id;
+      if (discarding.has(id)) return;
+      discarding.add(id);
+      update(item);
+      // הצליחה: השורה יוצאת ב-onChange. נכשלה: הכפתור חוזר לעבוד
+      reg.resolve(id, 'discarded').then(() => {
+        discarding.delete(id);
+        const it = rows.get(id);
+        if (it) update(it);
+      });
+    }
+
+    function makeRow() {
+      const item = { root: el('div', 'bj-row'), name: el('b'), prog: el('div', 'bj-prog'),
+                     acts: el('div', 'bj-acts'), status: null, extra: [], del: null };
+      const top = el('div', 'bj-top');
+      item.kind = el('span', 'bj-kind');
+      top.appendChild(item.name);
+      top.appendChild(item.kind);
+      item.root.appendChild(top);
+      item.root.appendChild(item.prog);
+      item.root.appendChild(item.acts);
+      item.acts.appendChild(button('פתח בכרטיס', 'bj-main', () => { close(); if (opts.onOpenCard) opts.onOpenCard(item.job); }));
+      return item;
+    }
+
+    function setText(e, t) { if (e.textContent !== t) e.textContent = t; }
+
+    function update(item) {
+      const job = item.job;
       const ready = job.status === 'ready';
       const name = reg.nameOf(job.clientEmail);
-      const r = el('div', 'bj-row');
-      const top = el('div', 'bj-top');
-      top.appendChild(el('b', null, name));
-      top.appendChild(el('span', 'bj-kind', KIND[job.kind] || job.kind));
-      r.appendChild(top);
-      r.appendChild(el('div', 'bj-prog' + (ready ? ' bj-ready' : ''),
-        ready ? '✓ מחכה לבדיקה' : (job.progress || progressText(job.kind, name))));
-      const acts = el('div', 'bj-acts');
-      acts.appendChild(button('פתח בכרטיס', 'bj-main', () => { close(); if (opts.onOpenCard) opts.onOpenCard(job); }));
-      if (ready && opts.premium && opts.onPreview) acts.appendChild(button('הצג', '', () => opts.onPreview(job, close)));
-      if (ready) {
-        const del = button('זרוק', 'bj-del', () => { del.disabled = true; reg.resolve(job.id, 'discarded'); });
-        acts.appendChild(del);
+      setText(item.name, name);
+      setText(item.kind, KIND[job.kind] || job.kind);
+      setText(item.prog, ready ? '✓ מוכנה לבדיקה' : (job.progress || progressText(job.kind, name)));
+      item.prog.className = 'bj-prog' + (ready ? ' bj-ready' : '');
+      if (item.status !== job.status) { // כפתורים לפי מצב: רק כשהמצב משתנה
+        item.status = job.status;
+        item.extra.forEach((b) => b.remove());
+        item.extra = [];
+        item.del = null;
+        if (ready && opts.premium && opts.onPreview) item.extra.push(button('הצג', '', () => opts.onPreview(item.job, close)));
+        if (ready) item.extra.push(item.del = button('זרוק', 'bj-del', () => discard(item)));
+        item.extra.forEach((b) => item.acts.appendChild(b));
       }
-      r.appendChild(acts);
-      return r;
+      if (item.del) item.del.disabled = discarding.has(job.id);
     }
 
     function render() {
       const list = reg.list();
       if (!list.length) { close(); return; }
       const s = reg.slots();
-      title.textContent = `בניות ${s.used}/${s.limit}`;
-      body.textContent = '';
-      list.forEach((job) => body.appendChild(row(job)));
+      setText(title, `בניות ${s.used}/${s.limit}`);
+      const ids = new Set(list.map((j) => j.id));
+      rows.forEach((item, id) => { if (!ids.has(id)) { item.root.remove(); rows.delete(id); } });
+      list.forEach((job) => {
+        let item = rows.get(job.id);
+        if (!item) { item = makeRow(); rows.set(job.id, item); body.appendChild(item.root); }
+        item.job = job; // load() יכול להחליף את האובייקט
+        update(item);
+      });
     }
 
     const onKey = (e) => { if (e.key === 'Escape') close(); };
