@@ -147,12 +147,18 @@
     .mi-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .mi-cell input { width: 100%; }
     .mi-cell label { display: none; }
-    /* מעל המגירה של הבניות (9998) והחלונות (עד 9999): טוסט שעולה בזמן שהם פתוחים נראה. לא חוסם הקשות.
-       הגוון על בסיס כהה אטום: מעל כפתורים של מגירה הטקסט שלהם לא נראה דרכו */
-    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center; padding: 10px 22px; border-radius: 8px; font-size: 0.88rem; font-weight: 700; z-index: 10001; transition: opacity 0.3s; opacity: 0; pointer-events: none; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
-    .toast.ok  { background: linear-gradient(rgba(60,200,60,0.15), rgba(60,200,60,0.15)), #121212; border: 1px solid rgba(60,200,60,0.4); color: #70dd70; }
-    .toast.err { background: linear-gradient(rgba(255,60,60,0.15), rgba(255,60,60,0.15)), #121212; border: 1px solid rgba(255,60,60,0.4); color: #ff7070; }
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center; padding: 10px 22px; border-radius: 8px; font-size: 0.88rem; font-weight: 700; z-index: 999; transition: opacity 0.3s; opacity: 0; pointer-events: none; }
+    .toast.ok  { background: rgba(60,200,60,0.15); border: 1px solid rgba(60,200,60,0.4); color: #70dd70; }
+    .toast.err { background: rgba(255,60,60,0.15); border: 1px solid rgba(255,60,60,0.4); color: #ff7070; }
     .toast.show { opacity: 1; }
+    /* מגירת הבניות (9998) או התצוגה המקדימה שלה פתוחה: הטוסט מעליהן, אבל בראש המסך, על
+       הרקע המעומעם — לא על הכפתורים שלהן (הקשה עוברת דרך הטוסט, והייתה נוחתת על כפתור
+       שלא רואים). בסיס אטום, כדי שהדף שמאחור לא ייראה דרך הטקסט. במחשב המגירה בצד
+       ימין (380px): הטוסט במרכז מה שנשאר */
+    .toast.over-sheet { z-index: 10001; bottom: auto; top: calc(16px + var(--sat,0px)); box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
+    .toast.over-sheet.ok  { background: linear-gradient(rgba(60,200,60,0.15), rgba(60,200,60,0.15)), #121212; }
+    .toast.over-sheet.err { background: linear-gradient(rgba(255,60,60,0.15), rgba(255,60,60,0.15)), #121212; }
+    @media (min-width: 768px) { .toast.over-sheet { left: calc((100vw - 380px) / 2); max-width: calc(100vw - 380px - 32px); } }
     /* AI BOX */
     .sets-coach-wrap { margin:8px 0; }
     .sets-coach-head { display:grid; grid-template-columns:22px 64px 58px 1fr 22px; gap:5px; padding:3px 8px; font-size:0.68rem; font-weight:700; color:var(--muted); }
@@ -6809,7 +6815,8 @@ ${exLines || 'אין'}
   function esc(s) { return (s||'').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
   function toast(msg, type='ok') {
     const el = document.getElementById('toast');
-    el.textContent = msg; el.className = 'toast '+type+' show';
+    const overSheet = !!document.querySelector('.bj-ov, #bj-preview');   // מגירת הבניות: ראו .over-sheet
+    el.textContent = msg; el.className = 'toast '+type+(overSheet ? ' over-sheet' : '')+' show';
     setTimeout(() => el.classList.remove('show'), 2500);
   }
   async function goHomeCoach() {
@@ -10177,7 +10184,9 @@ ${buildFoodListForPrompt()}`;
   }
   function syncReconcileTimer() {
     if (!buildReg) return;   // מצב עצמאי: אין בניות של מאמן, ואין טיימר
-    const foreign = _buildsLoaded && buildReg.running().some(j => !_myBuilds.has(j.id));
+    /* own: הבנייה התחילה בדף הזה (start). לא _myBuilds — start מודיע על הבנייה לפני
+       שהיא נרשמת שם, ו-finish מוציא אותה משם לפני שהתשובה חוזרת */
+    const foreign = _buildsLoaded && buildReg.running().some(j => !j.own);
     if (foreign && !_reconcileTimer)
       _reconcileTimer = setInterval(() => { if (!document.hidden) reconcileBuilds(); }, 30000);
     else if (!foreign && _reconcileTimer) { clearInterval(_reconcileTimer); _reconcileTimer = null; }
@@ -10189,7 +10198,20 @@ ${buildFoodListForPrompt()}`;
       premium: isPremium, onOpenCard: openBuildCard, onPreview: openBuildPreview,
       onDiscardFailed: () => toast('לא הצלחתי לזרוק את הטיוטה — נסה שוב', 'err'),
       returnFocus: document.getElementById('build-jobs-bar'),
+      fallbackFocus: buildsFocusFallback,
     });
+  }
+  /* לאן הפוקוס חוזר כשהיעד שלו כבר לא על המסך (הבנייה יצאה מהרשימה, או שהרשימה
+     התרוקנה והפס הוסתר): ה-✕ של המגירה אם היא עוד פתוחה, הפס אם הוא מוצג, ואחרת
+     תחילת התוכן */
+  function buildsFocusFallback() {
+    const x = document.querySelector('.bj-ov .bj-x');
+    if (x) return x;
+    const bar = document.getElementById('build-jobs-bar');
+    if (bar && !bar.hidden) return bar;
+    const main = document.getElementById('main-area');
+    if (main && !main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');   // פוקוס מקוד בלבד, לא בטאב
+    return main;
   }
 
   /* "הצג" במגירה (פרימיום, טיוטה מוכנה): הצצה לקריאה בלבד, מעל המגירה. תוכנית —
@@ -10224,6 +10246,7 @@ ${buildFoodListForPrompt()}`;
 
     const ov = mk('div', 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;' +
       'padding:16px;background:rgba(0,0,0,0.6);');
+    ov.id = 'bj-preview';   // toast() מזהה אותה ועולה לראש המסך
     ov.dir = 'rtl';
     const box = mk('div', 'box-sizing:border-box;width:100%;max-width:420px;max-height:80vh;overflow-y:auto;' +
       'background:#131313;border:1px solid rgba(255,107,0,0.35);border-radius:16px;padding:18px 16px;' +
@@ -10270,7 +10293,9 @@ ${buildFoodListForPrompt()}`;
       off();
       document.removeEventListener('keydown', onKey, true);
       ov.remove();
-      if (back && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true });
+      // "הצג" יצא עם השורה שלו (הטיוטה נטענה / נזרקה): ה-✕ של המגירה, הפס או התוכן
+      const to = back && back.isConnected && typeof back.focus === 'function' ? back : buildsFocusFallback();
+      if (to) to.focus({ preventScroll: true });
     }
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     document.addEventListener('keydown', onKey, true);   // לפני ה-Esc של המגירה
