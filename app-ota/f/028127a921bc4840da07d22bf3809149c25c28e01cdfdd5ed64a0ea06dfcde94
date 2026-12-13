@@ -569,6 +569,7 @@
 </div>
 
 <!-- עורך התזונה משותף עם פאנל המאמן: כל פיצ׳ר שנוסף שם מופיע גם כאן. -->
+<script src="input-clean.js"></script>  <!-- ניקוי מייל וטלפון מודבקים (סימנים נסתרים, ‎+972) -->
 <script src="plan-prompt.js"></script>
 <script src="macro-choice.js"></script>  <!-- בחירת מקור לכל מאקרו — הליבה המשותפת -->
 <script src="nutrition-editor.js"></script>
@@ -1140,7 +1141,7 @@
     /* המטמון מתעדכן מקומית ולא נטען מחדש — הרשימה מוצגת בתוך שורה
        פתוחה, וטעינה מחדש הייתה סוגרת אותה. */
     if (coachNotifsCache[email])
-      coachNotifsCache[email] = coachNotifsCache[email].filter(n => n.id !== id);
+      coachNotifsCache[email] = coachNotifsCache[email].filter(n => String(n.id) !== String(id));
     renderCoachesTable();
     toast('ההתראה נמחקה', 'ok');
   }
@@ -1520,7 +1521,7 @@
   async function approvePendingCoach(id) {
     const { error } = await sb.from('coaches').update({ role: 'regular' }).eq('id', id);
     if (error) { toast('שגיאה באישור: ' + error.message, 'err'); return; }
-    const c = coachesList.find(x => x.id === id);
+    const c = coachesList.find(x => String(x.id) === String(id));
     if (c) c.role = 'regular';
     toast('המאמן אושר כמאמן רגיל (צפייה) ✓', 'ok');
     renderPendingCoaches();
@@ -1538,7 +1539,7 @@
     const name = coachNameById(id);
     if (!confirm(`למחוק את ${name} לגמרי מהמערכת?`)) return;
     await sb.from('coaches').delete().eq('id', id);
-    coachesList = coachesList.filter(c => c.id !== id);
+    coachesList = coachesList.filter(c => String(c.id) !== String(id));
     toast('נמחק', 'ok');
     renderPendingCoaches();
     renderCoachesTable();
@@ -2085,7 +2086,7 @@
 
   /* ── premium subscription (unlocks the instant generator + token boost) ── */
   async function grantPremium(id, email, months) {
-    const c = coachesList.find(x => x.id === id);
+    const c = coachesList.find(x => String(x.id) === String(id));
     const base = (c?.premium_until && c.premium_until >= todayStr()) ? new Date(c.premium_until) : new Date();
     base.setMonth(base.getMonth() + months);
     const until = base.toISOString().slice(0, 10);
@@ -2101,7 +2102,7 @@
   async function revokePremium(id) {
     if (!confirm('לבטל פרימיום למאמן?')) return;
     await sb.from('coaches').update({ premium_until: null }).eq('id', id);
-    const c = coachesList.find(x => x.id === id); if (c) c.premium_until = null;
+    const c = coachesList.find(x => String(x.id) === String(id)); if (c) c.premium_until = null;
     renderCoachesTable();
     toast('פרימיום בוטל', 'ok');
   }
@@ -2143,7 +2144,7 @@
   }
 
   async function changeCoachRole(id, role) {
-    const c = coachesList.find(c => c.id === id);
+    const c = coachesList.find(c => String(c.id) === String(id));
     const payload = { role };
     // becoming a studio owner → give a license (like senior) + provision the studio + 2500 tokens
     if (role === 'studio_owner' && c) {
@@ -2176,7 +2177,7 @@
       role: 'senior', license_start: today, license_end: licEnd
     }).eq('id', id);
     if (error) { toast('שגיאה באישור', 'err'); return; }
-    const c = coachesList.find(c => c.id === id);
+    const c = coachesList.find(c => String(c.id) === String(id));
     if (c) { c.role = 'senior'; c.license_start = today; c.license_end = licEnd; }
     // הענקת טוקנים חודשיים אוטומטית
     const tokOk = await grantCoachTokens(c.email, months * 1000);
@@ -2203,7 +2204,7 @@
     const endVal   = document.getElementById(`lic-end-${id}`)?.value || null;
     const { error } = await sb.from('coaches').update({ license_start: startVal, license_end: endVal }).eq('id', id);
     if (error) { toast('שגיאה בשמירת רישיון', 'err'); return; }
-    const c = coachesList.find(c => c.id === id);
+    const c = coachesList.find(c => String(c.id) === String(id));
     if (c) { c.license_start = startVal; c.license_end = endVal; }
     renderCoachesTable();
     toast('רישיון עודכן ✓', 'ok');
@@ -2230,7 +2231,7 @@
     const { error } = await sb.from('coaches').update(updates).eq('id', id);
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
 
-    const c = coachesList.find(x => x.id === id);
+    const c = coachesList.find(x => String(x.id) === String(id));
     if (c) { c.name = newName; if (emailChanged) c.email = newEmail; }
     renderCoachesTable();
     toast(`✓ פרטי המאמן עודכנו${emailChanged ? ' (כולל מייל)' : ''}`, 'ok');
@@ -2578,11 +2579,13 @@
     if (!referred || !referred.referred_by_code || referred.referral_rewarded) return;
     const { data: referrer } = await sb.from('coaches').select('email,name').eq('referral_code', referred.referred_by_code).maybeSingle();
     if (!referrer || referrer.email === referred.email) return;
-    const { data: tok } = await sb.from('coach_tokens').select('balance').eq('coach_email', referrer.email).maybeSingle();
-    const newBal = (tok?.balance || 0) + COACH_REFERRAL_REWARD;
-    const { error } = await sb.from('coach_tokens').upsert({ coach_email: referrer.email, balance: newBal, updated_at: new Date().toISOString() }, { onConflict: 'coach_email' });
+    /* "יתרה + 500" בשרת (grant_coach_tokens), באותה פעולה עם שורת היומן —
+       לא קריאה ואז כתיבה מהדפדפן, שדורסת ניכוי שקרה באמצע. */
+    const { data: newBal, error } = await sb.rpc('grant_coach_tokens', {
+      p_coach: referrer.email, p_tokens: COACH_REFERRAL_REWARD, p_kind: 'referral',
+      p_label: `הפניית מאמן — ${referred.name || referred.email}`,
+    });
     if (error) { console.error('referral reward:', error); return; }
-    await sb.from('token_usage').insert({ coach_email: referrer.email, amount: -COACH_REFERRAL_REWARD, kind: 'referral', label: `הפניית מאמן — ${referred.name || referred.email}`, balance_after: newBal });
     if (typeof coachTokensCache !== 'undefined') coachTokensCache[referrer.email] = newBal;
     await sb.from('coaches').update({ referral_rewarded: true }).eq('email', referred.email);
     referred.referral_rewarded = true;
@@ -2595,16 +2598,12 @@
      המאמן מנצל טוקנים בזמן שהמסך פתוח.
      מחזיר true רק כשהיתרה נכתבה, כדי שהקוראים לא יציגו הצלחה על כישלון. */
   async function grantCoachTokens(email, amount, kind = 'purchase', label = 'רכישת טוקנים') {
-    const { data: tok, error: readErr } = await sb.from('coach_tokens').select('balance').eq('coach_email', email).maybeSingle();
-    if (readErr) { console.error('grantCoachTokens read error:', readErr); toast('שגיאה בקריאת היתרה: ' + readErr.message, 'err'); return false; }
-    const cur = tok?.balance || 0;
-    const newBal = cur + amount;
-    const { error } = await sb.from('coach_tokens')
-      .upsert({ coach_email: email, balance: newBal, updated_at: new Date().toISOString() }, { onConflict: 'coach_email' });
+    /* הטעינה בשרת (grant_coach_tokens): "יתרה + סכום" מחושב במסד בפעולה
+       אחת, ולכן לא דורס ניכוי שקרה בינתיים, וגם היומן נרשם שם. */
+    const { data: newBal, error } = await sb.rpc('grant_coach_tokens',
+      { p_coach: email, p_tokens: amount, p_kind: kind, p_label: label });
     if (error) { console.error('grantCoachTokens error:', error); toast('שגיאה: ' + error.message, 'err'); return false; }
     coachTokensCache[email] = newBal;
-    // רישום להיסטוריה (amount שלילי = זיכוי/רכישה)
-    sb.from('token_usage').insert({ coach_email: email, amount: -amount, kind, label, balance_after: newBal }).then(()=>{});
     toast(`✓ נוספו ${amount} טוקנים (סה"כ: ${newBal})`, 'ok');
     renderCoachesTable();
     return true;
@@ -2613,17 +2612,15 @@
   async function setCoachTokensDirect(id, email) {
     const inp = document.getElementById(`tok-inp-${id}`);
     const val = parseInt(inp?.value);
-    if (isNaN(val) || val < 0) { toast('הכנס מספר תקין', 'err'); return; }
-    const prev = coachTokensCache[email] ?? 0;
-    const { error } = await sb.from('coach_tokens')
-      .upsert({ coach_email: email, balance: val, updated_at: new Date().toISOString() }, { onConflict: 'coach_email' });
-    if (error) { console.error('setCoachTokensDirect error:', error); toast('שגיאה: ' + error.message, 'err'); return; }
-    coachTokensCache[email] = val;
-    // רישום להיסטוריה (הפרש מהיתרה הקודמת)
-    sb.from('token_usage').insert({ coach_email: email, amount: (prev - val), kind: 'admin_set', label: 'קביעת יתרה ידנית', balance_after: val }).then(()=>{});
+    if (isNaN(val) || val < 0) { toast('הכנס מספר תקין', 'err'); return false; }
+    // set_coach_tokens: בעלים בלבד; ההפרש ליומן מחושב מול היתרה האמיתית במסד
+    const { data: newBal, error } = await sb.rpc('set_coach_tokens', { p_coach: email, p_balance: val });
+    if (error) { console.error('setCoachTokensDirect error:', error); toast('שגיאה: ' + error.message, 'err'); return false; }
+    coachTokensCache[email] = newBal;
     if (inp) inp.value = '';
-    toast(`✓ יתרה קבועה ל-${val} טוקנים`, 'ok');
+    toast(`✓ יתרה קבועה ל-${newBal} טוקנים`, 'ok');
     renderCoachesTable();
+    return true;
   }
 
   /* פרילנסר אינו מאמן: הטוקנים שלו יושבים על שורת הלקוח ולא
@@ -2930,7 +2927,7 @@
             </label>
             <input id="e-email" type="email" value="${esc(client.email)}" style="direction:ltr;text-align:right;"/>
           </div>
-          <div class="f-group"><label>טלפון (סיסמה)</label><input id="e-phone" value="${esc(client.phone||'')}" placeholder="050-0000000 או סיסמה חופשית" type="text" style="direction:ltr;text-align:right;"/></div>
+          <div class="f-group"><label>טלפון (סיסמה)</label><input id="e-phone" data-clean="phone" value="${esc(client.phone||'')}" placeholder="050-0000000 או סיסמה חופשית" type="text" style="direction:ltr;text-align:right;"/></div>
           <div class="f-group"><label>מאמן אחראי</label>
             <select id="e-coach">
               <option value="">— ללא מאמן —</option>
@@ -3797,9 +3794,12 @@ ${hasFile ? '' : `4. התאם כמויות וערכים מדויקים למשק�
     const raw = document.getElementById('e-phone').value.trim();
     const email = activeEmail;
     if (!raw) { toast('יש להזין טלפון או סיסמה בשדה', 'err'); return; }
-    // טלפון → ספרות בלבד · ערך אחר (אותיות/סימנים) → סיסמה חופשית כמו שהיא
-    const digitsOnly = /^[\d\s()+-]+$/.test(raw);
-    const password = digitsOnly ? raw.replace(/\D/g, '') : raw;
+    /* טלפון → ספרות בלבד (‎+972 50… → 050…) · ערך אחר (אותיות/סימנים) → סיסמה
+       חופשית, בלי תווים נסתרים. טלפון מוואטסאפ הגיע עם סימני כיוון נסתרים
+       ונשמר כסיסמה שהמתאמן לא יכול להקליד (input-clean.js). */
+    const C = window.fjClean;
+    const digitsOnly = C ? C.isPhoneLike(raw) : /^[\d\s()+-]+$/.test(raw);
+    const password = C ? C.phone(raw) : (digitsOnly ? raw.replace(/\D/g, '') : raw);
     if (password.length < 6) {
       toast(digitsOnly ? 'מספר טלפון קצר מדי (מינימום 6 ספרות)' : 'סיסמה קצרה מדי (מינימום 6 תווים)', 'err');
       return;
