@@ -147,9 +147,11 @@
     .mi-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .mi-cell input { width: 100%; }
     .mi-cell label { display: none; }
-    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); padding: 10px 22px; border-radius: 8px; font-size: 0.88rem; font-weight: 700; z-index: 999; transition: opacity 0.3s; opacity: 0; pointer-events: none; }
-    .toast.ok  { background: rgba(60,200,60,0.15); border: 1px solid rgba(60,200,60,0.4); color: #70dd70; }
-    .toast.err { background: rgba(255,60,60,0.15); border: 1px solid rgba(255,60,60,0.4); color: #ff7070; }
+    /* מעל המגירה של הבניות (9998) והחלונות (עד 9999): טוסט שעולה בזמן שהם פתוחים נראה. לא חוסם הקשות.
+       הגוון על בסיס כהה אטום: מעל כפתורים של מגירה הטקסט שלהם לא נראה דרכו */
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center; padding: 10px 22px; border-radius: 8px; font-size: 0.88rem; font-weight: 700; z-index: 10001; transition: opacity 0.3s; opacity: 0; pointer-events: none; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
+    .toast.ok  { background: linear-gradient(rgba(60,200,60,0.15), rgba(60,200,60,0.15)), #121212; border: 1px solid rgba(60,200,60,0.4); color: #70dd70; }
+    .toast.err { background: linear-gradient(rgba(255,60,60,0.15), rgba(255,60,60,0.15)), #121212; border: 1px solid rgba(255,60,60,0.4); color: #ff7070; }
     .toast.show { opacity: 1; }
     /* AI BOX */
     .sets-coach-wrap { margin:8px 0; }
@@ -8878,7 +8880,7 @@ ${exLines || 'אין'}
         } else {
           setStatus('');   // ההתקדמות האחרונה לא נשארת בכרטיס; הפס שמעל העורך מראה את הטיוטה
           if (mem) _planDraftFiles.set(job.id, mem);
-          job.finishedAt = new Date();   // השעה בפס הטיוטה (אחרי רענון: שעת ההתחלה)
+          job.finishedAt = new Date();   // השעה בפס הטיוטה (אחרי רענון: finished_at מהשרת)
           const d = await finishBuildJob(job, 'ready',
             { days: mapped.days, unmatched: unmatchedNames, fileRun: fileInfo, note: daysNote });
           /* closed: הבנייה כבר פגה בשרת והטוקנים חזרו בפקיעה — אין טיוטה */
@@ -10150,11 +10152,131 @@ ${buildFoodListForPrompt()}`;
     });
     const bar = document.getElementById('build-jobs-bar');
     if (bar) BuildJobs.mountBar(buildReg, bar, { onOpen: openBuildsDrawer });
-    buildReg.load();   // פעם אחת, באתחול. הבניות שנקטעו (מה ש-load מחזיר) — בהמשך
+    /* load פעם אחת, באתחול (אחר כך הוא מתנגש בסיומים שבדרך). משם והלאה רק
+       reconcile, שלא נוגע בבניות של הדף הזה */
+    buildReg.load().then(toastExpiredBuilds).finally(() => { _buildsLoaded = true; syncReconcileTimer(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reconcileBuilds(); });
+  }
+
+  /* בניות שנקטעו: הדף שלהן נסגר והחכירה פגה. my_builds כבר סימן אותן כנראו, ולכן
+     כל אחת מדווחת פעם אחת. טוסט אחד מחליף את הקודם — אז בזו אחר זו */
+  function toastExpiredBuilds(rows) {
+    (rows || []).forEach((j, i) => setTimeout(() =>
+      toast(`הבנייה של ${buildReg.nameOf(j.clientEmail)} נקטעה כי הדף נסגר`, 'err'), i * 2800));
+  }
+
+  /* בניות שרצות בלשונית אחרת, במכשיר אחר או מלפני רענון: הדף הזה לא יסיים אותן,
+     ולכן הפס מתעדכן מהשרת — כשהדף חוזר להיות גלוי, וכל 30 שניות כל עוד יש כאלה
+     שרצות. בלי רענון דף. הבניות של הדף הזה (_myBuilds) לא נוגעים בהן */
+  let _buildsLoaded = false, _reconciling = false, _reconcileTimer = null;
+  async function reconcileBuilds() {
+    if (!buildReg || !_buildsLoaded || _reconciling) return;
+    _reconciling = true;
+    try { toastExpiredBuilds(await buildReg.reconcile(id => _myBuilds.has(id))); }
+    finally { _reconciling = false; syncReconcileTimer(); }
+  }
+  function syncReconcileTimer() {
+    if (!buildReg) return;   // מצב עצמאי: אין בניות של מאמן, ואין טיימר
+    const foreign = _buildsLoaded && buildReg.running().some(j => !_myBuilds.has(j.id));
+    if (foreign && !_reconcileTimer)
+      _reconcileTimer = setInterval(() => { if (!document.hidden) reconcileBuilds(); }, 30000);
+    else if (!foreign && _reconcileTimer) { clearInterval(_reconcileTimer); _reconcileTimer = null; }
   }
 
   function openBuildsDrawer() {
-    if (buildReg) BuildJobs.openDrawer(buildReg, { premium: isPremium, onOpenCard: openBuildCard });
+    if (!buildReg) return;
+    BuildJobs.openDrawer(buildReg, {
+      premium: isPremium, onOpenCard: openBuildCard, onPreview: openBuildPreview,
+      onDiscardFailed: () => toast('לא הצלחתי לזרוק את הטיוטה — נסה שוב', 'err'),
+      returnFocus: document.getElementById('build-jobs-bar'),
+    });
+  }
+
+  /* "הצג" במגירה (פרימיום, טיוטה מוכנה): הצצה לקריאה בלבד, מעל המגירה. תוכנית —
+     שם כל אימון ומספר התרגילים; תפריט — שמות הארוחות. בלי עריכה: "פתח בכרטיס"
+     סוגר הכל ופותח את הכרטיס, ושם הטיוטה נטענת לעורך. Esc סוגר קודם אותה ורק
+     אחר כך את המגירה. שמות הם מידע של משתמשים: textContent בלבד */
+  let _closeBuildPreview = null;
+  function openBuildPreview(job, closeDrawer) {
+    if (_closeBuildPreview) _closeBuildPreview();
+    const mk = (tag, css, text) => {
+      const e = document.createElement(tag);
+      if (css) e.style.cssText = css;
+      if (text != null) e.textContent = text;
+      return e;
+    };
+    const back = document.activeElement;
+    const name = buildReg.nameOf(job.clientEmail);
+    const r = job.result || {};
+    const rows = [];
+    if (job.kind === 'plan') {
+      (Array.isArray(r.days) ? r.days : []).forEach((d, i) => {
+        const n = Array.isArray(d && d.exercises) ? d.exercises.length : 0;
+        rows.push([String((d && (d.name || d.day)) || `אימון ${i + 1}`),
+          n === 0 ? 'בלי תרגילים' : n === 1 ? 'תרגיל אחד' : `${n} תרגילים`]);
+      });
+    } else {
+      const meals = Array.isArray(r) ? r : Array.isArray(r.meals) ? r.meals : Array.isArray(r.plan) ? r.plan : [];
+      meals.forEach((m, i) => rows.push([String((m && (m.meal || m.name)) || `ארוחה ${i + 1}`), '']));
+    }
+    const t = job.finishedAt || job.startedAt;
+    const hhmm = t ? new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '';
+
+    const ov = mk('div', 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;' +
+      'padding:16px;background:rgba(0,0,0,0.6);');
+    ov.dir = 'rtl';
+    const box = mk('div', 'box-sizing:border-box;width:100%;max-width:420px;max-height:80vh;overflow-y:auto;' +
+      'background:#131313;border:1px solid rgba(255,107,0,0.35);border-radius:16px;padding:18px 16px;' +
+      "color:#fff;font-family:'Heebo',sans-serif;");
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-labelledby', 'bj-pv-title');
+    const title = mk('div', 'font-size:1rem;font-weight:900;',
+      (job.kind === 'plan' ? 'התוכנית של ' : 'התפריט של ') + name);
+    title.id = 'bj-pv-title';
+    box.appendChild(title);
+    box.appendChild(mk('div', 'margin:4px 0 14px;font-size:0.78rem;color:#999;',
+      `✓ מוכנה לבדיקה${hhmm ? ' · ' + hhmm : ''} · לקריאה בלבד`));
+    const list = mk('div', '');
+    rows.forEach(([label, count]) => {
+      const li = mk('div', 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;' +
+        'margin-bottom:6px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:10px;');
+      li.appendChild(mk('span', 'font-size:0.88rem;font-weight:700;min-width:0;overflow-wrap:anywhere;', label));
+      if (count) li.appendChild(mk('span', 'flex-shrink:0;font-size:0.78rem;color:#999;', count));
+      list.appendChild(li);
+    });
+    if (!rows.length) list.appendChild(mk('div', 'font-size:0.85rem;color:#999;', 'אין פרטים להצגה'));
+    box.appendChild(list);
+    const acts = mk('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;');
+    const btn = (label, cls, fn) => {
+      const b = mk('button', '', label);
+      b.type = 'button';
+      b.className = 'bj-btn' + (cls ? ' ' + cls : '');
+      b.addEventListener('click', fn);
+      acts.appendChild(b);
+      return b;
+    };
+    btn('פתח בכרטיס', 'bj-main', () => { close(); closeDrawer(); openBuildCard(job); });
+    const closeBtn = btn('סגור', '', () => close());
+    box.appendChild(acts);
+    ov.appendChild(box);
+
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    // הטיוטה יצאה מהרשימה (נטענה, נזרקה, לשונית אחרת): אין מה להציג
+    const off = buildReg.subscribe(() => { if (!buildReg.list().some(j => j.id === job.id)) close(); });
+    function close() {
+      if (_closeBuildPreview !== close) return;
+      _closeBuildPreview = null;
+      off();
+      document.removeEventListener('keydown', onKey, true);
+      ov.remove();
+      if (back && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true });
+    }
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    document.addEventListener('keydown', onKey, true);   // לפני ה-Esc של המגירה
+    _closeBuildPreview = close;
+    document.body.appendChild(ov);
+    closeBtn.focus({ preventScroll: true });
   }
   /* "פתח בכרטיס": הכרטיס של המתאמן, וגלילה לעורך של סוג הבנייה. טיוטת תוכנית:
      לפס שלה, שיושב מעל העורך — אחרת הוא היה נגלל אל מתחת לכותרת הדביקה */
@@ -10270,6 +10392,7 @@ ${buildFoodListForPrompt()}`;
       _planDraftFiles.forEach((_, id) => { if (!ids.has(id)) _planDraftFiles.delete(id); });
     }
     renderPlanDraftBanner();
+    syncReconcileTimer();   // יש עדיין בניות של לשונית אחרת שרצות?
   }
 
   async function generateNutritionWithAI() {
@@ -15963,6 +16086,9 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
   addEventListener('resize', setTopnavH);
   addEventListener('orientationchange', function(){ setTimeout(setTopnavH, 100); });
   setTimeout(setTopnavH, 500); setTimeout(setTopnavH, 1500);
+  // the bar grows when the data arrives (token balance, pills) — often after 1.5 s on a slow
+  // network — and the sticky build-jobs bar would slide under it. Follow every size change.
+  try { var _tn = document.querySelector('.topnav'); if (_tn && window.ResizeObserver) new ResizeObserver(setTopnavH).observe(_tn); } catch (e) {}
 </script>
 
 <!-- גרף התקדמות פר-תרגיל -->
