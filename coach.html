@@ -4928,6 +4928,11 @@
       try { await flushNutriSave(); } catch (e) { }
     }
     if (seq !== _cardSeq) return;          // בינתיים נפתח כרטיס אחר
+    /* קובץ שצורף לבנייה שייך למתאמן שהיה פתוח. הכרטיס החדש נבנה בלי סימון
+       קובץ, אבל המערך נשאר בזיכרון — והקובץ של מתאמן א' נכנס בשקט לבנייה
+       הבאה של מתאמן ב' (13/12/2026). בנייה שכבר רצה לא נפגעת: תוכנית
+       ממילא נזרקת במעבר, ותפריט כבר קרא את הקובץ לפני המעבר. */
+    if (activeEmail !== email) { _pendingPlanFiles = []; _pendingNutriFiles = []; _planFileRun = null; }
     activeEmail = email;
     _targetsOnSaveFor = null;     // תבנית שלא נשמרה שייכת לכרטיס הקודם
     rememberOpenClient(email);
