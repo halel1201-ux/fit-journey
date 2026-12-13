@@ -200,3 +200,54 @@ test('save ו-reset: השורה של המאמן, מנוקה', async () => {
   assert.equal(d.error, null);
   assert.deepEqual(J(log2), [['from', 'coach_blood_panels'], ['delete'], ['eq', 'coach_email', 'coach@test.local']]);
 });
+
+test('listHtml: כל הבדיקות, הכל עובר escape, כיוון לפי עברית', () => {
+  const html = BP.listHtml(BP.DEFAULT);
+  for (const s of BP.DEFAULT.sections) {
+    assert.ok(html.includes(s.title));
+    for (const it of s.items) assert.ok(html.includes(BP.splitNote(it).name), it);
+  }
+  assert.ok(html.includes('<b dir="ltr" style="display:block;font-size:0.88rem;color:#fff;text-align:right;">ALT (GPT)</b>'));
+  assert.ok(html.includes('dir="rtl" style="display:block;font-size:0.88rem;color:#fff;text-align:right;">CBC – ספירת דם מלאה</b>'));
+  assert.ok(html.includes('>(לנשים בלבד, בבירור עודף אנדרוגנים)</span>'));
+  assert.equal((html.match(/<li /g) || []).length, 36);
+  const bad = BP.listHtml({ title: 't', sections: [{ title: '<img src=x onerror=alert(1)>', items: ['<script>alert(1)</script>', 'a "q" & b (הערה <b>)'] }] });
+  assert.ok(!/<script|<img/i.test(bad));
+  assert.ok(bad.includes('&lt;script&gt;'));
+  assert.ok(bad.includes('&quot;q&quot; &amp; b'));
+  // רשימה פגומה → ברירת המחדל
+  assert.equal((BP.listHtml(null).match(/<li /g) || []).length, 36);
+});
+
+test('openDoc: טוסט, ציור, תצוגה עם הכפתורים של המסך', async () => {
+  const ctx = load();
+  const calls = [];
+  ctx.window.DocImage = {
+    readableOn: c => c,
+    render: async spec => { calls.push(['render', spec.header.kicker, spec.blocks.length, spec.footer.left]); return { pages: [{ w: 1, h: 1 }], pdf: 'PDF' }; },
+    openPreview: o => calls.push(['preview', o.title, o.baseName, o.pages.length, o.pdf, typeof o.upload, typeof o.onSendChat]),
+  };
+  const toasts = [];
+  const up = async () => 'u', chat = async () => true;
+  const ok = await ctx.window.BloodPanel.openDoc({ panel: { title: 'שלי', sections: [{ title: 'a', items: ['b'] }] },
+    brand: { name: 'דני' }, toast: m => toasts.push(m), upload: up, onSendChat: chat, dateText: '1.1.2027' });
+  assert.equal(ok, true);
+  assert.deepEqual(toasts, ['מכין מסמך…']);
+  assert.deepEqual(J(calls), [['render', 'Fit Journey · דני', 2, 'הופק מ-Fit Journey · 1.1.2027'], ['preview', 'שלי', 'blood-tests', 1, 'PDF', 'function', 'function']]);
+  // רשימה ריקה → ברירת המחדל; בלי צ'אט (מתאמן) → בלי כפתור צ'אט
+  calls.length = 0;
+  await ctx.window.BloodPanel.openDoc({ panel: null, toast: () => {} });
+  assert.equal(calls[0][2], 43);
+  assert.equal(calls[1][6], 'undefined');
+  // ציור שנכשל → הודעה, בלי חלון
+  ctx.window.DocImage.render = async () => { throw new Error('x'); };
+  toasts.length = 0; calls.length = 0;
+  assert.equal(await ctx.window.BloodPanel.openDoc({ toast: m => toasts.push(m) }), false);
+  assert.deepEqual(toasts, ['מכין מסמך…', 'לא הצלחתי להכין את המסמך, נסה שוב']);
+  assert.equal(calls.length, 0);
+  // בלי DocImage בכלל
+  const bare = load();
+  const t2 = [];
+  assert.equal(await bare.window.BloodPanel.openDoc({ toast: m => t2.push(m) }), false);
+  assert.equal(t2.length, 1);
+});

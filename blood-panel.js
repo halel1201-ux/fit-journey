@@ -237,9 +237,60 @@
     } catch (e) { return { error: e }; }
   }
 
+  const esc = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  /* אותו כלל כיוון כמו בתמונה (DocImage.dirOf): בלי אות עברית — משמאל
+     לימין, כך ש-"ALT (GPT)" לא מוצג עם סוגריים הפוכים */
+  const dirAttr = s => (/[֐-׿]/.test(s) ? 'rtl' : 'ltr');
+
+  /* הרשימה כ-HTML לתצוגה במסך (לשונית בדיקות דם). כל טקסט עובר
+     escape: הרשימה נכתבת בידי מאמן ומוצגת אצל המתאמנים שלו. */
+  function listHtml(panel) {
+    const p = normalize(panel) || DEFAULT;
+    return p.sections.map(s =>
+      '<div style="margin:0 0 14px;">' +
+        (s.title ? '<div style="font-weight:900;font-size:0.88rem;color:var(--orange,#FF6B00);padding-bottom:5px;margin-bottom:8px;' +
+          'border-bottom:1px solid rgba(var(--orange-rgb,255,107,0),0.3);">' + esc(s.title) + '</div>' : '') +
+        '<ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;">' +
+        s.items.map(it => {
+          const sp = splitNote(it);
+          return '<li style="display:flex;gap:9px;align-items:flex-start;line-height:1.45;">' +
+            '<span aria-hidden="true" style="flex:none;width:6px;height:6px;border-radius:50%;margin-top:0.5em;background:var(--orange,#FF6B00);"></span>' +
+            '<span style="min-width:0;">' +
+              '<b dir="' + dirAttr(sp.name) + '" style="display:block;font-size:0.88rem;color:#fff;text-align:right;">' + esc(sp.name) + '</b>' +
+              (sp.note ? '<span dir="rtl" style="display:block;font-size:0.76rem;color:#9a9a9a;">' + esc(sp.note) + '</span>' : '') +
+            '</span></li>';
+        }).join('') +
+        '</ul></div>').join('');
+  }
+
+  /* רשימה → תמונה ו-PDF → תצוגה לפני שיתוף. o = { panel, brand, toast,
+     upload, onSendChat }. לחיצה כפולה בזמן הציור לא פותחת שני חלונות. */
+  let _busy = false;
+  async function openDoc(o) {
+    o = o || {};
+    const toast = typeof o.toast === 'function' ? o.toast : () => {};
+    const DI = window.DocImage;
+    if (!DI || !DI.render || !DI.openPreview) { toast('לא הצלחתי להכין את המסמך, נסה שוב'); return false; }
+    if (_busy) return false;
+    _busy = true;
+    const p = normalize(o.panel) || clone(DEFAULT);
+    toast('מכין מסמך…');
+    try {
+      const dateText = o.dateText || new Date().toLocaleDateString('he-IL');
+      const out = await DI.render(toSpec(p, o.brand || {}, { dateText }));
+      DI.openPreview({ title: p.title, pages: out.pages, pdf: out.pdf, baseName: 'blood-tests',
+        toast, upload: o.upload, onSendChat: o.onSendChat });
+      return true;
+    } catch (e) {
+      toast('לא הצלחתי להכין את המסמך, נסה שוב');
+      return false;
+    } finally { _busy = false; }
+  }
+
   window.BloodPanel = {
     TITLE, DEFAULT, DISCLAIMER, LIMITS,
     clone, canonical, normalize, isDefault, countItems, itemsToText, textToItems, splitNote,
-    toSpec, fetch: fetchPanel, save, reset,
+    toSpec, fetch: fetchPanel, save, reset, listHtml, openDoc,
   };
 })();
