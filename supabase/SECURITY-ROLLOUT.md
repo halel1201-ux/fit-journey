@@ -260,9 +260,14 @@ CREATE POLICY scoach_all ON studio_coaches FOR ALL TO authenticated
 
 ## שלב 3 — הדפדפן
 
-לאחד ל-main את `coach.html`, `dashboard.html`, `admin.html` מהענף (ובמיזוג — להעלות את
-`CACHE` ב-`sw.js` במספר אחד, כמו בכל שינוי דפים; הענף הזה לא נוגע ב-sw.js כדי לא להתנגש
-עם הענפים המקבילים).
+לאחד ל-main את הענף `fix/security-v2` (כולל `CACHE` ב-`sw.js` = hf-v68), אחרי תגית שמירה
+על main הנוכחי (למשל `live-2026-12-13`).
+
+**ואז עדכון פנימי לאפליקציות (OTA) — חובה, ותנאי ל-02b:** ב-fitjourney-app
+`npm run ota` (כותב את `app-ota/` לאתר עם hf-v68) → קומיט ודחיפה → `npm run ota:verify`.
+בלי זה האפליקציות (אנדרואיד/iOS 1.6+) ממשיכות להריץ את הדפים הישנים (כתיבת יתרה ישירה,
+כתיבה ישירה לטייס האוטומטי), ו-02b ישבור אותן. גרסאות מתחת ל-`min_native` 1.6 לא מקבלות
+OTA בכלל — השאילתה של שלב 4 היא הגלאי שלהן.
 
 מה השתנה:
 - **coach.html** — `sendPush(emails, …)` דרך push-send (בלי מפתח ובלי קריאת push_tokens של

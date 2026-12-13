@@ -2497,7 +2497,9 @@
      מספיק, ונרשמת שורה ביומן — גם להיסטוריה וגם כדי שאפשר יהיה להחזיר
      בדיוק את הניכוי הזה אם הבנייה נכשלה. קודם הדפדפן כתב יתרה מוחלטת
      (upsert) — כלומר כל מאמן יכול היה לתת לעצמו כל יתרה. */
-  let _coachSpend = null;   // { id, amount } — הניכוי האחרון, להחזר בכישלון
+  /* הניכויים שעוד לא הסתיימו, לפי סכום (תוכנית 100, תפריט 150...) — שתי
+     בניות במקביל לא דורסות זו את זו, וכל כישלון מחזיר ניכוי משלו. */
+  const _coachSpend = {};   // amount → [spend_id, ...]
   async function deductTokens(amount, label, kind = 'plan') {
     if (selfMode) return selfSpendTokens(amount, label, kind);
     if (coachTokens < amount) {
@@ -2514,7 +2516,7 @@
       return false;
     }
     coachTokens = data.balance;
-    _coachSpend = data.spend_id ? { id: data.spend_id, amount } : null;
+    if (data.spend_id) (_coachSpend[amount] ||= []).push(data.spend_id);
     renderTokenBadge();
     return true;
   }
@@ -9874,10 +9876,12 @@ ${buildFoodListForPrompt()}`;
   async function refundTokens(amount, label) {
     if (!amount) return;
     if (selfMode) return selfRefundTokens(amount, label);
-    const s = _coachSpend; _coachSpend = null;
+    // האחרון שנוכה בסכום הזה: כל כישלון בא מיד אחרי הניכוי שלו, וניכויים
+    // של בניות שהצליחו (שלא קוראות להחזר) נשארים מתחת ולא נוגעים בהם.
+    const id = (_coachSpend[amount] || []).pop();
     const fail = () => toast(label + ' לא נוצר — הטוקנים לא הוחזרו אוטומטית, פנה אלינו ונסדר', 'err');
-    if (!s || s.amount !== amount) return fail();
-    const { data, error } = await sb.rpc('refund_tokens', { p_spend_id: s.id });
+    if (!id) return fail();
+    const { data, error } = await sb.rpc('refund_tokens', { p_spend_id: id });
     if (error || !data || !data.ok) return fail();
     coachTokens = data.balance;
     renderTokenBadge();

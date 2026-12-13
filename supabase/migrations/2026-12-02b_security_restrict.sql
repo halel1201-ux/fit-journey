@@ -90,6 +90,10 @@ REVOKE ALL ON FUNCTION guard_coach_privileged() FROM public, anon, authenticated
 -- (בעלים). קריאת היתרה (ct_own_sel) וניהול הבעלים (ct_admin_all) נוספו ב-02a.
 DROP POLICY IF EXISTS "coach tokens insert own" ON coach_tokens;
 DROP POLICY IF EXISTS "coach tokens update own" ON coach_tokens;
+-- token_usage: היומן נכתב רק מהפעולות בשרת (SECURITY DEFINER). שורה שמאמן
+-- כותב לעצמו מהדפדפן היא זיוף היסטוריה — הדפים החדשים לא כותבים לשם.
+-- נשארים: tu_coach_read (קריאה של השורות שלי) ו-tu_admin_all (בעלים).
+DROP POLICY IF EXISTS tu_coach_insert ON token_usage;
 
 
 -- ══ 3. push_tokens: מזהה מכשיר רק למי שצריך ══
@@ -174,4 +178,6 @@ SELECT
      AND policyname IN ('coach tokens insert own', 'coach tokens update own')) AS מדיניות_כתיבה_ישנה_0,
   (SELECT qual FROM pg_policies WHERE tablename = 'push_tokens' AND policyname = 'pt_sel') AS pt_sel,
   (SELECT count(*) FROM pg_policies WHERE tablename IN ('food_items', 'recipes')
-     AND policyname IN ('fi_write', 'rec_write'))                                    AS כתיבה_פתוחה_0;
+     AND policyname IN ('fi_write', 'rec_write'))                                    AS כתיבה_פתוחה_0,
+  (SELECT count(*) FROM pg_policies WHERE tablename = 'token_usage'
+     AND policyname = 'tu_coach_insert')                                             AS כתיבת_יומן_מהדפדפן_0;
