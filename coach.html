@@ -1211,6 +1211,7 @@
 <script src="nutrition-editor.js"></script>
 <script src="meetings.js"></script>
 <script src="blood-tests.js"></script>  <!-- 🩸 בדיקות דם — העלאה וקישורים חתומים, משותף למתאמן -->
+<script src="img-viewer.js"></script>  <!-- 🖼️ תמונה נפתחת בתוך האפליקציה ולא בספארי — משותף למתאמן -->
 <script src="build-jobs.js"></script>  <!-- בניות במקביל (תוכנית / תפריט ב-AI): רשימה, פס ומגירה -->
 <script>
   const URL_ = 'https://luwknflmhvcxgifzxgrk.supabase.co';
@@ -5410,7 +5411,9 @@ ${exLines || 'אין'}
       content: '📝 תזכורת: נשאר לך לחתום על הצהרת הבריאות באפליקציה — נכנסים לדף הבית ולוחצים "לחתימה". לוקח דקה 🙏',
     });
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
-    toast('תזכורת נשלחה בצ׳אט ✓', 'ok');
+    /* גם התראה לטלפון: הודעה בצ'אט לבד המתאמן רואה רק כשהוא נכנס */
+    await sendPush([email], '📝 תזכורת: הצהרת בריאות', 'נשאר לחתום על הצהרת הבריאות באפליקציה. לוקח דקה 🙏');
+    toast('תזכורת נשלחה בצ׳אט ובהתראה ✓', 'ok');
   }
 
   function renderMain(client) {
