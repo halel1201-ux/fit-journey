@@ -54,6 +54,7 @@ Deno.serve(async (req) => {
       admin.from('coaches').select('email').eq('email', email).maybeSingle(),
     ])
     const coachEmail = meClient?.coach_email || meCoach?.email
+    const callerIsCoach = !meClient?.coach_email && meCoach?.email === coachEmail
     if (!coachEmail) return json({ error: 'no team' }, 403)
 
     // 3. month window (current month, local-enough: month boundaries in UTC are fine for a league)
@@ -101,8 +102,11 @@ Deno.serve(async (req) => {
       const points = a.workouts.length * 10 + a.nutriDays.size * 5 + a.checkins * 15 + a.prs * 20 + streak * 5 + Math.floor(steps / 1000)
       return {
         is_me: t.email === email,
+        // רק בשורה של הקורא עצמו — כדי שדשבורד ישן (r.email === j.me) עדיין יסמן "זה אני"
+        ...(t.email === email ? { email } : {}),
         // מי שאין לו שם הוצג עד היום בחלק שלפני ה-@ — גם זה חלק מהמייל
-        name: t.name || (t.email === email ? t.email.split('@')[0] : 'מתאמן/ת'),
+        // המאמן עצמו ממשיך לראות את התיק שלו כמו קודם; מתאמן לא רואה מיילים של אחרים
+        name: t.name || (t.email === email || callerIsCoach ? t.email.split('@')[0] : 'מתאמן/ת'),
         points, workouts: a.workouts.length, nutriDays: a.nutriDays.size,
         checkins: a.checkins, prs: a.prs, streak, steps, volume: Math.round(a.volume),
         titles: [] as string[],
