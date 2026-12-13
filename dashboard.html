@@ -25,6 +25,8 @@
   <script src="meetings.js"></script>
   <script src="blood-tests.js"></script>     <!-- 🩸 בדיקות דם — העלאה וקישורים חתומים -->
   <script src="img-viewer.js"></script>      <!-- 🖼️ תמונה נפתחת בתוך האפליקציה ולא בספארי -->
+  <script src="doc-image.js"></script>       <!-- 🖨️ מסמך כתמונה ו-PDF לשיתוף ולשמירה -->
+  <script src="blood-panel.js"></script>     <!-- 📋 רשימת בדיקות הדם של המאמן -->
   <script src="training-guide.js"></script>  <!-- ההסברים המלאים לטכניקות ולמדריך -->
   <script src="workout-ui.js"></script>      <!-- תצוגת התוכנית והאימון בעיצוב החוברת -->
   <script src="macro-choice.js"></script>    <!-- בחירת מקור לכל מאקרו בארוחה -->
@@ -5155,8 +5157,19 @@
      עם פאנל המאמן: blood-tests.js */
   let _blood = { rows: [], loaded: false, missing: false };
   let _bloodTarget = null;   // לאיזו בקשה הקבצים שנבחרו עכשיו
+  /* 📋 רשימת הבדיקות של המאמן (blood-panel.js). מוצגת תמיד בראש הלשונית,
+     גם בלי בקשה פתוחה. מתאמן בלי מאמן, או מאמן שלא ערך — ברירת המחדל. */
+  let _bloodPanel = null;
+  let _bloodPanelOpen = false;   // הכרטיס נשאר פתוח כשהלשונית מצוירת מחדש (אחרי העלאה)
+  async function loadBloodPanel() {
+    if (!window.BloodPanel) return;
+    const { panel } = await window.BloodPanel.fetch(sb, clientData?.coach_email);
+    _bloodPanel = panel;
+    renderBloodSection();
+  }
   async function loadBloodTests() {
     if (!currentEmail) return;
+    if (!_bloodPanel) loadBloodPanel();   // במקביל, בלי לעכב את הבקשות
     let res;
     try {
       res = await sb.from('blood_tests').select('*').eq('client_email', currentEmail).order('created_at', { ascending: false });
@@ -5225,7 +5238,7 @@
     };
     const active = _blood.rows.filter(r => r.status !== 'reviewed');
     const done = _blood.rows.filter(r => r.status === 'reviewed');
-    let html = '';
+    let html = bloodPanelCard();
     if (active.length) html += active.map(r => card(r, r.status === 'requested')).join('');
     else html += `<div style="padding:16px;border-radius:14px;margin-bottom:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);text-align:center;">
         <div style="font-size:0.88rem;color:#aaa;margin-bottom:12px;">אין כרגע בקשה פתוחה מהמאמן.<br>עשית בדיקות? אפשר לשלוח לו אותן מכאן.</div>
@@ -5234,6 +5247,48 @@
     if (done.length) html += `<div style="font-size:0.8rem;font-weight:800;color:#888;margin:6px 2px 8px;">🗂️ בדיקות קודמות</div>` + done.map(r => card(r, false)).join('');
     wrap.innerHTML = html;
     BT.hydrate(sb, wrap);
+  }
+
+  /* הרשימה המומלצת, מקופלת כברירת מחדל: מי שבא להעלות תוצאות לא צריך
+     לגלול מעל 36 שורות. בפנים: הרשימה, ההסתייגות, וכפתור לתמונה / PDF
+     שאפשר להראות במעבדה או לשלוח לרופא. */
+  function bloodPanelCard() {
+    const BP = window.BloodPanel;
+    if (!_bloodPanel || !BP) return '';
+    const n = BP.countItems(_bloodPanel);
+    return `<details ${_bloodPanelOpen ? 'open ' : ''}ontoggle="_bloodPanelOpen=this.open" style="margin-bottom:12px;border-radius:14px;background:rgba(var(--orange-rgb,255,107,0),0.05);border:1px solid rgba(var(--orange-rgb,255,107,0),0.3);">
+        <summary style="cursor:pointer;padding:13px 14px;font-weight:800;font-size:0.9rem;color:#fff;">📋 רשימת הבדיקות המומלצת · ${n} בדיקות</summary>
+        <div style="padding:4px 14px 14px;">
+          ${BP.listHtml(_bloodPanel)}
+          <div style="font-size:0.72rem;color:#888;line-height:1.6;margin:2px 0 12px;">${window.BloodTests.esc(BP.DISCLAIMER)}</div>
+          <button onclick="openBloodPanelDoc()" style="width:100%;min-height:44px;padding:10px 16px;background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.88rem;cursor:pointer;">📄 לפתוח כתמונה או PDF</button>
+        </div>
+      </details>`;
+  }
+
+  function openBloodPanelDoc() {
+    if (!window.BloodPanel) return;
+    window.BloodPanel.openDoc({
+      panel: _bloodPanel,
+      brand: coachBrand || { app_name: 'Fit Journey' },
+      toast: showDashToast,
+      upload: uploadDocFile,
+    });
+  }
+
+  /* מסמך (תמונה / PDF) לתיקייה הציבורית של קבצי הצ'אט, באותו נתיב
+     כמו קובץ מצורף. משמש באפליקציית האנדרואיד, שאין בה שיתוף ולא
+     הורדה: הקישור נפתח בכרום. 16 תווים אקראיים בשם — אי אפשר לנחש
+     את הכתובת. מחזיר כתובת ציבורית, או null. */
+  async function uploadDocFile(file) {
+    try {
+      const rnd = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+      const safe = String(file.name || 'file').replace(/[^a-zA-Z0-9._-]/g, '-');
+      const path = `messages/${storageWho()}/${Date.now()}_${rnd}_${safe}`;
+      const { error } = await sb.storage.from('client-files').upload(path, file, { upsert: false, contentType: file.type || undefined });
+      if (error) return null;
+      return sb.storage.from('client-files').getPublicUrl(path).data.publicUrl;
+    } catch (e) { return null; }
   }
 
   function pickBloodFiles(rowId) {
@@ -9369,8 +9424,10 @@ ${foodList || 'אין פריטים'}
   }
 
   let coachLogoUrl = '';   // לוגו המאמן לכרטיסי "פירוט תזונתי"
+  let coachBrand = null;   // שורת המיתוג של המאמן — לראש רשימת בדיקות הדם כתמונה
   function applyBranding(b) {
     if (!b) return;
+    coachBrand = b;
     coachLogoUrl = b.logo_url || '';
     if (coachLogoUrl) loadShareLogo();   // מוכן מראש לתמונות השיתוף
     cacheBrandingForEarlyScreens(b);
