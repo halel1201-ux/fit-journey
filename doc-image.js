@@ -180,7 +180,10 @@
   }
 
   /* ══ מכאן: ציור בדפדפן ══ */
-  const A4 = { w: 1240, h: 1754, maxPages: 6 };
+  /* עשרה עמודים: הרשימה הארוכה ביותר שהעורך מאפשר נכנסת בפחות.
+     אם בכל זאת נחתך — העמוד האחרון אומר זאת (TRUNC_NOTE) */
+  const A4 = { w: 1240, h: 1754, maxPages: 10 };
+  const TRUNC_NOTE = 'הרשימה המלאה באפליקציה';
   const M = 70, GUT = 50, LOGO = 150;
   const font = (w, px) => w + ' ' + px + 'px Heebo, Arial, sans-serif';
   const ICON = 'icon-512.png';
@@ -209,11 +212,13 @@
       const fin = v => { if (!done) { done = true; res(v); } };
       img.crossOrigin = 'anonymous';
       img.onload = () => {
+        let t = null;
         try {
-          const t = document.createElement('canvas'); t.width = t.height = 1;
+          t = document.createElement('canvas'); t.width = t.height = 1;
           const tc = t.getContext('2d'); tc.drawImage(img, 0, 0, 1, 1); tc.getImageData(0, 0, 1, 1);
           fin(img.naturalWidth ? img : null);
         } catch (e) { fin(null); }
+        finally { if (t) t.width = t.height = 0; }
       };
       img.onerror = () => fin(null);
       setTimeout(() => fin(null), 4000);
@@ -221,11 +226,13 @@
     });
   }
 
-  /* הלוגו של המאמן נכשל → האייקון של האפליקציה, פעם אחת → בלי לוגו */
-  async function resolveLogo(url) {
+  /* הלוגו של המאמן נכשל → האייקון של האפליקציה, פעם אחת → בלי לוגו.
+     fallback=false (header.logoFallback: false): בלי האייקון — בקבלה
+     של מאמן לא מופיע הסמל של Fit Journey במקום הלוגו שלו. */
+  async function resolveLogo(url, fallback) {
     if (!url) return null;
     const img = await loadLogo(url);
-    if (img || url === ICON) return img;
+    if (img || url === ICON || fallback === false) return img;
     return loadLogo(ICON);
   }
 
@@ -461,7 +468,9 @@
     return { note, h, left: ft.left || '', pageNumbers: !!ft.pageNumbers };
   }
 
-  function drawFooter(ctx, F, y, n, total, th, W) {
+  /* more: המסמך נחתך אחרי maxPages. בעמוד האחרון ההודעה תופסת את
+     מקום "הופק מ-…" (שמופיע בכל שאר העמודים), כך שאין חפיפה */
+  function drawFooter(ctx, F, y, n, total, th, W, more) {
     let cy = y;
     F.note.forEach(l => { put(ctx, l, W - M, cy + 14, font(400, 20), th.muted); cy += 28; });
     if (F.note.length) cy += 14;
@@ -470,22 +479,38 @@
     cy += 15 + 13;
     if (F.pageNumbers) {
       put(ctx, 'עמוד ' + n + ' מתוך ' + total, W - M, cy, font(400, 18), th.muted);
-      if (F.left) put(ctx, F.left, M, cy, font(400, 18), th.muted, 'left');
+      if (more) put(ctx, TRUNC_NOTE, M, cy, font(700, 20), th.accent, 'left');
+      else if (F.left) put(ctx, F.left, M, cy, font(400, 18), th.muted, 'left');
+    } else if (more) {
+      put(ctx, TRUNC_NOTE, W / 2, cy, font(700, 20), th.accent, 'center');
     } else if (F.left) {
       put(ctx, F.left, W / 2, cy, font(400, 18), th.muted, 'center');
     }
   }
 
-  function toBlob(cv, type) {
-    return new Promise((res, rej) => {
-      try { cv.toBlob(b => (b ? res(b) : rej(new Error('toBlob'))), type); } catch (e) { rej(e); }
-    });
-  }
   function dataUrlBytes(url) {
     const bin = atob(url.slice(url.indexOf(',') + 1));
     const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
+  }
+  /* קנבס → Blob. toBlob שלא עונה (קורה בזיכרון נמוך ובדפדפנים ישנים)
+     או מחזיר null לא תוקע את המסמך: אחרי ms (ברירת מחדל 10 שניות)
+     עוברים ל-toDataURL. SecurityError (קנבס "מלוכלך") עולה הלאה, כדי
+     ש-render יצייר שוב בלי הלוגו. */
+  async function canvasBlob(cv, type, ms) {
+    let b = null;
+    try {
+      b = await new Promise((res, rej) => {
+        const t = setTimeout(() => res(null), ms == null ? 10000 : ms);
+        try { cv.toBlob(x => { clearTimeout(t); res(x || null); }, type); }
+        catch (e) { clearTimeout(t); rej(e); }
+      });
+    } catch (e) {
+      if (e && e.name === 'SecurityError') throw e;
+      b = null;
+    }
+    return b || new Blob([dataUrlBytes(cv.toDataURL(type))], { type });
   }
 
   async function draw(spec, logo) {
@@ -494,7 +519,8 @@
     const a4 = spec.page !== 'auto';
     const cols = spec.columns === 2 ? 2 : 1;
     const colW = cols === 2 ? (W - 2 * M - GUT) / 2 : W - 2 * M;
-    const mc = document.createElement('canvas').getContext('2d');
+    const mcv = document.createElement('canvas');
+    const mc = mcv.getContext('2d');
     const H = layoutHeader(mc, spec, th, W, logo);
     const F = layoutFooter(mc, spec, W);
     const contentTop = H.h + (th.headBg ? 6 : 2) + 30;
@@ -502,7 +528,8 @@
     const colH = a4 ? A4.h - contentTop - F.h - 24 : Math.max(1, L.reduce((s, x) => s + x.h, 0));
     let pages = flowColumns(L, { colH, cols });
     if (!pages.length) pages = [[[]]];
-    if (a4 && pages.length > A4.maxPages) pages = pages.slice(0, A4.maxPages);
+    const truncated = a4 && pages.length > A4.maxPages;
+    if (truncated) pages = pages.slice(0, A4.maxPages);
     const colUsed = c => c.reduce((s, i) => s + L[i].h, 0);
     const out = [];
     for (let pi = 0; pi < pages.length; pi++) {
@@ -511,29 +538,36 @@
       const PH = a4 ? A4.h : contentTop + used + 24 + F.h;
       const cv = document.createElement('canvas');
       cv.width = W; cv.height = PH;
-      const ctx = cv.getContext('2d');
-      ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, PH);
-      drawHeader(ctx, H, th, W);
-      page.forEach((col, ci) => {
-        const xr = W - M - ci * (colW + GUT);
-        let y = contentTop;
-        col.forEach(i => { drawBlock(ctx, L[i], xr, y, colW, th); y += L[i].h; });
-      });
-      drawFooter(ctx, F, PH - F.h, pi + 1, pages.length, th, W);
-      /* קנבס "מלוכלך" (לוגו בלי CORS) זורק כאן SecurityError */
-      const jpeg = dataUrlBytes(cv.toDataURL('image/jpeg', 0.92));
-      const png = await toBlob(cv, 'image/png');
-      out.push({ canvas: cv, png, jpeg, w: W, h: PH });
+      /* אחרי הייצוא הקנבס מתאפס: עמוד A4 הוא כ-9MB זיכרון, ועשרה כאלה
+         באייפון סוגרים את הדף. אף אחד לא קורא את הקנבס אחר כך (התצוגה
+         והשיתוף עובדים מה-PNG), ולכן הוא גם לא נשמר בתוצאה. */
+      try {
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, PH);
+        drawHeader(ctx, H, th, W);
+        page.forEach((col, ci) => {
+          const xr = W - M - ci * (colW + GUT);
+          let y = contentTop;
+          col.forEach(i => { drawBlock(ctx, L[i], xr, y, colW, th); y += L[i].h; });
+        });
+        drawFooter(ctx, F, PH - F.h, pi + 1, pages.length, th, W, truncated && pi === pages.length - 1);
+        /* קנבס "מלוכלך" (לוגו בלי CORS) זורק כאן SecurityError */
+        const jpeg = dataUrlBytes(cv.toDataURL('image/jpeg', 0.92));
+        const png = await canvasBlob(cv, 'image/png');
+        out.push({ png, jpeg, w: W, h: PH });
+      } finally { cv.width = cv.height = 0; }
     }
+    mcv.width = mcv.height = 0;
     const pdf = new Blob([buildPdf(out)], { type: 'application/pdf' });
-    return { pages: out, pdf };
+    return { pages: out, pdf, truncated };
   }
 
   /* מסמך → עמודים (PNG + JPEG) ו-PDF. לוגו שעבר את הבדיקה ובכל זאת
      לכלך את הקנבס → ציור חוזר אחד בלי לוגו, כדי שהמסמך ייצא תמיד. */
   async function render(spec) {
     await ensureFonts();
-    const logo = await resolveLogo(spec.header && spec.header.logoUrl);
+    const hd = spec.header || {};
+    const logo = await resolveLogo(hd.logoUrl, hd.logoFallback !== false);
     try { return await draw(spec, logo); }
     catch (e) {
       if (logo && e && e.name === 'SecurityError') return draw(spec, null);
@@ -680,11 +714,12 @@
       el._busy = true; el.disabled = true;
       const label = el.textContent;
       el.textContent = 'שולח…';
+      /* true = נשלח. מחרוזת = סירוב עם הסבר (למשל המתאמן התחלף), שמוצג כאן */
       let ok = false;
       try { ok = await o.onSendChat({ png: imgFiles[0], pngs: imgFiles, pdf: pdfFile, pages: pages.length }); } catch (e) { ok = false; }
       if (!mine()) return;
-      if (ok) { el.textContent = 'נשלח בצ\'אט ✓'; say('נשלח בצ\'אט ✓'); }
-      else { el.textContent = label; el.disabled = false; el._busy = false; say('ההעלאה נכשלה, נסה שוב'); }
+      if (ok === true) { el.textContent = 'נשלח בצ\'אט ✓'; say('נשלח בצ\'אט ✓'); }
+      else { el.textContent = label; el.disabled = false; el._busy = false; say(typeof ok === 'string' && ok ? ok : 'ההעלאה נכשלה, נסה שוב'); }
     };
     wrap.querySelectorAll('[data-a]').forEach(el => {
       const a = el.getAttribute('data-a');
@@ -704,6 +739,6 @@
 
   window.DocImage = {
     wrapLines, dirOf, readableOn, rgba, flowColumns, buildPdf, pickActions,
-    ensureFonts, loadLogo, render, openPreview, closePreview,
+    ensureFonts, loadLogo, resolveLogo, canvasBlob, render, openPreview, closePreview,
   };
 })();

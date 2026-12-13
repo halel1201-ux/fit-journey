@@ -181,3 +181,56 @@ test('pickActions', () => {
   assert.deepEqual(J(DI.pickActions({ shareImg: true, sharePdf: true, native: true, hasUpload: true, hasChat: true, pages: 1 })), ['share-img', 'share-pdf', 'chat']);
   assert.deepEqual(J(DI.pickActions({ native: true, hasUpload: true, hasChat: true, pages: 3 })), ['open-pdf', 'chat']);
 });
+
+// canvasBlob ו-resolveLogo צריכים טיימר, Blob, atob ו-Image — כאן מדומים, בלי דפדפן
+function loadWith(extra) {
+  const c = vm.createContext({ window: {}, console, setTimeout, clearTimeout, Blob, atob, ...extra });
+  vm.runInContext(code, c, { filename: 'doc-image.js' });
+  return c.window.DocImage;
+}
+const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const fakeCanvas = toBlob => ({ toBlob, toDataURL: () => 'data:image/png;base64,' + Buffer.from(PNG_SIG).toString('base64') });
+
+test('canvasBlob: toBlob שלא עונה, null או שגיאה → toDataURL; SecurityError עולה הלאה', async () => {
+  const D = loadWith({});
+  const real = new Blob(['x'], { type: 'image/png' });
+  assert.equal(await D.canvasBlob(fakeCanvas(cb => cb(real)), 'image/png', 50), real);
+  const sig = async b => [...new Uint8Array(await b.arrayBuffer())];
+  const t0 = Date.now();
+  const hung = await D.canvasBlob(fakeCanvas(() => {}), 'image/png', 30);       // לא עונה לעולם
+  assert.ok(Date.now() - t0 < 1000);
+  assert.deepEqual(await sig(hung), PNG_SIG);
+  assert.equal(hung.type, 'image/png');
+  assert.deepEqual(await sig(await D.canvasBlob(fakeCanvas(cb => cb(null)), 'image/png', 5000)), PNG_SIG);
+  assert.deepEqual(await sig(await D.canvasBlob(fakeCanvas(() => { throw new Error('x'); }), 'image/png', 5000)), PNG_SIG);
+  const sec = Object.assign(new Error('tainted'), { name: 'SecurityError' });
+  await assert.rejects(D.canvasBlob(fakeCanvas(() => { throw sec; }), 'image/png', 5000), e => e.name === 'SecurityError');
+});
+
+test('resolveLogo: נכשל → האייקון; logoFallback=false → בלי לוגו; קנבס הבדיקה משתחרר', async () => {
+  const tried = [], probes = [];
+  class FakeImage {
+    set src(u) {
+      tried.push(u);
+      this.naturalWidth = u.startsWith('icon-512.png') || u.startsWith('good') ? 10 : 0;
+      setTimeout(() => (this.naturalWidth ? this.onload() : this.onerror()), 0);
+    }
+  }
+  const document = { createElement: () => {
+    const cv = { width: 300, height: 150, getContext: () => ({ drawImage() {}, getImageData() {} }) };
+    probes.push(cv); return cv;
+  } };
+  const D = loadWith({ Image: FakeImage, document });
+  assert.equal(await D.resolveLogo(''), null);
+  assert.equal(tried.length, 0);
+  const fb = await D.resolveLogo('bad.png');
+  assert.equal(fb.naturalWidth, 10);
+  assert.deepEqual(tried, ['bad.png?cors=1', 'icon-512.png?cors=1']);
+  tried.length = 0;
+  assert.equal(await D.resolveLogo('bad.png', false), null);
+  assert.deepEqual(tried, ['bad.png?cors=1']);
+  tried.length = 0;
+  assert.ok(await D.resolveLogo('good.png?v=2', false));
+  assert.deepEqual(tried, ['good.png?v=2&cors=1']);
+  assert.ok(probes.length >= 2 && probes.every(c => c.width === 0 && c.height === 0));
+});
