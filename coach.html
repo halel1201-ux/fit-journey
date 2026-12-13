@@ -541,6 +541,9 @@
     </div>
   </div>
 </div>
+<!-- פס הבניות ברקע (build-jobs.js): נדבק מתחת לכותרת, מוסתר כשאין בניות.
+     z-index מתחת לכותרת (100) ולחלונות, כדי שחלון פתוח יכסה אותו כמו את הכותרת -->
+<div id="build-jobs-bar" hidden style="--bj-top:var(--topnav-h,58px);z-index:99;"></div>
 
 <div class="sidebar-bd" onclick="toggleMobileSidebar()"></div>
 
@@ -1200,6 +1203,7 @@
 <script src="nutrition-editor.js"></script>
 <script src="meetings.js"></script>
 <script src="blood-tests.js"></script>  <!-- 🩸 בדיקות דם — העלאה וקישורים חתומים, משותף למתאמן -->
+<script src="build-jobs.js"></script>  <!-- בניות במקביל (תוכנית / תפריט ב-AI): רשימה, פס ומגירה -->
 <script>
   const URL_ = 'https://luwknflmhvcxgifzxgrk.supabase.co';
   const KEY  = 'sb_publishable_k3M7SfBeiBGs3rTKewBzWQ_7RHRskB9';
@@ -3557,6 +3561,7 @@
     if (!canEdit && coachRole !== 'pending' && !iAmDeputyOf.length) showViewOnlyBanner();
     await loadClients();
     document.getElementById('loader').style.display = 'none';
+    initBuildJobs();   // אחרי רשימת המתאמנים (השמות בפס) ולפני שכרטיס נפתח
     _libsReady = Promise.all([loadExerciseLibrary(), loadFoodItems()]);
 
     // רענון דף בזמן שמתאמן פתוח — חוזרים אליו במקום ללובי
@@ -4864,7 +4869,11 @@
 
   window.addEventListener('beforeunload', e => {
     const editing = (typeof hasUnsavedNutrition === 'function' && hasUnsavedNutrition()) || hasUnsavedTraining();
-    if (!activeEmail && !editing) return;
+    /* בנייה ברקע רצה בדף הזה: סגירה או רענון עוצרים אותה. כאן הדפדפן שואל
+       בניסוח שלו. 🏠 כבר שאל בניסוח שלנו ואושר — בלי שאלה שנייה, אלא אם יש עריכה */
+    const building = !!(buildReg && buildReg.running().length);
+    if (_leaveConfirmed && !editing) return;
+    if (!activeEmail && !editing && !building) return;
     e.preventDefault();
     e.returnValue = '';        // נדרש בדפדפנים ישנים
     return '';
@@ -5819,6 +5828,7 @@ ${exLines || 'אין'}
     renderPlanDaysOptions();   // בלי זה חלונית "אימונים בשבוע" נשארה ריקה
     /* מתאמן עצמאי: רק שני העורכים. שאר הטעינות שייכות לניהול לקוח. */
     if (selfMode) { _selfTrainSnap = JSON.stringify(trainingPlan); return; }
+    syncNutriAiBtn();   // תפריט שנבנה ברקע למתאמן הזה: הכפתור חסום והסטטוס שלו מוצג
     loadDefaultTemplate();
     loadCoachExNoteKeys(client.email); // 📝 which exercises have client notes (dot)
     loadClientLogs(client.email);
@@ -6799,8 +6809,12 @@ ${exLines || 'אין'}
   function goHomeCoach() {
     // return to the coach main panel — reload is the safe, always-correct reset
     // (studio/client views replace #main-area, so a soft reset can't reliably rebuild the lobby)
+    const reload = !!activeEmail || !document.getElementById('lobby-view');
+    /* הרענון עוצר את הבניות שרצות בדף הזה: שואלים לפני, ובלי אישור נשארים */
+    const n = reload && buildReg ? buildReg.running().length : 0;
+    if (n && !confirm(`יש ${n} בניות באמצע — יציאה תעצור אותן. לצאת?`)) return;
     rememberOpenClient(null);   // חזרה ללובי מבטלת את השחזור אחרי הרענון
-    if (activeEmail || !document.getElementById('lobby-view')) { location.reload(); return; }
+    if (reload) { if (n) _leaveConfirmed = true; location.reload(); return; }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   async function logout() { await sb.auth.signOut(); window.location.href = 'login.html'; }
@@ -9731,7 +9745,8 @@ BCAA אבקה|40|4|6|0
     return { got, bad };
   }
   /* סבב תיקון אחד בלבד — לא לולאה, כדי לא לשרוף טוקנים ולא לתקוע את המאמן.
-     נכשל? מחזיר null והתפריט המקורי נשאר כמו שהוא. */
+     נכשל? מחזיר null והתפריט המקורי נשאר כמו שהוא. חוץ מ-409: הבנייה פגה
+     בשרת, וכל הבנייה נעצרת (זורק) — הטוקנים חוזרים ב-finish_build. */
   async function requestMacroFix(plan, bad, tg, buildId) {
     const devLines = bad.map(b => `${b.label}: בתפריט ${b.got}, היעד ${b.target} (סטייה ${b.pct>0?'+':''}${b.pct}%)`).join('\n');
     try {
@@ -9757,13 +9772,14 @@ ${JSON.stringify(plan)}` }]
         }),
         buildId
       });
+      if (res.status === 409) throw Object.assign(await aiHttpError(res), { buildExpired: true });
       if (!res.ok) return null;
       const data = await res.json();
       /* גם כאן דרך הפענוח העמיד — שם מזון עם גרשיים כפולים שבר גם
          את סבב התיקון, שנכשל בשקט והחזיר null. */
       const p = parseAiJson((data.content?.[0]?.text || '').trim(), 'תיקון');
       return (Array.isArray(p) && p.length) ? p : null;
-    } catch(_) { return null; }
+    } catch(e) { if (e && e.buildExpired) throw e; return null; }
   }
 
   /* אופציות מלאות לתפריט שכבר נבנה, ארוחה אחרי ארוחה (ראו generateNutritionWithAI).
@@ -9772,7 +9788,8 @@ ${JSON.stringify(plan)}` }]
      ואת כל התפריט, כמו בבניית התפריט עצמו. החלק המשותף נשמר במטמון של Anthropic
      (cache_control), ולכן מהארוחה השלישית הוא כמעט לא עולה ולא מעכב.
      שתי ארוחות במקביל: מהר יותר מאחת אחרי השנייה, ועדיין רחוק ממגבלת הקצב.
-     מחזירה כמה ארוחות קיבלו אופציות. */
+     מחזירה כמה ארוחות קיבלו אופציות. 409 (הבנייה פגה בשרת) לא נבלע: זורק,
+     הנתיב השני לא מתחיל ארוחה חדשה, וכל הבנייה נעצרת. */
   async function requestMealVariants(plan, head, rules, onProgress, buildId) {
     const sum = (items, f) => Math.round(items.reduce((a, i) => a + (+i[f] || 0), 0));
     const menu = plan.map(m => {
@@ -9789,7 +9806,7 @@ ${JSON.stringify(menu)}
 
 ${rules}
 ${buildFoodListForPrompt()}`;
-    let next = 0, done = 0, got = 0;
+    let next = 0, done = 0, got = 0, expired = null;
     async function one(i) {
       const m = plan[i];
       try {
@@ -9808,16 +9825,20 @@ ${buildFoodListForPrompt()}`;
           }),
           buildId
         });
+        if (res.status === 409) throw Object.assign(await aiHttpError(res), { buildExpired: true });
         if (!res.ok) return;
         const data = await res.json();
         const v = parseAiJson((data.content?.[0]?.text || '').trim(), 'אופציות');
         /* אם הסוכן עטף בכל זאת את האופציות ברשומת ארוחה — לוקחים את מה שבפנים */
         const list = Array.isArray(v[0] && v[0].variants) ? v[0].variants : v;
         if (list.some(x => x && Array.isArray(x.items) && x.items.length)) { m.variants = list; got++; }
-      } catch (_) { /* הארוחה הזאת נשארת בלי אופציות מלאות */ }
+      } catch (e) {
+        if (e && e.buildExpired) { expired = expired || e; throw e; }
+        /* הארוחה הזאת נשארת בלי אופציות מלאות */
+      }
       finally { done++; if (onProgress) onProgress(done, plan.length); }
     }
-    const lane = async () => { while (next < plan.length) await one(next++); };
+    const lane = async () => { while (next < plan.length && !expired) await one(next++); };
     await Promise.all([lane(), lane()]);
     return got;
   }
@@ -9936,6 +9957,93 @@ ${buildFoodListForPrompt()}`;
     if (hint) hint.textContent = flex ? '(בארוחות גמישות אין אופציות מלאות: המתאמן משלב מקורות)' : '(ארוחה חלופית שלמה, לא רק החלפת מוצר)';
   }
 
+  /* ══ בניות ברקע של המאמן (build-jobs.js) ══
+     מאמן מתחיל בנייה למתאמן א' ועובר מיד למתאמן ב'. השרת (ai_builds) תופס מקום
+     ומנכה את הטוקנים ב-start_build, ומחזיר בדיוק את הניכוי הזה ב-finish_build
+     (failed). לכן בבנייה של מאמן אין deductTokens ואין refundTokens: refundTokens
+     מחזיר את הניכוי האחרון שבמחסנית _coachSpend, ושם הבנייה הזו בכלל לא נמצאת —
+     היא הייתה מחזירה ניכוי של בנייה אחרת. מצב עצמאי נשאר במסלול הישן. */
+  let buildReg = null;                 // נוצר באתחול המאמן; במצב עצמאי נשאר null
+  const _buildStarting = new Set();    // "מייל|סוג" שבקשת start_build שלהם בדרך
+  let _leaveConfirmed = false;         // 🏠 שאל על בניות שרצות והמאמן אישר יציאה
+
+  function initBuildJobs() {
+    if (buildReg || selfMode || !window.BuildJobs) return;
+    buildReg = BuildJobs.create({
+      rpc: (n, a) => sb.rpc(n, a),
+      isPremium: () => isPremium,       // כולל אדמין
+      nameOf: email => (clients.find(c => c.email === email) || {}).name || String(email || '').split('@')[0],
+      onChange: () => syncNutriAiBtn(),
+    });
+    const bar = document.getElementById('build-jobs-bar');
+    if (bar) BuildJobs.mountBar(buildReg, bar, { onOpen: openBuildsDrawer });
+    buildReg.load();   // פעם אחת, באתחול. הבניות שנקטעו (מה ש-load מחזיר) — בהמשך
+  }
+
+  function openBuildsDrawer() {
+    if (buildReg) BuildJobs.openDrawer(buildReg, { premium: isPremium, onOpenCard: openBuildCard });
+  }
+  /* "פתח בכרטיס": הכרטיס של המתאמן, וגלילה לעורך של סוג הבנייה */
+  async function openBuildCard(job) {
+    if (job.clientEmail !== activeEmail) {
+      if (!clients.some(c => c.email === job.clientEmail)) return;
+      await selectClient(job.clientEmail);
+      if (activeEmail !== job.clientEmail) return;   // ויתר (עריכה שלא נשמרה) או עבר שוב
+    }
+    document.getElementById(job.kind === 'plan' ? 'training-editor' : 'nutrition-editor')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /* תופס מקום ומנכה בשרת. מחזיר את ה-job, או null אחרי שהמאמן קיבל הסבר */
+  async function startBuildJob(email, kind, label, cost) {
+    if (!buildReg) { toast('לא הצלחתי להתחיל את הבנייה — נסה שוב', 'err'); return null; }
+    const key = email + '|' + kind;
+    _buildStarting.add(key); syncNutriAiBtn();   // לחיצה כפולה לא שולחת בקשה שנייה
+    let r;
+    try { r = await buildReg.start(email, kind, label); }
+    finally { _buildStarting.delete(key); syncNutriAiBtn(); }
+    if (typeof r.balance === 'number') { coachTokens = r.balance; renderTokenBadge(); }
+    if (r.ok) {
+      if (typeof r.balance !== 'number') loadTokens().catch(() => {});
+      return r.job;
+    }
+    /* אין מספיק: כמו deductTokens — אותה שאלה, ומשם לחנות הטוקנים */
+    if (r.reason === 'insufficient') {
+      if (confirm(`אין מספיק טוקנים לבניית ${label}.\nנדרש: ${cost} | נותר: ${coachTokens}\n\nלחץ אישור לרכישת טוקנים`))
+        openTokenShop();
+    } else toast(r.message, 'err');
+    return null;
+  }
+
+  /* סיום בשרת ורענון היתרה. failed מחזיר שם את הניכוי של הבנייה הזו בלבד */
+  async function finishBuildJob(job, outcome, result, note) {
+    const d = await buildReg.finish(job.id, outcome, result, note);
+    if (d && typeof d.balance === 'number') { coachTokens = d.balance; renderTokenBadge(); }
+    else loadTokens().catch(() => {});
+    return d;
+  }
+
+  /* הכרטיס של המתאמן הזה פתוח ובנוי. בזמן טעינת כרטיס activeEmail כבר של החדש
+     אבל על המסך עוד הקודם (main-area inert), ולכן הוא עדיין לא "פתוח" */
+  function nutriCardOpen(email) {
+    const main = document.getElementById('main-area');
+    return !!email && activeEmail === email && !!main && !main.inert && !!document.getElementById('nutrition-editor');
+  }
+
+  /* כפתור "בנה תפריט" בכרטיס שעל המסך: חסום כל עוד תפריט למתאמן הזה נבנה ברקע,
+     ומי שחוזר לכרטיס באמצע רואה את ההתקדמות. נקרא מכל שינוי בבניות ומכל ציור כרטיס */
+  function syncNutriAiBtn() {
+    if (!buildReg || !nutriCardOpen(activeEmail)) return;
+    const btn = document.getElementById('nutri-ai-btn');
+    if (!btn) return;
+    const busy = buildReg.isBusy(activeEmail, 'nutrition') || _buildStarting.has(activeEmail + '|nutrition');
+    btn.disabled = busy;
+    btn.textContent = busy ? '⏳ בונה...' : '✨ בנה תפריט';
+    const job = buildReg.forClient(activeEmail).find(j => j.kind === 'nutrition' && j.status === 'running');
+    const st = document.getElementById('nutri-ai-status');
+    if (job && job.progress && st && st.textContent !== job.progress) st.textContent = job.progress;
+  }
+
   async function generateNutritionWithAI() {
     if (!requireEdit() || planLoadBlocked(activeEmail)) return;
     const forEmail = activeEmail;   // התפריט שייך למי שהכרטיס שלו פתוח עכשיו
@@ -9951,10 +10059,9 @@ ${buildFoodListForPrompt()}`;
     const statusEl = document.getElementById('nutri-ai-status');
     const btn      = document.getElementById('nutri-ai-btn');
     if (!prompt) { statusEl.style.color='#ff7070'; statusEl.textContent='יש לתאר את המטרה קודם'; return; }
-    if (!await deductTokens(TOKEN_COST_NUTRI, 'תפריט תזונה', 'nutrition')) return;
-    /* המשקל והיעדים נקראים מהכרטיס שעל המסך — אם הוא התחלף בזמן החיוב,
-       התפריט היה נבנה לפי הנתונים של מתאמן אחר */
-    if (activeEmail !== forEmail) { await refundTokens(TOKEN_COST_NUTRI, 'התפריט'); return; }
+    /* כל הקלט נלכד כאן, לפני ה-await הראשון: המשקל, היעדים, המטרה, הבחירות
+       והקבצים נקראים מהכרטיס שעל המסך, והמאמן יכול לעבור למתאמן אחר מיד
+       אחרי הלחיצה. מה שנקרא אחרי await היה שייך למתאמן אחר. */
     const clientWeight = parseFloat(document.getElementById('e-weight').value) || null;
     const targetCal    = parseInt(document.getElementById('e-cal').value)    || null;
     const targetProt   = parseInt(document.getElementById('e-prot').value)   || null;
@@ -9966,11 +10073,28 @@ ${buildFoodListForPrompt()}`;
     /* המתג שליד הסוכן קובע; בלי בחירה בו — המטרה שבכרטיס, כמו קודם */
     const _goalSel = (typeof nutriGoalForBuild === 'function' && nutriGoalForBuild()) || document.getElementById('e-goal')?.value || null;
     const goalLine = _goalSel ? `מטרת המתאמן: ${({cut:'חיטוב',mass:'מסה',recomp:'ריקומפוזיציה',peak_week:'פייק וויק'}[_goalSel]||_goalSel)}` : '';
+    const nutriFiles = _pendingNutriFiles.slice();   // מעבר כרטיס מאפס את המערך
+    const _mealMode  = (document.getElementById('nutri-ai-mode') || {}).value;
+
+    /* מאמן: בנייה ברקע (start_build מנכה). עצמאי: הניכוי הישן */
+    let job = null;
+    if (selfMode) { if (!await deductTokens(TOKEN_COST_NUTRI, 'תפריט תזונה', 'nutrition')) return; }
+    else if (!(job = await startBuildJob(forEmail, 'nutrition', 'תפריט תזונה', TOKEN_COST_NUTRI))) return;
+    const buildId = job ? job.id : undefined;   // x-fj-build: השרת מאריך את הבנייה בכל קריאה
+    /* מכאן ועד הסוף אין return שלא עובר בסיום הבנייה (finishBuildJob).
+       כל סטטוס עובר כאן: נרשם כהתקדמות של הבנייה (פס ומגירה), ועל המסך רק
+       כשהכרטיס של המתאמן הזה פתוח — כרטיס של מתאמן אחר לא מקבל את הטקסט.
+       הכרטיס נבנה מחדש בכל פתיחה, ולכן הסטטוס נמצא לפי id ולא נשמר מראש. */
+    const setStatus = (text, color) => {
+      const el = !job ? statusEl : nutriCardOpen(forEmail) ? document.getElementById('nutri-ai-status') : null;
+      if (el) { if (color) el.style.color = color; el.textContent = text; }
+      if (job) buildReg.setProgress(job.id, text);
+    };
     btn.disabled = true; btn.textContent = '⏳ בונה...';
-    statusEl.style.color = 'var(--muted)'; statusEl.textContent = 'Claude בונה תפריט...';
-    const hasFile = _pendingNutriFiles.length > 0;
+    setStatus('Claude בונה תפריט...', 'var(--muted)');
+    const hasFile = nutriFiles.length > 0;
     const preserveMode = !hasFile && looksLikeMenu(prompt);
-    if (preserveMode) statusEl.textContent = 'זוהה תפריט בבקשה — יישמר כלשונו...';
+    if (preserveMode) setStatus('זוהה תפריט בבקשה — יישמר כלשונו...');
     /* אופציות מלאות באותה קריאה הכפילו את אורך התשובה ל-140–160 שניות,
        והשרת עוצר כל בקשה אחרי 150 (ראו aiFetch). במצב יצירה הן נבנות לכן
        אחרי התפריט, ארוחה אחרי ארוחה (requestMealVariants), וכל קריאה קצרה.
@@ -9978,7 +10102,7 @@ ${buildFoodListForPrompt()}`;
        שהמאמן נתן, והקריאות של האופציות לא רואות את המקור. */
     /* ארוחה גמישה אין לה אופציות מלאות: המקורות של כל שורה הם הבחירה, ולכן
        קריאות האופציות לא נשלחות בכלל (גם הבנייה מתקצרת). */
-    const flexMode = (document.getElementById('nutri-ai-mode') || {}).value !== 'regular' &&
+    const flexMode = _mealMode !== 'regular' &&
       typeof MC === 'object' && typeof MC.flexFromMeal === 'function';
     const splitVariants  = wantVariants && !hasFile && !preserveMode && !flexMode;
     /* בארוחות גמישות לא מבקשים אופציות מלאות בכלל: "אופציה 2" שהמאמן כתב
@@ -10103,8 +10227,9 @@ ${buildFoodListForPrompt()}
 שאינה ארוחה שאפשר לאכול — גם לא בסוף המערך.
 
 ## פורמט — החזר JSON בלבד ללא markdown, ללא הסברים:
-[{"meal":"ארוחת בוקר","day_type":"any","items":[{"food":"שיבולת שועל","quantity":"1/2 כוס (40 גרם)","calories":152,"protein":5,"carbs":27,"fat":2.8},{"food":"גבינה לבנה 5% שומן","quantity":"4 כפות (80 גרם)","calories":78,"protein":7.2,"carbs":3.4,"fat":4}]${exSrc}${inlineVariants ? ',"variants":[{"label":"אופציה 2","items":[{"food":"לחם מלא","quantity":"2 פרוסות (60 גרם)","calories":150,"protein":6,"carbs":28,"fat":2},{"food":"חלבון ביצה","quantity":"200 גרם","calories":90,"protein":21,"carbs":2,"fat":0}]}]' : ''}}]`, _pendingNutriFiles) }]
-        })
+[{"meal":"ארוחת בוקר","day_type":"any","items":[{"food":"שיבולת שועל","quantity":"1/2 כוס (40 גרם)","calories":152,"protein":5,"carbs":27,"fat":2.8},{"food":"גבינה לבנה 5% שומן","quantity":"4 כפות (80 גרם)","calories":78,"protein":7.2,"carbs":3.4,"fat":4}]${exSrc}${inlineVariants ? ',"variants":[{"label":"אופציה 2","items":[{"food":"לחם מלא","quantity":"2 פרוסות (60 גרם)","calories":150,"protein":6,"carbs":28,"fat":2},{"food":"חלבון ביצה","quantity":"200 גרם","calories":90,"protein":21,"carbs":2,"fat":0}]}]' : ''}}]`, nutriFiles) }]
+        }),
+        buildId
       });
       if (!res.ok) throw await aiHttpError(res);
       const data = await res.json();
@@ -10114,12 +10239,13 @@ ${buildFoodListForPrompt()}
       catch (e1) {
         /* ניסיון חוזר אחד. אינו עולה טוקנים למאמן — הניכוי כבר בוצע —
            וחוסך ממנו ללחוץ שוב על תשובה פגומה אקראית. */
-        statusEl.textContent = 'התשובה חזרה פגומה — מנסה שוב...';
+        setStatus('התשובה חזרה פגומה — מנסה שוב...');
         const res2 = await aiFetch('', {
           method: 'POST',
           headers: { 'Content-Type':'application/json','x-api-key':CLAUDE_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true' },
           body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 8192,
             messages: [{ role: 'user', content: 'החזר שוב את אותו תפריט, JSON תקין בלבד. הקפד שכל מרכאות בתוך ערך יהיו מוברזלות.' + String.fromCharCode(10,10) + text }] }),
+          buildId,
         });
         if (!res2.ok) throw e1;
         plan = parseAiJson((await res2.json()).content[0].text.trim(), 'תפריט');
@@ -10144,9 +10270,8 @@ ${buildFoodListForPrompt()}
       let chk   = preserveMode ? { bad: [] } : macroDeviations(plan, tg);
       let fixNote = '';
       if (chk.bad.length) {
-        statusEl.style.color = 'var(--muted)';
-        statusEl.textContent = `מתקן סטייה: ${chk.bad.map(b=>b.label+' '+(b.pct>0?'+':'')+b.pct+'%').join(', ')}...`;
-        const fixed = await requestMacroFix(plan, chk.bad, tg);
+        setStatus(`מתקן סטייה: ${chk.bad.map(b=>b.label+' '+(b.pct>0?'+':'')+b.pct+'%').join(', ')}...`, 'var(--muted)');
+        const fixed = await requestMacroFix(plan, chk.bad, tg, buildId);
         if (fixed) {
           const after = macroDeviations(fixed, tg);
           /* מקבלים את התיקון רק אם באמת שיפר — סבב כושל לא יחליף תפריט תקין */
@@ -10165,10 +10290,9 @@ ${buildFoodListForPrompt()}
             כדי שגם כל אופציה תקבל קבוצות משלה. */
       let varNote = '';
       if (splitVariants) {
-        statusEl.style.color = 'var(--muted)';
-        statusEl.textContent = `בונה אופציות מלאות לכל ארוחה (0 מתוך ${plan.length})...`;
+        setStatus(`בונה אופציות מלאות לכל ארוחה (0 מתוך ${plan.length})...`, 'var(--muted)');
         const got = await requestMealVariants(plan, nutriHead, nutriRules + nutriVariants,
-          (done, total) => { statusEl.textContent = `בונה אופציות מלאות לכל ארוחה (${done} מתוך ${total})...`; });
+          (done, total) => { setStatus(`בונה אופציות מלאות לכל ארוחה (${done} מתוך ${total})...`); }, buildId);
         if (!got) varNote = ' · האופציות המלאות לא נבנו';
         else if (got < plan.length) varNote = ` · אופציות מלאות ל-${got} מתוך ${plan.length} ארוחות`;
       }
@@ -10188,31 +10312,46 @@ ${buildFoodListForPrompt()}
         flexN++;
       }
 
-      /* המאמן עבר למתאמן אחר בזמן הבנייה. saveNutrition ו-syncMenuToClientTargets
-         קוראים את activeEmail ברגע הריצה, ולכן התפריט והיעדים נכתבו על
-         המתאמן שנפתח בינתיים. הבנייה שומרת ממילא בשקט — אז התפריט נשמר
-         (או מוצע, אצל סגן) למי שהוא נבנה עבורו, ולא נכנס לעורך שעל המסך. */
-      if (activeEmail !== forEmail) {
-        const who = (clients.find(x => x.email === forEmail) || {}).name || forEmail;
+      const doneColor = chk.bad.length ? '#e0b040' : '#70dd70';
+      const doneText  = `✓ ${plan.length} ארוחות${ch.groups ? ` · ${ch.groups} קבוצות בחירה · ${ch.added} מקורות` : ''}${vr.kept && !flexN ? ` · ${vr.kept} אופציות` : ''}${flexN ? ` · ${flexN} ארוחות גמישות` : ''}${fixNote}${varNote}${dropNote}` +
+        (chk.bad.length ? ` — שים לב: ${chk.bad.map(b=>`${b.label} ${b.got}/${b.target}`).join(', ')}` : '');
+
+      /* מאמן: התפריט נוחת למי שהוא נבנה עבורו (forEmail), גם אם המאמן עבר
+         בינתיים לכרטיס אחר — זה הענף "המאמן עבר" שהיה כאן, עכשיו לכל בנייה של
+         מאמן. saveNutrition ו-syncMenuToClientTargets בלי מייל קוראים את
+         activeEmail ברגע הריצה, ולכן המייל והתפריט נמסרים במפורש. אצל סגן —
+         הצעה. הכרטיס שלו פתוח: גם העורך והסטטוס מתעדכנים, כמו מול המסך.
+         שמירה שנכשלה זורקת, והבנייה נסגרת ככישלון (החזר) ב-catch. */
+      if (job) {
+        const open = nutriCardOpen(forEmail);
+        if (open) {
+          nutritionPlan = plan;
+          renderNutritionEditor();
+          setStatus(doneText, doneColor);
+        }
         const dep = isDeputyFor(forEmail);
-        let ok;
+        let ok, synced = true;
         if (dep) ok = await proposeChange('nutrition_plan', plan, `${plan.length} ארוחות`, true, forEmail);
         else {
-          ok = await saveNutritionFor(forEmail, plan, true);
-          if (ok) await syncMenuToClientTargets(true, forEmail, plan);
+          /* פתוח: saveNutrition, שגם מבטלת שמירה אוטומטית שממתינה בעורך (אחרת
+             עריכה ישנה הייתה נשמרת מעל התפריט החדש). היא קוראת עכשיו, באותו
+             טיק של הבדיקה, את activeEmail ואת nutritionPlan — ושניהם של forEmail */
+          ok = open ? await saveNutrition(true) : await saveNutritionFor(forEmail, plan, true);
+          if (ok) synced = await syncMenuToClientTargets(true, forEmail, plan);
         }
-        if (!ok) await refundTokens(TOKEN_COST_NUTRI, 'התפריט');
-        toast(ok ? `התפריט ל${who} ${dep ? 'נשלח לאישור המאמן הבכיר' : 'נשמר'} — לא נפתח כאן, כי הכרטיס הוחלף בינתיים`
-                 : `התפריט ל${who} הגיע אחרי המעבר למתאמן אחר ולא נשמר`, ok ? 'ok' : 'err');
+        if (!ok) throw new Error(dep ? 'התפריט נבנה אבל לא נשלח לאישור' : 'התפריט נבנה אבל לא נשמר');
+        await finishBuildJob(job, 'applied');
+        const name = buildReg.nameOf(forEmail);
+        toast(dep ? `התפריט של ${name} נשלח לאישור המאמן הבכיר ✓`
+                  : `התפריט של ${name} נשמר ✓` + (synced ? '' : ' · היעדים לא עודכנו'), 'ok');
         btn.disabled = false; btn.textContent = '✨ בנה תפריט';
         return;
       }
 
       nutritionPlan = plan;
       renderNutritionEditor();
-      statusEl.style.color = chk.bad.length ? '#e0b040' : '#70dd70';
-      statusEl.textContent = `✓ ${plan.length} ארוחות${ch.groups ? ` · ${ch.groups} קבוצות בחירה · ${ch.added} מקורות` : ''}${vr.kept && !flexN ? ` · ${vr.kept} אופציות` : ''}${flexN ? ` · ${flexN} ארוחות גמישות` : ''}${fixNote}${varNote}${dropNote}` +
-        (chk.bad.length ? ` — שים לב: ${chk.bad.map(b=>`${b.label} ${b.got}/${b.target}`).join(', ')}` : '');
+      statusEl.style.color = doneColor;
+      statusEl.textContent = doneText;
       /* סגן: אין לו כתיבה לתפריט וליעדים, והשמירה השקטה דילגה עליו בלי
          מילה — והמסך הודיע "נשמרו" על כלום. אצלו התפריט נשלח כהצעה. */
       if (isDeputyFor(activeEmail)) {
@@ -10226,9 +10365,17 @@ ${buildFoodListForPrompt()}
           : synced ? `התפריט והיעדים נשמרו ✓` : 'התפריט נשמר ✓ · היעדים לא עודכנו', saved ? 'ok' : 'err');
       }
     } catch(e) {
-      statusEl.style.color = '#ff7070';
-      statusEl.textContent = e.message + ' — הטוקנים הוחזרו';
-      await refundTokens(TOKEN_COST_NUTRI, 'התפריט');
+      if (job) {
+        // השרת מחזיר את הניכוי של הבנייה הזו (finish_build failed) — לא refundTokens
+        const msg = (e && e.message) || String(e);
+        setStatus(msg + ' — הטוקנים הוחזרו', '#ff7070');
+        await finishBuildJob(job, 'failed', null, msg.slice(0, 300));
+        toast(`הבנייה של ${buildReg.nameOf(forEmail)} נכשלה · הטוקנים הוחזרו`, 'err');
+      } else {
+        statusEl.style.color = '#ff7070';
+        statusEl.textContent = e.message + ' — הטוקנים הוחזרו';
+        await refundTokens(TOKEN_COST_NUTRI, 'התפריט');
+      }
     }
     btn.disabled = false; btn.textContent = '✨ בנה תפריט';
   }
