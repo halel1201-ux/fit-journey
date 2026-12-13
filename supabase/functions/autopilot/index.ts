@@ -116,17 +116,40 @@ ${foodRef}
 ואל תוסיף כלום אחרי זה.`
 }
 
-// ── Send push notification to coach via OneSignal ─────────────────────────────
+/* ── פוש לכל המכשירים (push_devices, מ-13/12/2026) ──
+   push_tokens מחזיק רק את המכשיר האחרון לכל חשבון; push_devices זוכר עד 5.
+   אם הטבלה עוד לא קיימת (שגיאה) — חוזרים ל-push_tokens. על תוצאה ריקה לא חוזרים:
+   מכשיר שעבר לחשבון אחר לא יקבל את הפוש של החשבון הקודם. */
+// deno-lint-ignore no-explicit-any
+async function deviceIds(db: any, emails: string[]): Promise<string[]> {
+  const list = [...new Set(emails.filter(Boolean))]
+  if (!list.length) return []
+  const d = await db.from('push_devices').select('onesignal_player_id').in('user_email', list)
+  const rows = d.error
+    ? (await db.from('push_tokens').select('onesignal_player_id').in('user_email', list)).data
+    : d.data
+  return [...new Set((rows ?? []).map((r: { onesignal_player_id?: string }) => r.onesignal_player_id).filter(Boolean))] as string[]
+}
+/* OneSignal מחזיר 200 גם כשאף מכשיר לא מנוי (id ריק) — זה לא נחשב כנשלח.
+   מזהים שהוא מסמן כלא קיימים יוצאים מהרשימה. */
+// deno-lint-ignore no-explicit-any
+async function osDelivered(db: any, res: Response, tag: string): Promise<boolean> {
+  // deno-lint-ignore no-explicit-any
+  let j: any = null
+  try { j = await res.json() } catch { /* גוף ריק */ }
+  const bad = j?.errors?.invalid_player_ids
+  if (Array.isArray(bad) && bad.length) {
+    await db.from('push_devices').delete().in('onesignal_player_id', bad.slice(0, 200)).then(() => {}, () => {})
+  }
+  if (!res.ok) console.error(`${tag}: פוש נכשל`, res.status, JSON.stringify(j ?? '').slice(0, 300))
+  return res.ok && !!j?.id
+}
+
+// ── Send push notification to coach via OneSignal (כל המכשירים שלו) ──────────
 async function sendPushToCoach(coachEmail: string, clientName: string, preview: string, escalated: boolean): Promise<boolean> {
   try {
-    // Get coach's OneSignal subscription ID from push_tokens table
-    const { data: tokenRow } = await sb
-      .from('push_tokens')
-      .select('onesignal_player_id')
-      .eq('user_email', coachEmail)
-      .maybeSingle()
-
-    if (!tokenRow?.onesignal_player_id) return false
+    const ids = await deviceIds(sb, [coachEmail])
+    if (!ids.length) return false
 
     const title = escalated ? `🚨 דחוף — ${clientName}` : `✈️ טייס אוטומטי — ${clientName}`
     const body  = preview.slice(0, 100)
@@ -139,12 +162,12 @@ async function sendPushToCoach(coachEmail: string, clientName: string, preview: 
       },
       body: JSON.stringify({
         app_id: ONESIGNAL_APP_ID,
-        include_subscription_ids: [tokenRow.onesignal_player_id],
+        include_subscription_ids: ids,
         headings: { he: title, en: title },
         contents: { he: body,  en: body  },
       }),
     })
-    return res.ok
+    return await osDelivered(sb, res, 'autopilot')
   } catch { return false }
 }
 

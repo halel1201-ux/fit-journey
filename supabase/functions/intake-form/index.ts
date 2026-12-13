@@ -27,8 +27,7 @@ const PUSH_ACCOUNTS = [NOTIFY_EMAIL, 'halelsheli@gmail.com']
 async function pushToOwner(admin: any, heading: string, content: string): Promise<boolean> {
   try {
     if (!ONESIGNAL_REST) { console.error('intake-form: ONESIGNAL_REST_KEY חסר — אין פוש'); return false }
-    const { data: toks } = await admin.from('push_tokens').select('onesignal_player_id').in('user_email', PUSH_ACCOUNTS)
-    const ids = [...new Set((toks ?? []).map((t: { onesignal_player_id?: string }) => t.onesignal_player_id).filter(Boolean))]
+    const ids = await deviceIds(admin, PUSH_ACCOUNTS)
     if (!ids.length) { console.error('intake-form: אין מכשיר רשום לפוש'); return false }
     const r = await fetch('https://onesignal.com/api/v1/notifications', {
       method: 'POST',
@@ -41,9 +40,35 @@ async function pushToOwner(admin: any, heading: string, content: string): Promis
         url: 'https://fitjourney-net.com/coach.html',
       }),
     })
-    if (!r.ok) { console.error('intake-form: פוש נכשל', r.status, (await r.text()).slice(0, 300)); return false }
-    return true
+    return await osDelivered(admin, r, 'intake-form')
   } catch (e) { console.error('intake-form: פוש נכשל', String(e)); return false }
+}
+
+/* ── פוש לכל המכשירים (push_devices, מ-13/12/2026) ──
+   push_tokens מחזיק רק את המכשיר האחרון לכל חשבון; push_devices זוכר עד 5.
+   אם הטבלה עוד לא קיימת (שגיאה) — חוזרים ל-push_tokens. */
+// deno-lint-ignore no-explicit-any
+async function deviceIds(db: any, emails: string[]): Promise<string[]> {
+  const list = [...new Set(emails.filter(Boolean))]
+  if (!list.length) return []
+  const d = await db.from('push_devices').select('onesignal_player_id').in('user_email', list)
+  const rows = d.error
+    ? (await db.from('push_tokens').select('onesignal_player_id').in('user_email', list)).data
+    : d.data
+  return [...new Set((rows ?? []).map((r: { onesignal_player_id?: string }) => r.onesignal_player_id).filter(Boolean))] as string[]
+}
+/* OneSignal מחזיר 200 גם כשאף מכשיר לא מנוי (id ריק). מזהים לא קיימים יוצאים מהרשימה. */
+// deno-lint-ignore no-explicit-any
+async function osDelivered(db: any, res: Response, tag: string): Promise<boolean> {
+  // deno-lint-ignore no-explicit-any
+  let j: any = null
+  try { j = await res.json() } catch { /* גוף ריק */ }
+  const bad = j?.errors?.invalid_player_ids
+  if (Array.isArray(bad) && bad.length) {
+    await db.from('push_devices').delete().in('onesignal_player_id', bad.slice(0, 200)).then(() => {}, () => {})
+  }
+  if (!res.ok || !j?.id) console.error(`${tag}: פוש לא נמסר`, res.status, JSON.stringify(j ?? '').slice(0, 300))
+  return res.ok && !!j?.id
 }
 
 /* הדלי ציבורי, והקובץ מוגש מהדומיין של Supabase עם ה-Content-Type שקבענו.

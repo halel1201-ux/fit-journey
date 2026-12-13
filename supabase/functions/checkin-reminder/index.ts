@@ -45,24 +45,52 @@ function israelToday(): { ymd: string; dow: number; monday: string } {
   return { ymd, dow, monday: m.toISOString().slice(0, 10) }
 }
 
+/* ── פוש לכל המכשירים (push_devices, מ-13/12/2026) ──
+   push_tokens מחזיק רק את המכשיר האחרון לכל חשבון; push_devices זוכר עד 5.
+   אם הטבלה עוד לא קיימת (שגיאה) — חוזרים ל-push_tokens. על תוצאה ריקה לא חוזרים:
+   מכשיר שעבר לחשבון אחר לא יקבל את הפוש של החשבון הקודם. */
+// deno-lint-ignore no-explicit-any
+async function deviceIds(db: any, emails: string[]): Promise<string[]> {
+  const list = [...new Set(emails.filter(Boolean))]
+  if (!list.length) return []
+  const d = await db.from('push_devices').select('onesignal_player_id').in('user_email', list)
+  const rows = d.error
+    ? (await db.from('push_tokens').select('onesignal_player_id').in('user_email', list)).data
+    : d.data
+  return [...new Set((rows ?? []).map((r: { onesignal_player_id?: string }) => r.onesignal_player_id).filter(Boolean))] as string[]
+}
+/* OneSignal מחזיר 200 גם כשאף מכשיר לא מנוי (id ריק) — זה לא נחשב כנשלח,
+   וכך המתאמן מקבל את התזכורת בצ'אט במקום. מזהים לא קיימים יוצאים מהרשימה. */
+// deno-lint-ignore no-explicit-any
+async function osDelivered(db: any, res: Response, tag: string): Promise<boolean> {
+  // deno-lint-ignore no-explicit-any
+  let j: any = null
+  try { j = await res.json() } catch { /* גוף ריק */ }
+  const bad = j?.errors?.invalid_player_ids
+  if (Array.isArray(bad) && bad.length) {
+    await db.from('push_devices').delete().in('onesignal_player_id', bad.slice(0, 200)).then(() => {}, () => {})
+  }
+  if (!res.ok) console.error(`${tag}: פוש נכשל`, res.status, JSON.stringify(j ?? '').slice(0, 300))
+  return res.ok && !!j?.id
+}
+
 async function sendPush(email: string): Promise<boolean> {
   if (!ONESIGNAL_KEY) return false
   try {
-    const { data: tok } = await sb.from('push_tokens')
-      .select('onesignal_player_id').eq('user_email', email).maybeSingle()
-    if (!tok?.onesignal_player_id) return false
+    const ids = await deviceIds(sb, [email])
+    if (!ids.length) return false
     const res = await fetch('https://onesignal.com/api/v1/notifications', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Key ${ONESIGNAL_KEY}` },
       body: JSON.stringify({
         app_id: ONESIGNAL_APP_ID,
-        include_subscription_ids: [tok.onesignal_player_id],
+        include_subscription_ids: ids,
         headings: { he: TITLE, en: TITLE },
         contents: { he: BODY, en: BODY },
         web_url: 'https://fitjourney-net.com/dashboard.html?go=checkin',
       }),
     })
-    return res.ok
+    return await osDelivered(sb, res, 'checkin-reminder')
   } catch { return false }
 }
 

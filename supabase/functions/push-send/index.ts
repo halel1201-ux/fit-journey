@@ -37,6 +37,35 @@ const OS_CHUNK       = 2000
 
 const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } })
 
+/* ── פוש לכל המכשירים (push_devices, מ-13/12/2026) ──
+   push_tokens מחזיק רק את המכשיר האחרון לכל חשבון; push_devices זוכר עד 5.
+   אם הטבלה עוד לא קיימת (שגיאה) — חוזרים ל-push_tokens. על תוצאה ריקה לא חוזרים:
+   מכשיר שעבר לחשבון אחר לא יקבל את הפוש של החשבון הקודם. */
+// deno-lint-ignore no-explicit-any
+async function deviceIds(db: any, emails: string[]): Promise<string[]> {
+  const list = [...new Set(emails.filter(Boolean))]
+  if (!list.length) return []
+  const d = await db.from('push_devices').select('onesignal_player_id').in('user_email', list)
+  const rows = d.error
+    ? (await db.from('push_tokens').select('onesignal_player_id').in('user_email', list)).data
+    : d.data
+  return [...new Set((rows ?? []).map((r: { onesignal_player_id?: string }) => r.onesignal_player_id).filter(Boolean))] as string[]
+}
+/* OneSignal מחזיר 200 גם כשאף מכשיר לא מנוי (id ריק) — זה לא נחשב כנשלח.
+   מזהים שהוא מסמן כלא קיימים יוצאים מהרשימה. */
+// deno-lint-ignore no-explicit-any
+async function osDelivered(db: any, res: Response, tag: string): Promise<boolean> {
+  // deno-lint-ignore no-explicit-any
+  let j: any = null
+  try { j = await res.json() } catch { /* גוף ריק */ }
+  const bad = j?.errors?.invalid_player_ids
+  if (Array.isArray(bad) && bad.length) {
+    await db.from('push_devices').delete().in('onesignal_player_id', bad.slice(0, 200)).then(() => {}, () => {})
+  }
+  if (!res.ok) console.error(`${tag}: פוש נכשל`, res.status, JSON.stringify(j ?? '').slice(0, 300))
+  return res.ok && !!j?.id
+}
+
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -116,10 +145,7 @@ Deno.serve(async (req) => {
 
     const ids = new Set<string>()
     for (const part of chunks(allowed, IN_CHUNK)) {
-      const { data: toks, error: tErr } = await sb.from('push_tokens')
-        .select('onesignal_player_id').in('user_email', part)
-      if (tErr) throw tErr
-      for (const t of toks || []) if (t.onesignal_player_id) ids.add(t.onesignal_player_id)
+      for (const id of await deviceIds(sb, part)) ids.add(id)
     }
 
     let sent = 0
@@ -134,8 +160,7 @@ Deno.serve(async (req) => {
           contents: { he: text, en: text },
         }),
       })
-      if (res.ok) sent += part.length
-      else console.error('[push-send] onesignal', res.status, (await res.text()).slice(0, 200))
+      if (await osDelivered(sb, res, '[push-send]')) sent += part.length
     }
     return json({ ok: true, sent, denied })
   } catch (e) {

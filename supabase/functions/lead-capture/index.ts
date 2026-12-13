@@ -20,8 +20,7 @@ const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: fal
 async function pushLead(name: string, phone: string, note: string) {
   try {
     if (!ONESIGNAL_REST) { console.error('lead-capture: ONESIGNAL_REST_KEY חסר — אין פוש'); return }
-    const { data: toks } = await sb.from('push_tokens').select('onesignal_player_id').in('user_email', PUSH_ACCOUNTS)
-    const ids = [...new Set((toks ?? []).map((t) => t.onesignal_player_id).filter(Boolean))]
+    const ids = await deviceIds(sb, PUSH_ACCOUNTS)
     if (!ids.length) { console.error('lead-capture: אין מכשיר רשום לפוש'); return }
     const heading = `💬 ליד מהצ'אט — ${name}`
     const content = note ? `${phone} · ${note.slice(0, 80)}` : phone
@@ -36,8 +35,35 @@ async function pushLead(name: string, phone: string, note: string) {
         url: 'https://fitjourney-net.com/coach.html',
       }),
     })
-    if (!r.ok) console.error('lead-capture: פוש נכשל', r.status, (await r.text()).slice(0, 300))
+    await osDelivered(sb, r, 'lead-capture')
   } catch (e) { console.error('lead-capture: פוש נכשל', String(e)) }
+}
+
+/* ── פוש לכל המכשירים (push_devices, מ-13/12/2026) ──
+   push_tokens מחזיק רק את המכשיר האחרון לכל חשבון; push_devices זוכר עד 5.
+   אם הטבלה עוד לא קיימת (שגיאה) — חוזרים ל-push_tokens. */
+// deno-lint-ignore no-explicit-any
+async function deviceIds(db: any, emails: string[]): Promise<string[]> {
+  const list = [...new Set(emails.filter(Boolean))]
+  if (!list.length) return []
+  const d = await db.from('push_devices').select('onesignal_player_id').in('user_email', list)
+  const rows = d.error
+    ? (await db.from('push_tokens').select('onesignal_player_id').in('user_email', list)).data
+    : d.data
+  return [...new Set((rows ?? []).map((r: { onesignal_player_id?: string }) => r.onesignal_player_id).filter(Boolean))] as string[]
+}
+/* OneSignal מחזיר 200 גם כשאף מכשיר לא מנוי (id ריק). מזהים לא קיימים יוצאים מהרשימה. */
+// deno-lint-ignore no-explicit-any
+async function osDelivered(db: any, res: Response, tag: string): Promise<boolean> {
+  // deno-lint-ignore no-explicit-any
+  let j: any = null
+  try { j = await res.json() } catch { /* גוף ריק */ }
+  const bad = j?.errors?.invalid_player_ids
+  if (Array.isArray(bad) && bad.length) {
+    await db.from('push_devices').delete().in('onesignal_player_id', bad.slice(0, 200)).then(() => {}, () => {})
+  }
+  if (!res.ok || !j?.id) console.error(`${tag}: פוש לא נמסר`, res.status, JSON.stringify(j ?? '').slice(0, 300))
+  return res.ok && !!j?.id
 }
 
 const cors = {
