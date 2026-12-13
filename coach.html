@@ -6889,6 +6889,8 @@ ${exLines || 'אין'}
           <div style="font-size:1rem;font-weight:900;color:${cx ? '#f87171' : '#4ade80'};${cx ? 'text-decoration:line-through;' : ''}">${amt} ₪</div>
           <button class="btn-sm btn-outline" style="font-size:0.72rem;padding:4px 10px;border-color:rgba(255,255,255,0.2);color:#ccc;"
             onclick="reprintReceipt(${r.id})">🖨 הדפס</button>
+          <button class="btn-sm btn-outline" style="font-size:0.72rem;padding:4px 10px;border-color:rgba(255,255,255,0.2);color:#ccc;"
+            onclick="shareReceiptById(${r.id})">📤 שתף</button>
           ${cx ? '' : `<button class="btn-sm btn-outline" style="font-size:0.72rem;padding:4px 10px;border-color:rgba(248,113,113,0.4);color:#f87171;"
             onclick="cancelReceipt(${r.id})">✕ בטל</button>`}
         </div>
@@ -6899,6 +6901,78 @@ ${exLines || 'אין'}
   function reprintReceipt(id) {
     const r = clientReceiptsList.find(x => x.id === id);
     if (r) printReceipt(r);
+  }
+
+  /* 📤 קבלה כתמונה / PDF (doc-image.js). אותו תוכן כמו הקבלה להדפסה,
+     בעיצוב בהיר: וואטסאפ קיבל עד היום רק טקסט, ובאפליקציה אין הדפסה. */
+  function receiptDocSpec(r) {
+    const fmt = n => Number(n).toLocaleString('he-IL', { minimumFractionDigits: 2 });
+    const licensed = r.biz_type === 'licensed';
+    const cx = !!r.cancelled_at;
+    /* פירוט מע"מ לעוסק מורשה — אותו חישוב כמו בקבלה להדפסה */
+    const rate = Number(r.vat_rate) || 0;
+    const vatLines = [];
+    if (licensed && rate > 0) {
+      const total = Number(r.amount) || 0;
+      const before = total / (1 + rate / 100);
+      vatLines.push('סכום לפני מע״מ: ' + fmt(before) + ' ₪', 'מע״מ ' + rate + '%: ' + fmt(total - before) + ' ₪');
+    }
+    return {
+      width: 1240, page: 'auto', columns: 1,
+      /* בהיר כמו הקבלה המודפסת; התג האדום בהיר יותר, כי הוא יושב על הכותרת הכהה */
+      theme: { bg: '#ffffff', fg: '#1a1a1a', muted: '#777777', accent: '#15803d', rule: '#22c55e',
+        headBg: '#1a1a1a', headFg: '#ffffff', headMuted: 'rgba(255,255,255,0.65)',
+        boxBg: '#fffbeb', boxBorder: '#fde68a', boxFg: '#92400e',
+        amountBg: '#f0fdf4', amountBorder: '#4ade80', amountFg: '#15803d', badge: '#f87171' },
+      header: {
+        logoUrl: r.coach_logo_url || null,
+        kicker: r.business_name || r.coach_name || '',
+        title: 'קבלה ' + (r.receipt_number || '') + (cx ? ' · מבוטלת' : ''),
+        badge: cx ? { text: '✕ קבלה מבוטלת', sub: r.cancelled_reason ? 'סיבה: ' + r.cancelled_reason : '' } : null,
+        subtitle: r.biz_number ? (licensed ? 'עוסק מורשה' : 'עוסק פטור') + ' · ' + r.biz_number : '',
+        lines: [r.biz_address, r.biz_phone, r.coach_email],
+      },
+      blocks: [
+        { t: 'kv', pairs: [['שם הלקוח', r.client_name || '', r.client_email || ''],
+          ['תאריך הנפקה', new Date(r.receipt_date).toLocaleDateString('he-IL')]] },
+        r.description ? { t: 'para', label: 'תיאור השירות', text: r.description } : null,
+        { t: 'amount', value: fmt(r.amount) + ' ₪', lines: vatLines,
+          label: 'סה"כ ששולם' + (r.payment_method ? ' — ' + r.payment_method : ''),
+          foot: licensed ? '' : 'עוסק פטור — המחיר אינו כולל מע״מ' },
+        r.notes ? { t: 'para', box: true, text: '📝 ' + r.notes } : null,
+        { t: 'kv', pairs: [['שם המאמן / העסק', r.coach_name || ''], ['מספר קבלה', r.receipt_number || '']] },
+      ].filter(Boolean),
+      footer: { left: 'מסמך זה הופק על ידי מערכת FitJourney · ' + new Date().toLocaleDateString('he-IL'), pageNumbers: false },
+    };
+  }
+
+  /* בלי פרמטר: הקבלה שנפתחה אחרונה להדפסה (הכפתור שבתוך הקבלה).
+     חלון הקבלה שבתוך הדף (z-index 99999) יורד, אחרת הוא מסתיר את התצוגה.
+     שליחה בצ'אט רק כשהקבלה של המתאמן שפתוח עכשיו, ולא כסגן. */
+  let _lastPrintedReceipt = null;
+  let _receiptBusy = false;
+  async function shareReceipt(r) {
+    r = r || _lastPrintedReceipt;
+    if (!r || !window.DocImage || _receiptBusy) return;
+    const pov = document.getElementById('printable-ov');
+    if (pov) pov.remove();
+    _receiptBusy = true;
+    toast('מכין תמונה…', 'ok');
+    let out = null;
+    try { out = await window.DocImage.render(receiptDocSpec(r)); }
+    catch (e) { out = null; }
+    finally { _receiptBusy = false; }
+    if (!out) { toast('לא הצלחתי להכין את המסמך, נסה שוב', 'err'); return; }
+    const canSend = r.client_email === activeEmail && canEdit && !isDeputyFor(r.client_email);
+    window.DocImage.openPreview({
+      title: 'קבלה ' + (r.receipt_number || ''), pages: out.pages, pdf: out.pdf,
+      baseName: 'receipt-' + (r.receipt_number || ''), toast: docToast, upload: uploadDocFile,
+      onSendChat: canSend ? f => sendDocToChat(r.client_email, f.png, '🧾 קבלה ' + (r.receipt_number || '')) : null,
+    });
+  }
+  function shareReceiptById(id) {
+    const r = clientReceiptsList.find(x => x.id === id);
+    if (r) shareReceipt(r);
   }
 
   /* ✕ ביטול קבלה — מסמנים כמבוטלת (לא מוחקים, לתיעוד/מס), היא יורדת
@@ -7421,8 +7495,8 @@ ${exLines || 'אין'}
      נפתחה באפליקציה, רק בדפדפן.
 
      לכן: מנסים חלון, ואם אין — מציגים את אותו מסמך בדיוק בתוך
-     הדף, ב-iframe מלא מסך. גם ההדפסה וגם השיתוף בוואטסאפ עובדים
-     משם, ומי שאין לו מדפסת יכול לצלם מסך. */
+     הדף, ב-iframe מלא מסך. גם ההדפסה וגם השיתוף כתמונה עובדים
+     משם (shareReceipt מוריד את השכבה לפי המזהה printable-ov). */
   function openPrintable(html, title) {
     let win = null;
     try { win = window.open('', '_blank', 'width=700,height=900'); } catch (e) { win = null; }
@@ -7433,6 +7507,7 @@ ${exLines || 'אין'}
       return true;
     }
     const ov = document.createElement('div');
+    ov.id = 'printable-ov';
     ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0a0a0a;display:flex;' +
       'flex-direction:column;padding-top:var(--sat,0px);padding-bottom:var(--sab,0px);';
     const bar = document.createElement('div');
@@ -7455,26 +7530,17 @@ ${exLines || 'אין'}
     bar.querySelector('[data-x]').onclick = () => ov.remove();
     bar.querySelector('[data-p]').onclick = () => {
       try { fr.contentWindow.focus(); fr.contentWindow.print(); }
-      catch (e) { toast('ההדפסה אינה נתמכת כאן — אפשר לצלם מסך או לשתף בוואטסאפ', 'err'); }
+      catch (e) { toast('ההדפסה אינה נתמכת כאן — אפשר לשתף כתמונה', 'err'); }
     };
     return true;
   }
 
   function printReceipt(r) {
+    _lastPrintedReceipt = r;   // לכפתור "📤 שתף כתמונה" שבתוך הקבלה
     const fmt = (n) => Number(n).toLocaleString('he-IL', { minimumFractionDigits: 2 });
     const logoHtml = r.coach_logo_url
       ? `<img src="${r.coach_logo_url}" alt="logo" style="height:60px;max-width:180px;object-fit:contain;margin-bottom:8px;"/>`
       : `<div style="font-size:2rem;font-weight:900;color:#1a1a1a;letter-spacing:2px;">${r.business_name || 'FJ'}</div>`;
-    // WhatsApp share text (a text summary — wa.me can't attach the PDF itself)
-    const waText = encodeURIComponent(
-      `🧾 קבלה ${r.receipt_number}\n` +
-      `${r.client_name || ''}\n` +
-      `סכום: ${fmt(r.amount)} ₪${r.payment_method ? ' · ' + r.payment_method : ''}\n` +
-      `${r.description ? r.description + '\n' : ''}` +
-      `תאריך: ${new Date(r.receipt_date).toLocaleDateString('he-IL')}\n\n` +
-      `— ${r.coach_name || r.business_name || 'FitJourney'}`
-    ).replace(/'/g, '%27');  // escape apostrophes so they don't break the onclick string
-
     openPrintable(`<!DOCTYPE html>
 <html dir="rtl" lang="he">
 <head>
@@ -7588,9 +7654,9 @@ ${exLines || 'אין'}
         style="padding:10px 24px;background:#15803d;color:#fff;border:none;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:700;cursor:pointer;">
         🖨 הדפס / שמור PDF
       </button>
-      <button onclick="window.open('https://wa.me/?text=${waText}','_blank')"
-        style="padding:10px 24px;background:#25D366;color:#fff;border:none;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:700;cursor:pointer;">
-        📲 שתף בוואטסאפ
+      <button onclick="try{(window.opener||window.parent).shareReceipt()}catch(e){};window.close()"
+        style="padding:10px 24px;background:#1a1a1a;color:#fff;border:none;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:700;cursor:pointer;">
+        📤 שתף כתמונה
       </button>
       <button onclick="window.close()"
         style="padding:10px 24px;background:#e5e7eb;color:#374151;border:none;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:700;cursor:pointer;">
