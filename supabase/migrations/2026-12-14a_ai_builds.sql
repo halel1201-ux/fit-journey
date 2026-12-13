@@ -282,6 +282,11 @@ BEGIN
     RAISE EXCEPTION 'טיוטה בלי תוצאה';
   END IF;
 
+  -- אותה נעילה למאמן כמו start_build / my_builds, לפני נעילת השורה: בלעדיה
+  -- my_builds (ארנק ואז שורות expired) ו-failed כאן (שורה ואז ארנק) יכולים
+  -- לחסום זה את זה, ושתי טיוטות ready לאותו מתאמן וסוג יכולות לעבור יחד
+  PERFORM pg_advisory_xact_lock(hashtext(caller));
+
   SELECT * INTO b FROM ai_builds WHERE id = p_id AND coach_email = caller FOR UPDATE;
   IF NOT FOUND THEN
     RETURN jsonb_build_object('ok', false, 'reason', 'not_found');
