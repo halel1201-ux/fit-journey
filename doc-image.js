@@ -53,13 +53,13 @@
   }
 
   /* מאמן שבחר צבע כהה (כחול נייבי, שחור) היה מקבל כותרות שלא רואים
-     על הרקע הכהה. מתחת לבהירות 0.18 מערבבים 55% לבן; צבע בהיר נשאר. */
+     על הרקע הכהה. מתחת לבהירות 0.1 (ניגוד של פחות מ-3:1 מול שחור) מערבבים 55% לבן; שאר הצבעים נשארים כמו שהמאמן בחר. */
   function readableOn(hex) {
     const rgb = parseHex(hex);
     if (!rgb) return hex;
     const lin = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
     const L = 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
-    if (L >= 0.18) return hex;
+    if (L >= 0.1) return hex;
     return '#' + rgb.map(c => Math.round(c + (255 - c) * 0.55).toString(16).padStart(2, '0')).join('');
   }
 

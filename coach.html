@@ -6876,7 +6876,7 @@ ${exLines || 'אין'}
     }
     el.innerHTML = clientReceiptsList.map(r => {
       const dateStr = new Date(r.receipt_date).toLocaleDateString('he-IL');
-      const amt     = Number(r.amount).toLocaleString('he-IL', { minimumFractionDigits: 2 });
+      const amt     = Number(r.amount).toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const cx      = !!r.cancelled_at;   // קבלה מבוטלת — נשמרת לתיעוד, לא נספרת בהכנסות
       return `<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;background:${cx ? 'rgba(248,113,113,0.06)' : 'rgba(255,255,255,0.03)'};border:1px solid ${cx ? 'rgba(248,113,113,0.3)' : 'rgba(255,255,255,0.07)'};border-radius:8px;margin-bottom:6px;flex-wrap:wrap;gap:6px;${cx ? 'opacity:0.75;' : ''}">
         <div>
@@ -6906,7 +6906,7 @@ ${exLines || 'אין'}
   /* 📤 קבלה כתמונה / PDF (doc-image.js). אותו תוכן כמו הקבלה להדפסה,
      בעיצוב בהיר: וואטסאפ קיבל עד היום רק טקסט, ובאפליקציה אין הדפסה. */
   function receiptDocSpec(r) {
-    const fmt = n => Number(n).toLocaleString('he-IL', { minimumFractionDigits: 2 });
+    const fmt = n => Number(n).toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const licensed = r.biz_type === 'licensed';
     const cx = !!r.cancelled_at;
     /* פירוט מע"מ לעוסק מורשה — אותו חישוב כמו בקבלה להדפסה */
@@ -7537,7 +7537,7 @@ ${exLines || 'אין'}
 
   function printReceipt(r) {
     _lastPrintedReceipt = r;   // לכפתור "📤 שתף כתמונה" שבתוך הקבלה
-    const fmt = (n) => Number(n).toLocaleString('he-IL', { minimumFractionDigits: 2 });
+    const fmt = (n) => Number(n).toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const logoHtml = r.coach_logo_url
       ? `<img src="${r.coach_logo_url}" alt="logo" style="height:60px;max-width:180px;object-fit:contain;margin-bottom:8px;"/>`
       : `<div style="font-size:2rem;font-weight:900;color:#1a1a1a;letter-spacing:2px;">${r.business_name || 'FJ'}</div>`;
