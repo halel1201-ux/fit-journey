@@ -9,7 +9,36 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_KEY  = Deno.env.get('ADMIN_DB_KEY')!
 const BRAND_COACH  = 'halelsheli@gmail.com'   // leads from the marketing site
+const ONESIGNAL_APP_ID = 'fe16a494-b8de-47e9-8a29-de052e048ec8'
+const ONESIGNAL_REST   = Deno.env.get('ONESIGNAL_REST_KEY') ?? ''   // ב-Secrets בלבד
+/* המכשירים שמקבלים פוש על ליד: חשבון המאמן שבטלפון, והמנהל אם הוגדר */
+const PUSH_ACCOUNTS = [BRAND_COACH, Deno.env.get('INTAKE_NOTIFY_EMAIL') ?? ''].filter(Boolean)
 const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } })
+
+/* עד 13/12/2026 ליד מהצ'אט יצר רק פעמון — בלי התראה לטלפון. התראה בלבד:
+   כישלון נרשם ביומן ולא מפיל את שמירת הליד. */
+async function pushLead(name: string, phone: string, note: string) {
+  try {
+    if (!ONESIGNAL_REST) { console.error('lead-capture: ONESIGNAL_REST_KEY חסר — אין פוש'); return }
+    const { data: toks } = await sb.from('push_tokens').select('onesignal_player_id').in('user_email', PUSH_ACCOUNTS)
+    const ids = [...new Set((toks ?? []).map((t) => t.onesignal_player_id).filter(Boolean))]
+    if (!ids.length) { console.error('lead-capture: אין מכשיר רשום לפוש'); return }
+    const heading = `💬 ליד מהצ'אט — ${name}`
+    const content = note ? `${phone} · ${note.slice(0, 80)}` : phone
+    const r = await fetch('https://onesignal.com/api/v1/notifications', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Key ${ONESIGNAL_REST}` },
+      body: JSON.stringify({
+        app_id: ONESIGNAL_APP_ID,
+        include_subscription_ids: ids,
+        headings: { he: heading, en: heading },
+        contents: { he: content, en: content },
+        url: 'https://fitjourney-net.com/coach.html',
+      }),
+    })
+    if (!r.ok) console.error('lead-capture: פוש נכשל', r.status, (await r.text()).slice(0, 300))
+  } catch (e) { console.error('lead-capture: פוש נכשל', String(e)) }
+}
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -46,6 +75,9 @@ Deno.serve(async (req) => {
       coach_email: BRAND_COACH, client_email: '', client_name: name, read: false,
       data: { kind: 'new_lead', source: 'chat', phone, note },
     }).then(() => {}, () => {})
+
+    // התראה לטלפון
+    await pushLead(name, phone, note)
 
     return json({ ok: true })
   } catch (e) {

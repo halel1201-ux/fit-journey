@@ -17,6 +17,34 @@ const RESEND_KEY    = Deno.env.get('RESEND_API_KEY') ?? ''
    המחדל היא דומיין הבדיקה שלו — עובד מיד, בלי הגדרת DNS. */
 const MAIL_FROM     = Deno.env.get('INTAKE_MAIL_FROM') ?? 'Fit Journey <onboarding@resend.dev>'
 const BUCKET = 'client-files'
+const ONESIGNAL_APP_ID = 'fe16a494-b8de-47e9-8a29-de052e048ec8'
+const ONESIGNAL_REST   = Deno.env.get('ONESIGNAL_REST_KEY') ?? ''   // ב-Secrets בלבד
+/* המכשירים שמקבלים את ההתראה: המנהל, וחשבון המאמן שמחובר בטלפון (כמו coaching-lead) */
+const PUSH_ACCOUNTS = [NOTIFY_EMAIL, 'halelsheli@gmail.com']
+
+/* פוש לטלפון של הלל. התראה בלבד: כישלון נרשם ביומן ולא מפיל את השליחה. */
+// deno-lint-ignore no-explicit-any
+async function pushToOwner(admin: any, heading: string, content: string): Promise<boolean> {
+  try {
+    if (!ONESIGNAL_REST) { console.error('intake-form: ONESIGNAL_REST_KEY חסר — אין פוש'); return false }
+    const { data: toks } = await admin.from('push_tokens').select('onesignal_player_id').in('user_email', PUSH_ACCOUNTS)
+    const ids = [...new Set((toks ?? []).map((t: { onesignal_player_id?: string }) => t.onesignal_player_id).filter(Boolean))]
+    if (!ids.length) { console.error('intake-form: אין מכשיר רשום לפוש'); return false }
+    const r = await fetch('https://onesignal.com/api/v1/notifications', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Key ${ONESIGNAL_REST}` },
+      body: JSON.stringify({
+        app_id: ONESIGNAL_APP_ID,
+        include_subscription_ids: ids,
+        headings: { he: heading, en: heading },
+        contents: { he: content, en: content },
+        url: 'https://fitjourney-net.com/coach.html',
+      }),
+    })
+    if (!r.ok) { console.error('intake-form: פוש נכשל', r.status, (await r.text()).slice(0, 300)); return false }
+    return true
+  } catch (e) { console.error('intake-form: פוש נכשל', String(e)); return false }
+}
 
 /* הדלי ציבורי, והקובץ מוגש מהדומיין של Supabase עם ה-Content-Type שקבענו.
    SVG (או HTML שמתחזה לתמונה) שמועלה לשם הוא דף עם סקריפט בקישור "שלנו".
@@ -211,7 +239,13 @@ Deno.serve(async (req) => {
       } catch (e) { pdfError = String((e as Error)?.message || e) }
     }
 
-    // 3. מייל למאמן — כל התשובות + קישור ל-PDF
+    // 3. פוש לטלפון — לפני המייל, כדי שעיכוב אצל ספק המייל לא יעכב גם אותו
+    const pushSent = await pushToOwner(admin,
+      `📝 שאלון קליטה חדש — ${name.slice(0, 60)}`,
+      [planLabel || 'מסלול לא צוין', proofUrl ? 'יש צילום תשלום' : (payRef ? `אסמכתא ${payRef.slice(0, 30)}` : 'בלי אסמכתא'), 'ממתין לאימות']
+        .join(' · '))
+
+    // 4. מייל למאמן — כל התשובות + קישור ל-PDF
     let mailSent = false, mailErr = '', mailVia = ''
     const emailHtml = buildIntakeEmailHtml({
       name, phone, email, planLabel, payRef, proofUrl, pdfUrl, answers,
@@ -278,6 +312,7 @@ Deno.serve(async (req) => {
          בדרך כלל כי מפתח שירות המייל אינו מוגדר. */
       mail_sent: mailSent,
       mail_via: mailVia || undefined,
+      push_sent: pushSent,
       /* הסיבה שה-PDF נכשל אצל הממלא — נשלחת מהדפדפן כדי שלא
          נגלה חודש אחרי שאין קבצים ולא נדע למה. */
       pdf_client_error: String(body.pdf_client_error || '') || undefined,
