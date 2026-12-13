@@ -5161,11 +5161,18 @@
      גם בלי בקשה פתוחה. מתאמן בלי מאמן, או מאמן שלא ערך — ברירת המחדל. */
   let _bloodPanel = null;
   let _bloodPanelOpen = false;   // הכרטיס נשאר פתוח כשהלשונית מצוירת מחדש (אחרי העלאה)
+  let _bloodPanelLoading = false;
   async function loadBloodPanel() {
-    if (!window.BloodPanel) return;
-    const { panel } = await window.BloodPanel.fetch(sb, clientData?.coach_email);
-    _bloodPanel = panel;
-    renderBloodSection();
+    if (!window.BloodPanel || _bloodPanelLoading) return;
+    _bloodPanelLoading = true;
+    try {
+      const { panel, error } = await window.BloodPanel.fetch(sb, clientData?.coach_email);
+      /* תקלה בטעינה ≠ "המאמן לא ערך": לא מציגים ברירת מחדל במקום הרשימה
+         שלו. _bloodPanel נשאר ריק, והכניסה הבאה ללשונית מנסה שוב (goBlood) */
+      if (error) return;
+      _bloodPanel = panel;
+      renderBloodSection();
+    } finally { _bloodPanelLoading = false; }
   }
   async function loadBloodTests() {
     if (!currentEmail) return;
@@ -5187,6 +5194,7 @@
     scopeWorkouts(['blood-section']);
     renderBloodSection();
     if (!_blood.loaded) loadBloodTests();
+    else if (!_bloodPanel) loadBloodPanel();   // הטעינה הקודמת של הרשימה נכשלה
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 

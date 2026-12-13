@@ -15,9 +15,14 @@
   /* נוסח זמני, עד שהלל יאשר נוסח משלו */
   const DISCLAIMER = 'הרשימה היא המלצה כללית ואינה ייעוץ רפואי. המאמן אינו רופא. את הבדיקות קובעים ומפרשים יחד עם רופא המשפחה.';
 
-  /* מגבלות: מספיק לכל רשימה אמיתית, ושומר שהמסמך לא יגלוש מעבר
-     לשישה עמודים ושהשורה במסד תישאר קטנה (גם המסד מגביל ל-20,000 בתים) */
-  const LIMITS = { title: 80, section: 60, item: 140, sections: 15, perSection: 40, total: 120 };
+  /* מגבלות: מספיק לכל רשימה אמיתית. 80 בדיקות של 100 תווים נכנסות
+     בפחות מעשרה עמודים (DocImage חותך אחרי עשרה, ואז כותב בעמוד
+     האחרון "הרשימה המלאה באפליקציה"). המסד מגביל את השורה ל-20,000
+     בתים; עברית היא שני בתים לתו, ולכן לפני שמירה בודקים גם את
+     הגודל בבתים (MAX_BYTES, עם מרווח לרווחים שהמסד מוסיף ל-JSON). */
+  const LIMITS = { title: 80, section: 60, item: 100, sections: 15, perSection: 40, total: 80 };
+  const MAX_BYTES = 19000;
+  const TOO_BIG = 'הרשימה ארוכה מדי לשמירה — קצר כמה שורות';
 
   function deepFreeze(o) {
     if (o && typeof o === 'object' && !Object.isFrozen(o)) {
@@ -133,6 +138,19 @@
 
   function isDefault(p) { return canonical(p) === canonical(DEFAULT); }
 
+  /* גודל הרשימה בבתים (UTF-8), כמו שהמסד סופר. TextEncoder קיים בכל
+     דפדפן; החישוב הידני הוא רק לסביבה בלעדיו */
+  function byteSize(p) {
+    const s = JSON.stringify(p == null ? null : p);
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(s).length;
+    let n = 0;
+    for (const ch of s) {
+      const c = ch.codePointAt(0);
+      n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    }
+    return n;
+  }
+
   function countItems(p) {
     return (p && Array.isArray(p.sections)) ? p.sections.reduce((n, s) => n + (s.items || []).length, 0) : 0;
   }
@@ -203,23 +221,28 @@
     };
   }
 
-  /* הרשימה של מאמן מסוים. כל תקלה (אין מייל, שגיאה, אין שורה, שורה
-     פגומה) מחזירה את ברירת המחדל: המתאמן תמיד רואה רשימה. */
+  /* הרשימה של מאמן מסוים → { panel, custom, error }. אין מייל, אין
+     שורה או שורה פגומה: ברירת המחדל, בלי שגיאה. תקלה בטעינה (שגיאה
+     מהמסד או רשת): גם ברירת המחדל, אבל עם error — "לא הצלחתי לטעון"
+     אינו "המאמן לא ערך". העורך לא נפתח עליה (שמירה הייתה דורסת את
+     הרשימה האמיתית), והמתאמן מנסה שוב בכניסה הבאה. */
   async function fetchPanel(sb, coachEmail) {
-    const fallback = () => ({ panel: clone(DEFAULT), custom: false });
+    const fallback = error => ({ panel: clone(DEFAULT), custom: false, error: error || null });
     if (!sb || !coachEmail) return fallback();
     try {
       const { data, error } = await sb.from(TABLE).select('panel').eq('coach_email', coachEmail).maybeSingle();
-      if (error || !data) return fallback();
+      if (error) return fallback(error);
+      if (!data) return fallback();
       const p = normalize(data.panel);
-      return p ? { panel: p, custom: true } : fallback();
-    } catch (e) { return fallback(); }
+      return p ? { panel: p, custom: true, error: null } : fallback();
+    } catch (e) { return fallback(e || new Error('fetch failed')); }
   }
 
   /* תמיד השורה של המאמן המחובר — המדיניות במסד מאפשרת רק אותה */
   async function save(sb, coachEmail, panel) {
     const p = normalize(panel);
     if (!p) return { error: { message: 'הרשימה ריקה' } };
+    if (byteSize(p) > MAX_BYTES) return { error: { message: TOO_BIG, code: 'too_big' } };
     if (!sb || !coachEmail) return { error: { message: 'לא מחובר' } };
     try {
       const { error } = await sb.from(TABLE).upsert(
@@ -265,18 +288,19 @@
   }
 
   /* רשימה → תמונה ו-PDF → תצוגה לפני שיתוף. o = { panel, brand, toast,
-     upload, onSendChat }. לחיצה כפולה בזמן הציור לא פותחת שני חלונות. */
+     upload, onSendChat }. לחיצה כפולה בזמן הציור לא פותחת שני חלונות,
+     ואומרת שהמסמך בדרך. _busy משתחרר תמיד ב-finally. */
   let _busy = false;
   async function openDoc(o) {
     o = o || {};
     const toast = typeof o.toast === 'function' ? o.toast : () => {};
     const DI = window.DocImage;
     if (!DI || !DI.render || !DI.openPreview) { toast('לא הצלחתי להכין את המסמך, נסה שוב'); return false; }
-    if (_busy) return false;
+    if (_busy) { toast('המסמך כבר בהכנה…'); return false; }
     _busy = true;
-    const p = normalize(o.panel) || clone(DEFAULT);
-    toast('מכין מסמך…');
     try {
+      const p = normalize(o.panel) || clone(DEFAULT);
+      toast('מכין מסמך…');
       const dateText = o.dateText || new Date().toLocaleDateString('he-IL');
       const out = await DI.render(toSpec(p, o.brand || {}, { dateText }));
       DI.openPreview({ title: p.title, pages: out.pages, pdf: out.pdf, baseName: 'blood-tests',
@@ -289,8 +313,8 @@
   }
 
   window.BloodPanel = {
-    TITLE, DEFAULT, DISCLAIMER, LIMITS,
-    clone, canonical, normalize, isDefault, countItems, itemsToText, textToItems, splitNote,
+    TITLE, DEFAULT, DISCLAIMER, LIMITS, MAX_BYTES, TOO_BIG,
+    clone, canonical, normalize, isDefault, byteSize, countItems, itemsToText, textToItems, splitNote,
     toSpec, fetch: fetchPanel, save, reset, listHtml, openDoc,
   };
 })();

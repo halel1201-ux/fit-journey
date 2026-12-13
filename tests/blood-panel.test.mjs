@@ -59,7 +59,7 @@ test('normalize מנקה ומגביל', () => {
   assert.equal(p.sections.length, 2);
   assert.equal(p.sections[0].title, 'כללי');
   assert.deepEqual(J(p.sections[0].items.slice(0, 2)), ['Ferritin', 'Vitamin D']);
-  assert.equal(p.sections[0].items[2].length, 140);
+  assert.equal(p.sections[0].items[2].length, 100);
   assert.equal(p.sections[0].items[3], '42');
   assert.equal(p.sections[1].title, 'תקין');
   // כותרת ריקה → כותרת ברירת המחדל
@@ -78,7 +78,14 @@ test('normalize: מגבלות על מספר החלקים והפריטים', () =
   const p = BP.normalize(many);
   assert.ok(p.sections.length <= 15);
   assert.ok(p.sections.every(s => s.items.length <= 40));
-  assert.equal(BP.countItems(p), 120);
+  assert.equal(BP.countItems(p), 80);
+  assert.deepEqual(J(BP.LIMITS), { title: 80, section: 60, item: 100, sections: 15, perSection: 40, total: 80 });
+  // 40 לחלק, גם כשיש מקום בסך הכל
+  assert.equal(BP.normalize({ title: 't', sections: [{ title: 'a', items: Array.from({ length: 60 }, (_, k) => 'x' + k) }] }).sections[0].items.length, 40);
+  // אמוג'י לא נחתך באמצע: 100 תווים שלמים
+  const emo = BP.normalize({ title: 't', sections: [{ title: 'a', items: ['💪'.repeat(150)] }] }).sections[0].items[0];
+  assert.equal(Array.from(emo).length, 100);
+  assert.ok(emo.endsWith('💪'));
   assert.equal(BP.normalize({ title: 'x'.repeat(100), sections: [{ title: 'y'.repeat(100), items: ['z'] }] }).title.length, 80);
   assert.equal(BP.normalize({ title: 'x', sections: [{ title: 'y'.repeat(100), items: ['z'] }] }).sections[0].title.length, 60);
 });
@@ -160,25 +167,28 @@ function fakeSb(result, log = []) {
   return { from(t) { log.push(['from', t]); return chain; } };
 }
 
-test('fetch נופל לברירת המחדל', async () => {
+test('fetch נופל לברירת המחדל; תקלה בטעינה מסומנת ב-error', async () => {
   const cases = [
-    { data: null, error: { message: 'boom' } },
-    { data: null, error: null },
-    { data: { panel: { title: 'x', sections: 'bad' } }, error: null },
-    { data: { panel: { title: 'x', sections: [{ title: 'a', items: [''] }] } }, error: null },
-    new Error('network'),
+    [{ data: null, error: { message: 'boom' } }, true],                                        // שגיאה מהמסד
+    [new Error('network'), true],                                                               // נזרקה חריגה
+    [{ data: null, error: null }, false],                                                       // אין שורה ≠ תקלה
+    [{ data: { panel: { title: 'x', sections: 'bad' } }, error: null }, false],                 // שורה פגומה
+    [{ data: { panel: { title: 'x', sections: [{ title: 'a', items: [''] }] } }, error: null }, false],
   ];
-  for (const r of cases) {
+  for (const [r, isErr] of cases) {
     const out = await BP.fetch(fakeSb(r), 'coach@test.local');
     assert.equal(out.custom, false);
     assert.equal(BP.isDefault(out.panel), true);
+    assert.equal(!!out.error, isErr, JSON.stringify(r) || String(r));
     out.panel.sections[0].items.push('x');           // עותק, לא המקור הקפוא
   }
   const none = await BP.fetch(fakeSb({ data: { panel: { title: 'x', sections: [{ title: 'a', items: ['b'] }] } } }), null);
   assert.equal(none.custom, false);
+  assert.equal(none.error, null);                    // מתאמן בלי מאמן: לא תקלה
   const log = [];
   const ok = await BP.fetch(fakeSb({ data: { panel: { title: 'שלי', sections: [{ title: 'a', items: [' b '] }] } }, error: null }, log), 'coach@test.local');
   assert.equal(ok.custom, true);
+  assert.equal(ok.error, null);
   assert.equal(ok.panel.title, 'שלי');
   assert.deepEqual(J(ok.panel.sections[0].items), ['b']);
   assert.deepEqual(J(log), [['from', 'coach_blood_panels'], ['select', 'panel'], ['eq', 'coach_email', 'coach@test.local']]);
@@ -195,10 +205,31 @@ test('save ו-reset: השורה של המאמן, מנוקה', async () => {
   assert.equal(up[2].onConflict, 'coach_email');
   const empty = await BP.save(fakeSb({ error: null }), 'coach@test.local', { title: 't', sections: [] });
   assert.ok(empty.error);
+  // גדול מדי בבתים → לא נשלח למסד
+  const log3 = [];
+  const big = { title: 't', sections: Array.from({ length: 2 }, () => ({ title: 'a', items: Array.from({ length: 40 }, () => '💪'.repeat(100)) })) };
+  assert.ok(BP.byteSize(BP.normalize(big)) > BP.MAX_BYTES);
+  const tb = await BP.save(fakeSb({ error: null }, log3), 'coach@test.local', big);
+  assert.equal(tb.error.code, 'too_big');
+  assert.equal(tb.error.message, 'הרשימה ארוכה מדי לשמירה — קצר כמה שורות');
+  assert.equal(log3.length, 0);
   const log2 = [];
   const d = await BP.reset(fakeSb({ error: null }, log2), 'coach@test.local');
   assert.equal(d.error, null);
   assert.deepEqual(J(log2), [['from', 'coach_blood_panels'], ['delete'], ['eq', 'coach_email', 'coach@test.local']]);
+});
+
+test('byteSize: בתים של UTF-8, עם TextEncoder ובלעדיו', () => {
+  const p = { title: 'אב', sections: [{ title: 'a', items: ['💪', 'é'] }] };
+  const s = JSON.stringify(p);
+  const expected = Buffer.byteLength(s, 'utf8');
+  assert.equal(BP.byteSize(p), expected);                                    // בלי TextEncoder ב-vm
+  assert.equal(load({ TextEncoder }).window.BloodPanel.byteSize(p), expected); // כמו בדפדפן
+  assert.equal(BP.byteSize(BP.DEFAULT), Buffer.byteLength(JSON.stringify(BP.DEFAULT), 'utf8'));
+  // הרשימה הגדולה ביותר שמותרת בעברית נכנסת למסד
+  const he = { title: 'ת'.repeat(80), sections: Array.from({ length: 2 }, (_, i) => ({ title: 'ח'.repeat(60),
+    items: Array.from({ length: 40 }, () => 'ב'.repeat(100)) })) };
+  assert.ok(BP.byteSize(BP.normalize(he)) <= BP.MAX_BYTES);
 });
 
 test('listHtml: כל הבדיקות, הכל עובר escape, כיוון לפי עברית', () => {
@@ -245,6 +276,20 @@ test('openDoc: טוסט, ציור, תצוגה עם הכפתורים של המס�
   assert.equal(await ctx.window.BloodPanel.openDoc({ toast: m => toasts.push(m) }), false);
   assert.deepEqual(toasts, ['מכין מסמך…', 'לא הצלחתי להכין את המסמך, נסה שוב']);
   assert.equal(calls.length, 0);
+  // לחיצה שנייה בזמן הציור → "כבר בהכנה", בלי חלון שני; הנעילה משתחררת
+  let release;
+  ctx.window.DocImage.render = () => new Promise(r => { release = () => r({ pages: [{ w: 1, h: 1 }], pdf: 'PDF' }); });
+  toasts.length = 0; calls.length = 0;
+  const first = ctx.window.BloodPanel.openDoc({ toast: m => toasts.push(m) });
+  assert.equal(await ctx.window.BloodPanel.openDoc({ toast: m => toasts.push(m) }), false);
+  release();
+  assert.equal(await first, true);
+  assert.deepEqual(toasts, ['מכין מסמך…', 'המסמך כבר בהכנה…']);
+  assert.equal(calls.filter(c => c[0] === 'preview').length, 1);
+  // טוסט שזורק לא משאיר את הנעילה תפוסה
+  ctx.window.DocImage.render = async () => ({ pages: [{ w: 1, h: 1 }], pdf: 'PDF' });
+  assert.equal(await ctx.window.BloodPanel.openDoc({ toast: () => { throw new Error('t'); } }).catch(() => 'threw'), 'threw');
+  assert.equal(await ctx.window.BloodPanel.openDoc({ toast: () => {} }), true);
   // בלי DocImage בכלל
   const bare = load();
   const t2 = [];
