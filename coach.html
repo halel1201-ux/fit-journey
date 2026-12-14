@@ -1217,6 +1217,9 @@
 <script src="img-viewer.js"></script>  <!-- 🖼️ תמונה נפתחת בתוך האפליקציה ולא בספארי — משותף למתאמן -->
 <script src="doc-image.js"></script>  <!-- 🖨️ מסמך כתמונה ו-PDF (רשימת בדיקות דם, קבלה) — משותף למתאמן -->
 <script src="blood-panel.js"></script>  <!-- 📋 רשימת בדיקות הדם של המאמן — עריכה כאן, תצוגה אצל המתאמן -->
+<script src="film-guide.js"></script>  <!-- 🎥 טבלת התרגילים והנחיות הצילום — משותף למתאמן -->
+<script src="form-check.js"></script>  <!-- 🔬 ניתוח טכניקה: החישוב (חזרות, טווח, קצב, ציון, דוח) -->
+<script src="form-check-ui.js"></script>  <!-- 🔬 ניתוח טכניקה: המסך; המנוע נטען רק בלחיצה על "התחל ניתוח" -->
 <script src="build-jobs.js"></script>  <!-- בניות במקביל (תוכנית / תפריט ב-AI): רשימה, פס ומגירה -->
 <script>
   const URL_ = 'https://luwknflmhvcxgifzxgrk.supabase.co';
@@ -14140,6 +14143,50 @@ ${buildFoodListForPrompt()}
     return true;
   }
 
+  /* ══ 🔬 ניתוח טכניקה על סרטון מהצ'אט ══
+     המסך נפתח מיד; המנוע נטען רק כשהמאמן לוחץ בו "התחל ניתוח", והסרטון
+     מנותח על המכשיר שלו בלי לעלות לשום מקום. שליחה למתאמן (הדוח, או
+     הנחיות צילום כשהניתוח נכשל) רק למי שעורך ואינו סגן, כמו ברשימת
+     בדיקות הדם, ורק אם הכרטיס לא התחלף בינתיים — דוח של מתאמן אחד לא
+     יגיע לאחר. המיתוג הוא של המאמן הבכיר (threadCoach), ונטען ברקע:
+     הוא נדרש רק כשמכינים את הדוח. */
+  function openFormCheck(id) {
+    if (selfMode || !window.FormCheckUI || !window.FormCheck) return;
+    const email = activeEmail;
+    const m = coachMessages.find(x => String(x.id) === String(id));
+    if (!email || !m || !m.file_url) return;
+    const parsed = window.FormCheck.parseSetMessage(m.content || '');
+    const client = clients.find(c => c.email === email) || {};
+    const canSend = canEdit && !isDeputyFor(email);
+    const brand = {};
+    coachBrandOf(threadCoach(email)).then(b => Object.assign(brand, b || {}));
+    const switched = 'המתאמן התחלף — פתח שוב את הניתוח';
+    window.FormCheckUI.open({
+      url: m.file_url,
+      exercise: (parsed && parsed.exercise) || '',
+      day: (parsed && parsed.day) || '',
+      clientName: client.name || '',
+      female: window.FilmGuide ? window.FilmGuide.isFemale(client.gender) : client.gender === 'female',
+      brand,
+      canSend,
+      toast: docToast,
+      upload: uploadDocFile,
+      /* מחרוזת = סירוב עם הסבר, שמוצג בתוך החלון */
+      sendDoc: (file, caption) => (email !== activeEmail ? switched : sendDocToChat(email, file, caption)),
+      sendText: async text => {
+        if (!canSend) return false;
+        if (email !== activeEmail) return switched;
+        const { data: newMsg, error } = await sb.from('messages').insert({
+          coach_email: threadCoach(email), client_email: email, sender_email: coachEmail, content: text,
+        }).select().single();
+        if (error) return false;
+        if (email === activeEmail && newMsg && !coachMessages.find(x => x.id === newMsg.id)) { coachMessages.push(newMsg); renderCoachChat(); }
+        try { await sendPush([email], '💬 הודעה חדשה מהמאמן', text.slice(0, 120)); } catch (e) { /* silent */ }
+        return true;
+      },
+    });
+  }
+
   /* ── העורך ──
      טיוטה: כותרת, ולכל חלק שם ותיבת טקסט (שורה = בדיקה). כל הקלדה
      נכנסת לטיוטה מיד, כך שהזזה / מחיקה / הוספה של חלק, שמציירות את
@@ -15006,7 +15053,9 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
               : isVideo
               ? `${isTech ? '<div style="display:inline-block;background:rgba(255,107,0,0.16);border:1px solid rgba(255,107,0,0.5);color:#ffb066;border-radius:20px;padding:2px 10px;font-size:0.68rem;font-weight:900;margin-bottom:6px;">🎥 סרטון לביקורת</div>' : ''}
                  <video controls playsinline preload="metadata" src="${m.file_url}" style="max-width:240px;max-height:320px;border-radius:10px;display:block;background:#000;"></video>
-                 <a href="${m.file_url}" target="_blank" rel="noopener" style="display:inline-block;margin-top:4px;font-size:0.68rem;color:${isMe?'#fff':'var(--orange)'};text-decoration:none;">↗ פתח במסך מלא</a>`
+                 <a href="${m.file_url}" target="_blank" rel="noopener" style="display:inline-block;margin-top:4px;font-size:0.68rem;color:${isMe?'#fff':'var(--orange)'};text-decoration:none;">↗ פתח במסך מלא</a>${
+                   /* 🔬 על כל סרטון (של המתאמן ושלי). המזהה מהמסד — מספר או uuid — ובכל זאת מסונן */
+                   !selfMode && window.FormCheckUI ? `<button type="button" onclick="openFormCheck('${String(m.id).replace(/[^\w-]/g, '')}')" style="display:inline-block;margin-top:4px;margin-inline-start:12px;padding:0;background:none;border:none;cursor:pointer;font-family:'Heebo',sans-serif;font-size:0.68rem;font-weight:700;color:${isMe?'#fff':'var(--orange)'};">🔬 ניתוח טכניקה</button>` : ''}`
               : isImg
               ? `<a href="${m.file_url}" target="_blank"><img src="${m.file_url}" style="max-width:160px;max-height:120px;border-radius:6px;display:block;"/></a>`
               : `<a href="${m.file_url}" target="_blank" style="color:${isMe?'#fff':'var(--orange)'};text-decoration:none;">📎 ${esc(m.file_name||'קובץ')}</a>`;
