@@ -423,15 +423,265 @@
       partial: reps.filter(r => r.partial).map(r => r.n),
       fade, fadePct,
     };
-    const result = Object.assign(base, {
+    const ctx = { frames, fps, aspect, side, cfg, exercise, family, pick, reps, FG };
+    const pat = anglesOk && family && family.pattern ? patternChecks(ctx) : { findings: [], metrics: {} };
+    const findings = pat.findings.concat(universalFindings(ctx, summary, eccKnown));
+    /* קודם ההורדות, אחר כך שורות "לידיעה" (0 נקודות) */
+    findings.sort((a, b) => (a.info === b.info ? 0 : a.info ? 1 : -1));
+    const scored = !!(anglesOk && family && family.pattern);
+    const deductions = scored ? findings.filter(f => f.points > 0).map(f => ({ id: f.id, points: f.points, text: f.text })) : [];
+    return Object.assign(base, {
       primary,
       quality: Object.assign({ tracked: true, reason: null }, qual, { repsOk: true, anglesOk }),
       span: { t0: reps[0].t0, t1: reps[n - 1].t1 },
-      reps, summary, metrics: {}, findings: [], score: null, deductions: [],
+      reps, summary, metrics: pat.metrics, findings,
+      score: scored ? Math.max(0, 100 - deductions.reduce((s, d) => s + d.points, 0)) : null,
+      deductions,
       angleSeries: pick.s.map(r1),
-      notice: anglesOk ? null : notice('oblique'),
+      notice: !anglesOk ? notice('oblique') : scored ? null : notice('no_score'),
     });
-    return result;
+  }
+
+  function finding(id, points, text) { return { id, points: points || 0, text, info: !points }; }
+
+  /* חלקיות, דעיכה וירידה מהירה — בכל תרגיל, גם בלי מעלות (הם יחסיים) */
+  function universalFindings(ctx, summary, eccKnown) {
+    const { cfg } = ctx;
+    const P = cfg.points, out = [];
+    if (eccKnown && num(summary.eccMedian) && summary.eccMedian < cfg.tempo.fastEcc) {
+      out.push(finding('fast_ecc', P.fastEcc, 'ירידה מהירה: ' + sec(summary.eccMedian) + ' שניות בממוצע'));
+    }
+    const pl = summary.partial;
+    if (pl.length) {
+      const pct = Math.round(cfg.consistency.partialFrac * 100);
+      out.push(finding('partial', Math.min(P.partialCap, P.partialEach * pl.length),
+        (pl.length === 1 ? 'חזרה חלקית: ' : 'חזרות חלקיות: ') + pl.join(', ') + ' (פחות מ-' + pct + '% מהטווח של החזרה הטובה)'));
+    }
+    if (summary.fade) {
+      out.push(finding('fade', P.fade, 'הטווח מתקצר לקראת הסוף: השליש האחרון ב-' + summary.fadePct + '% מהטווח של השליש הראשון'));
+    }
+    return out;
+  }
+
+  /* ── בדיקות הדפוס: סקוואט, דדליפט, היפ טראסט, לחיצת רגליים ──
+     רק כשהזוויות אמינות. הכל בצד שנבחר. "תחתית" = נקודת הקיצון של
+     החזרה כשהמנוחה פתוחה (max), אחרת נקודת המנוחה; "למעלה" — ההפך.
+     הערכים נקראים מאותות מוחלקים, לא מדגימה בודדת. */
+  function patternChecks(ctx) {
+    const { frames, aspect, side, cfg, exercise, family, pick, reps, FG, fps } = ctx;
+    const P = cfg.points, minVis = cfg.track.minVis;
+    const I = IDX[side];
+    const pt = (f, k) => (det(f) ? f.pts[I[k]] : null);
+    const ok = p => !!p && visOf(p) >= minVis;
+    const sm = a => smooth(a, fps, cfg);
+    const knee = sm(series(frames, 'knee', side, aspect, cfg));
+    const hip = sm(series(frames, 'hip', side, aspect, cfg));
+    const leanS = sm(frames.map(f => { const s = pt(f, 'shoulder'), h = pt(f, 'hip'); return ok(s) && ok(h) ? lean(s, h, aspect) : null; }));
+    const restMax = pick.rest === 'max';
+    const bottomI = r => (restMax ? r.im : r._x.ib);
+    const topI = r => (restMax ? r._x.ib : r.im);
+    const at = (s, i) => (i != null && i >= 0 && i < s.length ? s[i] : null);
+    const medAt = (s, idxOf) => median(reps.map(r => at(s, idxOf(r))));
+    const a = reps[0].i0, b = reps[reps.length - 1].i1;
+    const setLen = (k1, k2) => {
+      const v = [];
+      for (let i = a; i <= b; i++) { const p = pt(frames[i], k1), q = pt(frames[i], k2); if (ok(p) && ok(q)) v.push(dist(p, q, aspect)); }
+      return quant(v, 0.9);
+    };
+    const findings = [], metrics = {};
+    const pattern = family.pattern;
+    const smith = FG && FG.isSmith ? FG.isSmith(exercise) : false;
+    const rdl = FG && FG.isRdl ? FG.isRdl(exercise) : false;
+
+    /* האגן עולה לפני החזה: בתחילת העלייה הברך נפתחת והגו נוטה עוד קדימה */
+    const hipsFirst = () => {
+      const c = cfg.squat;
+      let k = 0;
+      reps.forEach(r => {
+        const s0 = restMax ? r.im : r.i0, s1 = restMax ? r.i1 : r.im;
+        const w = Math.max(1, Math.round(c.hipsFirstWindow * (s1 - s0)));
+        const dk = at(knee, s0 + w) - at(knee, s0), dl = at(leanS, s0 + w) - at(leanS, s0);
+        if (num(dk) && num(dl) && dk >= c.hipsFirstKnee && dl >= c.hipsFirstLean) k++;
+      });
+      if (reps.length && k / reps.length >= c.hipsFirstShare) {
+        findings.push(finding('hips_first', P.hipsFirst, 'האגן עולה לפני החזה ב-' + k + ' מתוך ' + reps.length + ' חזרות'));
+      }
+    };
+    /* מסלול המוט: שורש כף היד מול אמצע כף הרגל, ביחס לאורך הרגל.
+       לידיעה בלבד עד שיכויל על סרטונים עם מוט חופשי */
+    const barPath = () => {
+      if (smith || family.id === 'split_squat') return;
+      let bad = 0, n = 0;
+      for (let i = a; i <= b; i++) {
+        n++;
+        const f = frames[i];
+        if (!ok(pt(f, 'wrist')) || !ok(pt(f, 'heel')) || !ok(pt(f, 'foot'))) bad++;
+      }
+      if (!n || bad / n > 0.2) return;
+      const legLen = setLen('hip', 'ankle');
+      if (!legLen) return;
+      const dx = sm(frames.map(f => {
+        const w = pt(f, 'wrist'), h = pt(f, 'heel'), t = pt(f, 'foot');
+        return ok(w) && ok(h) && ok(t) ? (w[0] - (h[0] + t[0]) / 2) * aspect : null;
+      }));
+      const drift = median(reps.map(r => {
+        const v = dx.slice(r.i0, r.i1 + 1).filter(num);
+        return v.length ? (Math.max(...v) - Math.min(...v)) / legLen : null;
+      }));
+      if (!num(drift)) return;
+      metrics.barDrift = r2(drift);
+      if (drift > cfg.hinge.barDrift) {
+        findings.push(finding('bar_path', P.barPath, 'המוט זז קדימה ואחורה: ' + Math.round(drift * 100) + '% מאורך הרגל'));
+      }
+    };
+
+    if (pattern === 'squat') {
+      const c = cfg.squat;
+      const thighMax = setLen('hip', 'knee');
+      if (thighMax) {
+        const dS = sm(frames.map(f => { const h = pt(f, 'hip'), k = pt(f, 'knee'); return ok(h) && ok(k) ? (h[1] - k[1]) / thighMax : null; }));
+        const d = medAt(dS, bottomI);
+        if (num(d)) {
+          metrics.depth = r2(d);
+          if (d < c.depthShallow) findings.push(finding('depth_shallow', P.depthShallow, 'עומק: האגן נשאר גבוה מעל הברך ברוב החזרות'));
+          else if (d < c.depthFull) findings.push(finding('depth_above', P.depthAbove, 'עומק: קצת מעל מקביל ברוב החזרות'));
+        }
+      }
+      hipsFirst();
+      const lb = medAt(leanS, bottomI);
+      if (num(lb)) {
+        metrics.leanBottom = r1(lb);
+        if (lb > c.leanMax) findings.push(finding('lean', P.lean, 'הגו נוטה קדימה מאוד בתחתית (' + deg(lb) + '°)'));
+      }
+      const tk = medAt(knee, topI);
+      metrics.bottomKnee = r1(medAt(knee, bottomI));
+      if (num(tk)) {
+        metrics.topKnee = r1(tk);
+        if (tk < c.lockKnee) findings.push(finding('squat_lock', P.squatLock, 'הרגליים לא מתיישרות עד הסוף למעלה (' + deg(tk) + '°)'));
+      }
+      barPath();
+    } else if (pattern === 'hinge') {
+      const c = cfg.hinge;
+      const th = medAt(hip, topI), bk = medAt(knee, bottomI), bh = medAt(hip, bottomI), lb = medAt(leanS, bottomI);
+      metrics.topHip = r1(th); metrics.bottomKnee = r1(bk); metrics.bottomHip = r1(bh); metrics.leanBottom = r1(lb);
+      if (num(th) && th < c.lockHip) findings.push(finding('hinge_lock', P.hingeLock, 'פשיטת הירך למעלה לא מלאה (' + deg(th) + '°)'));
+      if (rdl && num(bk) && bk < c.rdlKneeMin) findings.push(finding('rdl_knee', P.rdlKnee, 'הברכיים מתכופפות הרבה (' + deg(bk) + '°), והתנועה מתקרבת לסקוואט'));
+      if (!rdl) hipsFirst();
+      barPath();
+      if (num(bh) && num(lb)) findings.push(finding('hinge_info', 0, 'בתחתית: זווית ירך ' + deg(bh) + '°, נטיית גו ' + deg(lb) + '°'));
+    } else if (pattern === 'thrust') {
+      const c = cfg.thrust;
+      const th = medAt(hip, topI), tk = medAt(knee, topI);
+      metrics.topHip = r1(th); metrics.topKnee = r1(tk);
+      if (num(th) && th < c.lockHip) findings.push(finding('thrust_lock', P.thrustLock, 'פשיטת הירך למעלה לא מלאה (' + deg(th) + '°)'));
+      if (num(tk) && (tk < c.kneeTopMin || tk > c.kneeTopMax)) {
+        findings.push(finding('thrust_shin', P.thrustShin, 'זווית הברך למעלה ' + deg(tk) + '°: כפות הרגליים רחוקות או קרובות מדי'));
+      }
+    } else if (pattern === 'legpress') {
+      const c = cfg.legpress;
+      const bk = medAt(knee, bottomI), tk = medAt(knee, topI);
+      metrics.bottomKnee = r1(bk); metrics.topKnee = r1(tk);
+      if (num(bk) && bk > c.kneeShallow) findings.push(finding('press_shallow', P.pressShallow, 'טווח קצר: הברך מגיעה רק ל-' + deg(bk) + '° בתחתית'));
+      else if (num(bk) && bk > c.kneeFull) findings.push(finding('press_above', P.pressAbove, 'טווח: הברך מגיעה ל-' + deg(bk) + '° בתחתית'));
+      if (num(tk) && tk >= c.kneeLock) findings.push(finding('press_lock', P.pressLock, 'נעילה מלאה של הברכיים למעלה'));
+    }
+    return { findings, metrics };
+  }
+
+  /* הציון אחרי שהמאמן הוריד ממצאים מהדוח */
+  function rescore(result, removedIds) {
+    if (!result || result.score == null) return { score: null, deductions: [] };
+    const rm = new Set(removedIds || []);
+    const deductions = (result.findings || []).filter(f => !rm.has(f.id) && f.points > 0)
+      .map(f => ({ id: f.id, points: f.points, text: f.text }));
+    return { score: Math.max(0, 100 - deductions.reduce((s, d) => s + d.points, 0)), deductions };
+  }
+
+  /* סימן LRM (U+200E) לפני המינוס: בלעדיו, בשורה עברית, המינוס קופץ
+     לצד הימני של המספר ("8-") */
+  function pointsText(p) { return '‎-' + p + ' נק׳'; }
+
+  function repNote(r, rep) {
+    const parts = [r.quality.anglesOk && num(rep.rom) ? 'טווח ' + deg(rep.rom) + '°' : 'טווח ' + rep.romPct + '%'];
+    if (num(rep.ecc) && num(rep.con)) parts.push('ירידה ' + sec(rep.ecc) + ' ש׳', 'עלייה ' + sec(rep.con) + ' ש׳');
+    else parts.push('הלוך ' + sec(rep.out) + ' ש׳', 'חזור ' + sec(rep.back) + ' ש׳');
+    if (rep.partial) parts.push('חלקית');
+    return parts.join(' · ');
+  }
+  function repLines(r) {
+    if (!r || !r.reps) return [];
+    return r.reps.map(rep => ({ n: rep.n, title: 'חזרה ' + rep.n, note: repNote(r, rep), partial: !!rep.partial }));
+  }
+
+  /* הכיתוב של הדוח בצ'אט. בלי לשון מגדרית; female נשמר לעתיד */
+  function chatCaption(r) {
+    const ex = r && r.exercise ? String(r.exercise).trim() : '';
+    return ex ? '🔬 ניתוח טכניקה: ' + ex : '🔬 ניתוח טכניקה';
+  }
+
+  function validHex(c) {
+    const s = String(c || '').trim();
+    if (/^#[0-9a-f]{6}$/i.test(s)) return s;
+    if (/^#[0-9a-f]{3}$/i.test(s)) return '#' + s.slice(1).split('').map(x => x + x).join('');
+    return null;
+  }
+
+  /* תוצאה → מסמך ש-DocImage מצייר. כהה כמו רשימת בדיקות הדם, בצבע
+     של המאמן. ממצא שהמאמן הוריד לא נכנס, והציון בתג מחושב בלעדיו.
+     ניתוח שנכשל — אין דוח (null). */
+  function reportSpec(result, brand, opts) {
+    if (!result || !result.quality || !result.quality.tracked) return null;
+    const b = brand || {}, o = opts || {};
+    const color = validHex(b.brand_color) || '#FF6B00';
+    const DI = (typeof window !== 'undefined' && window.DocImage) || null;
+    const accent = DI && DI.readableOn ? DI.readableOn(color) : color;
+    const app = String(b.app_name || '').trim() || 'Fit Journey';
+    const name = String(b.name || '').trim();
+    const rs = rescore(result, o.removedIds);
+    const rm = new Set(o.removedIds || []);
+    const s = result.summary, q = result.quality;
+    const eccKnown = num(s.eccMedian) && num(s.conMedian);
+    const blocks = [{ t: 'kv', pairs: [
+      ['חזרות', String(s.count)],
+      ['טווח תנועה', q.anglesOk && num(s.romMedian) ? deg(s.romMedian) + '°' : 'יחסי', JOINT_HE[result.primary.joint]],
+      ['קצב', eccKnown ? sec(s.eccMedian) + ' / ' + sec(s.conMedian) + ' ש׳' : sec(s.outMedian) + ' / ' + sec(s.backMedian) + ' ש׳',
+        eccKnown ? 'ירידה / עלייה' : 'הלוך / חזור'],
+    ] }];
+    const images = (o.images || []).filter(i => i && i.canvas);
+    if (images.length) blocks.push({ t: 'image', images });
+    blocks.push({ t: 'section', text: 'מה ראינו' });
+    const kept = (result.findings || []).filter(f => !rm.has(f.id));
+    if (kept.length) {
+      kept.forEach(f => blocks.push({ t: 'item', text: f.text,
+        note: f.info ? 'לידיעה' : (result.score != null ? pointsText(f.points) : '') }));
+    } else {
+      blocks.push({ t: 'item', text: 'לא נמצאו חריגות בסט הזה.' });
+    }
+    if (result.notice) blocks.push({ t: 'para', text: result.notice.text, box: true });
+    blocks.push({ t: 'section', text: 'חזרה אחר חזרה' });
+    repLines(result).forEach(l => blocks.push({ t: 'item', text: l.title, note: l.note }));
+    const note = String(o.note || '').trim();
+    if (note) blocks.push({ t: 'para', label: 'הערת המאמן', text: note, box: true });
+    const header = {
+      logoUrl: String(b.logo_url || '').trim() || 'icon-512.png',
+      kicker: app + (name && name !== app ? ' · ' + name : ''),
+      title: 'ניתוח טכניקה',
+      subtitle: [result.exercise, o.dateText].filter(Boolean).join(' · '),
+    };
+    if (rs.score != null) header.badge = { text: rs.score + ' / 100', sub: 'הערכה אוטומטית' };
+    return {
+      width: 1240,
+      page: 'auto',
+      columns: 1,
+      theme: { bg: '#0a0a0a', fg: '#f2f2f2', muted: '#9a9a9a', accent, badge: accent },
+      header,
+      blocks,
+      footer: {
+        note: DISCLAIMER,
+        left: 'הופק מ-' + app + (o.dateText ? ' · ' + o.dateText : ''),
+        pageNumbers: false,
+      },
+    };
   }
 
   /* ── שורות לכרטיסים במסך ── */
@@ -452,7 +702,7 @@
 
   window.FormCheck = {
     CONFIG, IDX, JOINTS, JOINT_HE, NOTICE, DISCLAIMER,
-    angle, lean, pickSide, series, smooth, extrema, segmentReps, candidates, analyze,
-    parseSetMessage, summaryLines,
+    angle, lean, pickSide, series, smooth, extrema, segmentReps, candidates, analyze, rescore,
+    parseSetMessage, summaryLines, repLines, pointsText, chatCaption, reportSpec,
   };
 })();

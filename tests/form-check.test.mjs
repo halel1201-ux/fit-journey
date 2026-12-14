@@ -75,11 +75,13 @@ function synth(o) {
     key(t += ecc, { a: r.mid, k: kb, lo: 0 }); ch.e.push([t, eAt(1)]);
     key(t += hold, { a: r.mid, k: kb, lo: 0 }); ch.e.push([t, eAt(1)]);
     if (r.hipsFirst) {
-      /* תחילת העלייה: הברך נפתחת 20° בלבד והגו מתקפל 12° נטו (לפני הירידה של הגו עם הברך) */
+      /* תחילת העלייה: הברך נפתחת 20° והגו מתקפל 12° נטו; אחר כך הברך
+         ממשיכה להיפתח והחזה עוד נשאר למטה, ורק בסוף מתיישר */
       const dir = Math.sign(top - r.mid);
       key(t += 0.3, { a: r.mid + 20 * dir, k: kb, lo: 12 + o.leanK * 20 });
+      key(t += 0.2, { a: r.mid + 40 * dir, k: kb, lo: 12 + o.leanK * 40 });
       ch.e.push([t, eAt(1)]);
-      key(t += con - 0.3, { a: top, k: kneeTop, lo: 0 }); ch.e.push([t, eAt(0)]);
+      key(t += con - 0.5, { a: top, k: kneeTop, lo: 0 }); ch.e.push([t, eAt(0)]);
     } else {
       key(t += con, { a: top, k: kneeTop, lo: 0 }); ch.e.push([t, eAt(0)]);
     }
@@ -325,4 +327,223 @@ test('parseSetMessage', () => {
     { exercise: 'לחיצת חזה בשיפוע חיובי עם מוט', day: 'חזה' });
   assert.equal(FC.parseSetMessage('היי, מה שלומך?'), null);
   assert.equal(FC.parseSetMessage(null), null);
+});
+
+/* ══ T4: בדיקות הדפוס, הציון, הטקסט והדוח ══ */
+// זווית הברך בתחתית שנותנת עומק d = (y אגן − y ברך) / ירך בדמות: d = −cos(0.76·(180 − ברך))
+const kneeForDepth = d => 180 - Math.acos(-d) / RAD / 0.76;
+const SMITH = 'סקוואט בסמית משין';
+const byId = (r, id) => r.findings.find(f => f.id === id);
+
+test('סקוואט: עומק מלא, קצת מעל מקביל, גבוה', () => {
+  const deep = run(synth({ reps: reps(8, { mid: kneeForDepth(0.1) }) }), SMITH);
+  assert.ok(Math.abs(deep.metrics.depth - 0.1) < 0.06, 'depth ' + deep.metrics.depth);
+  assert.ok(!byId(deep, 'depth_above') && !byId(deep, 'depth_shallow'));
+  assert.equal(deep.score, 100);
+  assert.deepEqual(J(deep.deductions), []);
+  const above = run(synth({ reps: reps(8, { mid: kneeForDepth(-0.15) }) }), SMITH);
+  assert.equal(byId(above, 'depth_above').points, 8);
+  assert.equal(byId(above, 'depth_above').text, 'עומק: קצת מעל מקביל ברוב החזרות');
+  assert.equal(above.score, 92);
+  const high = run(synth({ reps: reps(8, { mid: kneeForDepth(-0.4) }) }), SMITH);
+  assert.equal(byId(high, 'depth_shallow').points, 20);
+  assert.equal(byId(high, 'depth_shallow').text, 'עומק: האגן נשאר גבוה מעל הברך ברוב החזרות');
+  assert.equal(high.score, 80);
+  assert.equal(high.pattern, 'squat');
+});
+
+test('סקוואט: האגן עולה לפני החזה', () => {
+  const r = run(synth({ reps: reps(8, i => ({ mid: kneeForDepth(0.1), hipsFirst: i % 2 === 1 })) }), SMITH);
+  const f = byId(r, 'hips_first');
+  assert.ok(f, J(r.findings).map(x => x.id).join(','));
+  assert.equal(f.text, 'האגן עולה לפני החזה ב-4 מתוך 8 חזרות');
+  assert.equal(f.points, 10);
+  assert.equal(r.score, 90);
+  // בלי החזרות האלה — אין ממצא
+  assert.ok(!byId(run(synth({ reps: reps(8, { mid: kneeForDepth(0.1) }) }), SMITH), 'hips_first'));
+});
+
+test('דדליפט: נעילה, ברכיים ברומני, ואותן תנועות בדדליפט רגיל', () => {
+  const lock = run(synth({ joint: 'hip', top: 150, reps: reps(8, { mid: 80 }) }), 'דדליפט רומני');
+  assert.equal(lock.primary.joint, 'hip');
+  assert.equal(byId(lock, 'hinge_lock').points, 8);
+  assert.equal(byId(lock, 'hinge_lock').text, 'פשיטת הירך למעלה לא מלאה (150°)');
+  assert.equal(lock.score, 92);
+  const info = byId(lock, 'hinge_info');
+  assert.ok(info && info.info === true && info.points === 0);
+  assert.match(info.text, /^בתחתית: זווית ירך \d+°, נטיית גו \d+°$/);
+  const rdl = synth({ joint: 'hip', reps: reps(8, { mid: 80, knee: 120 }) });
+  const a = run(rdl, 'דדליפט רומני');
+  assert.equal(byId(a, 'rdl_knee').points, 10);
+  assert.equal(byId(a, 'rdl_knee').text, 'הברכיים מתכופפות הרבה (120°), והתנועה מתקרבת לסקוואט');
+  assert.ok(!byId(a, 'hinge_lock'));
+  assert.equal(a.score, 90);
+  const b = run(rdl, 'דדליפט עם משקולת יד');
+  assert.ok(!byId(b, 'rdl_knee'));
+  assert.ok(!byId(b, 'hips_first'));
+  assert.equal(b.score, 100);
+});
+
+test('היפ טראסט ולחיצת רגליים', () => {
+  const thr = run(synth({ joint: 'hip', top: 90, kneeTop: 90, reps: reps(8, { mid: 150, knee: 90, ecc: 1.0, con: 1.5 }) }), 'היפ טראסט עם מוט');
+  assert.equal(thr.primary.rest, 'min');
+  assert.equal(byId(thr, 'thrust_lock').points, 15);
+  assert.ok(!byId(thr, 'thrust_shin'));
+  assert.equal(thr.score, 85);
+  const shin = run(synth({ joint: 'hip', top: 90, kneeTop: 140, reps: reps(8, { mid: 175, knee: 140, ecc: 1.0, con: 1.5 }) }), 'היפ טראסט עם מוט');
+  assert.equal(byId(shin, 'thrust_shin').points, 5);
+  assert.match(byId(shin, 'thrust_shin').text, /^זווית הברך למעלה 14\d°: כפות הרגליים רחוקות או קרובות מדי$/);
+  const lp = mid => run(synth({ reps: reps(8, { mid }) }), 'לחיצת רגליים במכונה');
+  const s115 = lp(115);
+  assert.equal(byId(s115, 'press_shallow').points, 20);
+  assert.equal(byId(s115, 'press_shallow').text, 'טווח קצר: הברך מגיעה רק ל-115° בתחתית');
+  assert.equal(s115.score, 80);
+  const s100 = lp(100);
+  assert.equal(byId(s100, 'press_above').points, 8);
+  assert.equal(byId(s100, 'press_above').text, 'טווח: הברך מגיעה ל-100° בתחתית');
+  assert.equal(s100.score, 92);
+  const s90 = lp(90);
+  assert.ok(!byId(s90, 'press_above') && !byId(s90, 'press_shallow'));
+  assert.equal(s90.score, 100);
+});
+
+test('ירידה מהירה; בלי כיוון ידוע — אף פעם', () => {
+  const s = synth({ reps: reps(8, { mid: kneeForDepth(0.1), ecc: 0.6 }) });
+  const r = run(s, SMITH);
+  assert.equal(byId(r, 'fast_ecc').points, 8);
+  assert.match(byId(r, 'fast_ecc').text, /^ירידה מהירה: 0\.[5-7] שניות בממוצע$/);
+  assert.equal(r.score, 92);
+  assert.ok(!byId(run(s, ''), 'fast_ecc'));
+});
+
+test('ציון: תקרה לחלקיות, לא מתחת ל-0, משפחה בלי דפוס, rescore', () => {
+  const partial5 = run(synth({ reps: reps(11, i => ({ mid: i % 2 === 1 ? 90 : kneeForDepth(0.1) })) }), SMITH);
+  assert.deepEqual(J(partial5.summary.partial), [2, 4, 6, 8, 10]);
+  assert.equal(byId(partial5, 'partial').points, 16);
+  assert.equal(byId(partial5, 'partial').text, 'חזרות חלקיות: 2, 4, 6, 8, 10 (פחות מ-75% מהטווח של החזרה הטובה)');
+  assert.equal(partial5.score, 84);
+  const bad = run(synth({ reps: reps(8, { mid: kneeForDepth(-0.4), ecc: 0.6 }) }), SMITH, {}, { points: { depthShallow: 90, fastEcc: 30 } });
+  assert.equal(bad.score, 0);
+  const curl = run(synth({ joint: 'elbow', reps: reps(8, { mid: 40 }) }), 'כפיפת מרפקים עם משקולות');
+  assert.equal(curl.quality.tracked, true);
+  assert.equal(curl.pattern, null);
+  assert.equal(curl.score, null);
+  assert.deepEqual(J(curl.deductions), []);
+  assert.equal(curl.notice.id, 'no_score');
+  assert.equal(curl.notice.text, 'לתרגיל הזה אין ציון. מוצגות מדידות בלבד.');
+  const above = run(synth({ reps: reps(8, { mid: kneeForDepth(-0.15) }) }), SMITH);
+  const rs = FC.rescore(above, ['depth_above']);
+  assert.equal(rs.score, 100);
+  assert.deepEqual(J(rs.deductions), []);
+  assert.equal(FC.rescore(above, []).score, 92);
+  assert.equal(FC.rescore(curl, []).score, null);
+});
+
+test('ממצא של 0 נקודות: לידיעה, בלי השפעה על הציון', () => {
+  const r = run(synth({ top: 150, reps: reps(8, { mid: kneeForDepth(0.1) }) }), SMITH);
+  const f = byId(r, 'squat_lock');
+  assert.ok(f);
+  assert.equal(f.points, 0);
+  assert.equal(f.info, true);
+  assert.equal(f.text, 'הרגליים לא מתיישרות עד הסוף למעלה (150°)');
+  assert.equal(r.score, 100);
+  assert.ok(!r.deductions.some(d => d.id === 'squat_lock'));
+  // שורות "לידיעה" אחרי כל ההורדות
+  const firstInfo = r.findings.findIndex(x => x.info);
+  assert.ok(r.findings.slice(firstInfo).every(x => x.info));
+});
+
+test('טקסט: חלקיות, דעיכה, סיומת נקודות, שורות סיכום, חזרה אחר חזרה, כיתוב לצ׳אט', () => {
+  const one = run(synth({ reps: reps(8, i => ({ mid: i === 4 ? 110 : 70 })) }), 'סקוואט');
+  assert.equal(byId(one, 'partial').text, 'חזרה חלקית: 5 (פחות מ-75% מהטווח של החזרה הטובה)');
+  assert.equal(byId(one, 'partial').points, 4);
+  const two = run(synth({ reps: reps(8, i => ({ mid: i === 4 || i === 6 ? 110 : 70 })) }), 'סקוואט');
+  assert.equal(byId(two, 'partial').text, 'חזרות חלקיות: 5, 7 (פחות מ-75% מהטווח של החזרה הטובה)');
+  // האחוז בטקסט הולך אחרי partialFrac
+  const p80 = run(synth({ reps: reps(8, i => ({ mid: i === 4 ? 110 : 70 })) }), 'סקוואט', {}, { consistency: { partialFrac: 0.8 } });
+  assert.equal(byId(p80, 'partial').text, 'חזרה חלקית: 5 (פחות מ-80% מהטווח של החזרה הטובה)');
+  const fade = run(synth({ reps: reps(9, i => ({ mid: 72 + 22 * i / 8 })) }), 'סקוואט');
+  assert.equal(byId(fade, 'fade').text, 'הטווח מתקצר לקראת הסוף: השליש האחרון ב-' + fade.summary.fadePct + '% מהטווח של השליש הראשון');
+  assert.equal(byId(fade, 'fade').points, 6);
+  assert.equal(FC.pointsText(8), '‎-8 נק׳');
+  assert.equal(FC.pointsText(8).charCodeAt(0), 0x200E);
+  const clean = run(CLEAN(), 'סקוואט');
+  assert.deepEqual(J(FC.summaryLines(clean)), ['8 חזרות', 'טווח תנועה: 102° (ברך)', 'קצב: ירידה 1.5 ש׳ · עלייה 1.0 ש׳', 'צד מצולם: שמאל']);
+  assert.deepEqual(J(FC.summaryLines(run(CLEAN(), ''))), ['8 חזרות', 'טווח תנועה: 102° (ברך)', 'קצב: הלוך 1.5 ש׳ · חזור 1.0 ש׳', 'צד מצולם: שמאל']);
+  assert.deepEqual(J(FC.repLines(clean)[0]), { n: 1, title: 'חזרה 1', note: 'טווח 102° · ירידה 1.5 ש׳ · עלייה 1.0 ש׳', partial: false });
+  assert.equal(FC.repLines(run(CLEAN(), ''))[0].note, 'טווח 102° · הלוך 1.5 ש׳ · חזור 1.0 ש׳');
+  assert.match(FC.repLines(two)[4].note, /^טווח 62° · ירידה 1\.5 ש׳ · עלייה 1\.[01] ש׳ · חלקית$/);
+  const obl = run(synth({ foreshorten: 'thigh', reps: reps(8, i => ({ mid: i === 4 ? 110 : 70 })) }), 'סקוואט');
+  assert.match(FC.repLines(obl)[0].note, /^טווח 1\d\d% · ירידה \d\.\d ש׳ · עלייה \d\.\d ש׳$/);
+  assert.match(FC.repLines(obl)[4].note, /^טווח \d\d% · .* · חלקית$/);
+  assert.equal(FC.chatCaption(clean, { female: true }), '🔬 ניתוח טכניקה: סקוואט');
+  assert.equal(FC.chatCaption(run(CLEAN(), ''), {}), '🔬 ניתוח טכניקה');
+});
+
+test('reportSpec', () => {
+  const above = run(synth({ reps: reps(8, { mid: kneeForDepth(-0.15) }) }), SMITH);
+  const spec = FC.reportSpec(above, {}, { dateText: '14.12.2026' });
+  assert.equal(spec.page, 'auto');
+  assert.equal(spec.columns, 1);
+  assert.equal(spec.width, 1240);
+  assert.equal(spec.theme.bg, '#0a0a0a');
+  assert.equal(spec.theme.accent, '#FF6B00');
+  assert.equal(spec.theme.badge, '#FF6B00');
+  assert.equal(spec.header.title, 'ניתוח טכניקה');
+  assert.equal(spec.header.kicker, 'Fit Journey');
+  assert.equal(spec.header.subtitle, SMITH + ' · 14.12.2026');
+  assert.equal(spec.header.logoUrl, 'icon-512.png');
+  assert.deepEqual(J(spec.header.badge), { text: '92 / 100', sub: 'הערכה אוטומטית' });
+  assert.deepEqual(J(spec.blocks.map(b => b.t)), ['kv', 'section', 'item', 'section', ...Array(8).fill('item')]);
+  const pr = J(spec.blocks[0].pairs);
+  assert.deepEqual(pr[0], ['חזרות', '8']);
+  assert.match(pr[1][1], /^\d+°$/);
+  assert.equal(pr[1][2], 'ברך');
+  assert.equal(pr[2][0], 'קצב');
+  assert.match(pr[2][1], /^1\.5 \/ 1\.[01] ש׳$/);
+  assert.equal(pr[2][2], 'ירידה / עלייה');
+  assert.equal(spec.blocks[1].text, 'מה ראינו');
+  assert.deepEqual(J(spec.blocks[2]), { t: 'item', text: 'עומק: קצת מעל מקביל ברוב החזרות', note: '‎-8 נק׳' });
+  assert.equal(spec.blocks[3].text, 'חזרה אחר חזרה');
+  assert.equal(spec.blocks[4].text, 'חזרה 1');
+  assert.equal(spec.footer.note, FC.DISCLAIMER);
+  assert.equal(spec.footer.left, 'הופק מ-Fit Journey · 14.12.2026');
+  assert.equal(spec.footer.pageNumbers, false);
+  // הממצא שהוסר לא מופיע, והתג מראה את הציון המחושב מחדש
+  const rm = FC.reportSpec(above, { name: 'הלל', app_name: 'HF', brand_color: '#00AA55', logo_url: 'https://x/l.png' },
+    { dateText: '14.12.2026', removedIds: ['depth_above'], note: 'יותר עמוק בסט הבא', images: [{ canvas: { width: 360, height: 480 }, caption: 'תחתית התנועה' }] });
+  assert.deepEqual(J(rm.header.badge), { text: '100 / 100', sub: 'הערכה אוטומטית' });
+  assert.ok(!rm.blocks.some(b => b.text === 'עומק: קצת מעל מקביל ברוב החזרות'));
+  assert.equal(rm.header.kicker, 'HF · הלל');
+  assert.equal(rm.header.logoUrl, 'https://x/l.png');
+  assert.equal(rm.theme.accent, '#00AA55');
+  assert.deepEqual(J(rm.blocks.map(b => b.t).slice(0, 4)), ['kv', 'image', 'section', 'item']);
+  assert.equal(rm.blocks[3].text, 'לא נמצאו חריגות בסט הזה.');
+  const last = rm.blocks[rm.blocks.length - 1];
+  assert.deepEqual(J(last), { t: 'para', label: 'הערת המאמן', text: 'יותר עמוק בסט הבא', box: true });
+  assert.equal(rm.blocks[1].images.length, 1);
+  // צבע לא תקין → כתום; בלי תרגיל → רק התאריך
+  assert.equal(FC.reportSpec(above, { brand_color: 'red' }, {}).theme.accent, '#FF6B00');
+  const noEx = FC.reportSpec(run(CLEAN(), ''), {}, { dateText: '1.1.2027' });
+  assert.equal(noEx.header.subtitle, '1.1.2027');
+  assert.ok(!noEx.header.badge);
+  assert.ok(!/ · $/.test(noEx.header.kicker) && !/ · $/.test(noEx.header.subtitle));
+  // בלי ציון: הערת "אין ציון" בתיבה, והממצאים בלי נקודות
+  assert.ok(noEx.blocks.some(b => b.t === 'para' && b.box && b.text === 'לתרגיל הזה אין ציון. מוצגות מדידות בלבד.'));
+  const obl = FC.reportSpec(run(synth({ foreshorten: 'thigh', reps: reps(8, { mid: 70 }) }), 'סקוואט'), {}, {});
+  assert.ok(obl.blocks.some(b => b.t === 'para' && b.box && b.text === FC.NOTICE.oblique));
+  assert.equal(obl.blocks[0].pairs[1][1], 'יחסי');
+  assert.ok(!JSON.stringify(obl.blocks).includes('°'));
+  // ניתוח שנכשל — אין דוח
+  assert.equal(FC.reportSpec(run(synth({ nullFrac: 0.7, reps: reps(8, { mid: 70 }) }), 'סקוואט'), {}, {}), null);
+});
+
+test('CONFIG: שינוי דרך analyze משנה את התוצאה ולא את ברירת המחדל', () => {
+  const s = synth({ reps: reps(8, { mid: kneeForDepth(0.1) }) });
+  assert.equal(run(s, SMITH).score, 100);
+  const r = run(s, SMITH, {}, { squat: { depthFull: 0.2 } });
+  assert.ok(byId(r, 'depth_above'));
+  assert.equal(r.score, 92);
+  assert.equal(FC.CONFIG.squat.depthFull, -0.05);
+  assert.equal(run(s, SMITH).score, 100);
 });
