@@ -313,3 +313,70 @@ test('vidCaption: עם שם התרגיל ובלעדיו', () => {
   assert.equal(UI.vidCaption(''), '🎞 הסט שלך עם סימון התנועה');
   assert.equal(UI.vidCaption(null), '🎞 הסט שלך עם סימון התנועה');
 });
+
+test('brandWithin: המיתוג לדוח מחכה עד הזמן ואז ממשיך עם מה שיש, כדי שהמסך לא ייתקע', async () => {
+  const c = load({ setTimeout, clearTimeout });
+  const bw = c.window.FormCheckUI.brandWithin;
+  const A = { name: 'א', brand_color: '#112233' }, B = { name: 'ב', brand_color: '#445566' };
+  const never = () => new Promise(() => {});
+  const later = (ms, v) => () => new Promise(r => setTimeout(() => r(v), ms));
+  const timed = async p => { const t0 = Date.now(); const v = await p; return [J(v), Date.now() - t0]; };
+  // שאילתה שנתקעת: אחרי הזמן, בלי מיתוג; עם מיתוג שכבר הגיע קודם — איתו
+  let [v, ms] = await timed(bw(never, 60, null));
+  assert.deepEqual(v, {});
+  assert.ok(ms >= 50 && ms < 1000, String(ms));
+  assert.deepEqual((await timed(bw(never, 40, () => A)))[0], J(A));
+  // מגיע בזמן: המיתוג, מיד, ונשמר לדוח הבא
+  const kept = [];
+  [v, ms] = await timed(bw(later(10, B), 2000, () => A, b => kept.push(b)));
+  assert.deepEqual(v, J(B));
+  assert.ok(ms < 1000, String(ms));
+  assert.deepEqual(J(kept), [J(B)]);
+  // מגיע אחרי הזמן: הדוח לא מחכה, אבל המיתוג נשמר לדוח הבא
+  kept.length = 0;
+  assert.deepEqual(J(await bw(later(80, B), 20, null, b => kept.push(b))), {});
+  assert.deepEqual(J(kept), []);
+  await new Promise(r => setTimeout(r, 120));
+  assert.deepEqual(J(kept), [J(B)]);
+  // ריק, נכשל, זורק: מה שיש, בלי לחכות לזמן
+  for (const src of [async () => ({}), async () => { throw new Error('x'); }, () => { throw new Error('y'); }, null, undefined]) {
+    [v, ms] = await timed(bw(src, 2000, () => A));
+    assert.deepEqual(v, J(A));
+    assert.ok(ms < 1000, String(ms));
+  }
+  // אובייקט רגיל, לא הבטחה
+  assert.deepEqual(J(await bw(B, 2000, null)), J(B));
+});
+
+test('CONFIG: זמני המסך וסף הנראות נקראים מ-FormCheck.CONFIG, והגיבוי זהה לו', async () => {
+  const c = load({}, true);
+  const C = c.window.FormCheck.CONFIG, F = c.window.FormCheckUI.CONFIG_FALLBACK;
+  assert.deepEqual(J(F.sample), J(C.sample));
+  assert.equal(F.track.minVis, C.track.minVis);
+  assert.deepEqual(J(F.ui), J(C.ui));
+  // קצבת הזמן של בדיקת הרשת: מ-CONFIG.ui.netProbeMs
+  const delays = [];
+  const fakeTimeout = (fn, ms) => { delays.push(ms); return setTimeout(fn, 0); };
+  const fetchAbortable = (u, o) => new Promise((res, rej) => o.signal.addEventListener('abort', () => rej(new Error('aborted'))));
+  const env = load({ setTimeout: fakeTimeout, clearTimeout, AbortController, fetch: fetchAbortable }, true);
+  await assert.rejects(env.window.FormCheckUI.createEngine(async () => fakeVision({ gpu: false, cpu: false })), e => e.code === 'network');
+  assert.ok(delays.includes(5000), J(delays));
+  const real = env.window.FormCheck;
+  env.window.FormCheck = { ...real, CONFIG: { ...real.CONFIG, ui: { ...real.CONFIG.ui, netProbeMs: 1234 } } };
+  delays.length = 0;
+  await assert.rejects(env.window.FormCheckUI.createEngine(async () => fakeVision({ gpu: false, cpu: false })), e => e.code === 'network');
+  assert.ok(delays.includes(1234) && !delays.includes(5000), J(delays));
+  // בלי הליבה: סף הנראות מהגיבוי (0.5)
+  const bare = load().window.FormCheckUI;
+  const calls = [];
+  const ctx = new Proxy({}, {
+    get: (t, k) => (k in t ? t[k] : (k === 'measureText' ? () => ({ width: 30 }) : (...a) => { calls.push(k); })),
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  const pts = Array.from({ length: 33 }, () => [0.5, 0.5, 0.45]);
+  bare.drawSkeleton(ctx, pts, 400, 400, { conn: [[23, 25]], side: 'l' });
+  assert.equal(calls.filter(k => k === 'arc').length, 0);
+  pts[23] = [0.5, 0.3, 0.55]; pts[25] = [0.5, 0.5, 0.55];
+  bare.drawSkeleton(ctx, pts, 400, 400, { conn: [[23, 25]], side: 'l' });
+  assert.equal(calls.filter(k => k === 'arc').length, 2);
+});

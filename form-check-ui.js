@@ -17,14 +17,44 @@
 
   /* ── עזרים טהורים (נבדקים בלי דפדפן) ── */
 
-  /* הגדרות הדגימה: מ-FormCheck.CONFIG.sample כשהוא קיים, כדי שכל
-     מספר יישב במקום אחד. מקבל גם את CONFIG כולו וגם את sample לבד. */
-  const SAMPLE_FALLBACK = { fps: 10, slowFps: 6, slowStepMs: 150, probeSteps: 15, maxSeconds: 180, maxSide: 480 };
+  /* המספרים: מ-FormCheck.CONFIG כשהוא טעון, כדי שכל מספר יישב במקום
+     אחד. הגיבוי כאן רק למקרה שהליבה לא נטענה, ובדיקה מוודאת שהוא זהה
+     לערכים ב-CONFIG. */
+  const CONFIG_FALLBACK = {
+    sample: { fps: 10, slowFps: 6, slowStepMs: 150, probeSteps: 15, maxSeconds: 180, maxSide: 480 },
+    track: { minVis: 0.5 },
+    ui: { netProbeMs: 5000, brandWaitMs: 5000 },
+  };
+  function conf(section) {
+    const FC = typeof window !== 'undefined' && window.FormCheck;
+    return (FC && FC.CONFIG && FC.CONFIG[section]) || CONFIG_FALLBACK[section];
+  }
+  /* הגדרות הדגימה. מקבל גם את CONFIG כולו וגם את sample לבד */
   function sampleCfg(cfg) {
     if (cfg && cfg.sample) return cfg.sample;
     if (cfg && cfg.fps) return cfg;
-    const FC = typeof window !== 'undefined' && window.FormCheck;
-    return (FC && FC.CONFIG && FC.CONFIG.sample) || SAMPLE_FALLBACK;
+    return conf('sample');
+  }
+
+  /* המיתוג לדוח. src: אובייקט, הבטחה, או פונקציה שמחזירה אחד מהם.
+     מחכים לו עד ms. אחרי זה, או כשהגיע ריק או נכשל, ממשיכים עם המיתוג
+     שכבר הגיע קודם (last), ואם אין כזה בלי מיתוג. כך שאילתה שנתקעה לא
+     משאירה את המסך על "מכין דוח…" עם כל הכפתורים נעולים.
+     keep(b) נקרא על כל מיתוג מלא שמגיע, גם אחרי הזמן, בשביל הדוח הבא */
+  function brandWithin(src, ms, last, keep) {
+    const full = b => !!b && typeof b === 'object' && Object.keys(b).length > 0;
+    const now = () => { const b = typeof last === 'function' ? last() : last; return full(b) ? b : {}; };
+    return new Promise(res => {
+      const t = setTimeout(() => res(now()), ms);
+      let p;
+      try { p = Promise.resolve(typeof src === 'function' ? src() : src); }
+      catch (e) { p = Promise.resolve(null); }
+      p.then(b => b, () => null).then(b => {
+        if (full(b) && keep) keep(b);
+        clearTimeout(t);
+        res(full(b) ? b : now());
+      });
+    });
   }
 
   /* כמה דגימות ובאיזה קצב. סרטון ארוך מהתקרה נחתך, והמסך אומר את זה.
@@ -108,7 +138,7 @@
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
     if (typeof fetch !== 'function') return false;
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
-    const t = ac ? setTimeout(() => ac.abort(), 5000) : null;
+    const t = ac ? setTimeout(() => ac.abort(), conf('ui').netProbeMs) : null;
     try {
       await fetch(MP_MODEL, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: ac ? ac.signal : undefined });
       return false;
@@ -341,10 +371,7 @@
      הצד הנבחר בצבע המותג. pts מנורמלות לפריים; w, h בפיקסלים. */
   const SIDE_PTS = { l: [11, 13, 15, 23, 25, 27, 29, 31], r: [12, 14, 16, 24, 26, 28, 30, 32] };
   /* סף הנראות לציור: אותו סף של הניתוח (FormCheck.CONFIG.track.minVis) */
-  function visMin() {
-    const FC = typeof window !== 'undefined' && window.FormCheck;
-    return FC && FC.CONFIG && FC.CONFIG.track ? FC.CONFIG.track.minVis : 0.5;
-  }
+  function visMin() { return conf('track').minVis; }
   function drawSkeleton(ctx, pts, w, h, o) {
     if (!pts) return;
     o = o || {};
@@ -559,6 +586,7 @@
       '.fc-f:first-of-type{border-top:none;padding-top:0;}',
       '.fc-ft{font-size:0.86rem;line-height:1.5;}',
       '.fc-pt{display:block;font-size:0.74rem;color:#9a9a9a;margin-top:2px;}',
+      '.fc-fn{display:block;font-size:0.74rem;color:#9a9fa5;margin-top:2px;line-height:1.45;}',
       '.fc-f.off .fc-ft{opacity:0.45;text-decoration:line-through;}',
       '.fc-tg{flex:none;border-radius:999px;padding:5px 10px;font-family:inherit;font-size:0.74rem;font-weight:800;cursor:pointer;',
       'background:rgba(var(--orange-rgb,255,107,0),0.14);border:1px solid rgba(var(--orange-rgb,255,107,0),0.5);color:var(--orange,#FF6B00);}',
@@ -840,9 +868,12 @@
         }).join('') + '<i class="fc-ph" data-ph></i></div>';
       const findings = r.findings.length
         ? r.findings.map(f => '<div class="fc-f' + (st.removed.has(f.id) ? ' off' : '') + '" data-f="' + esc(f.id) + '">' +
-            '<div class="fc-ft">' + esc(f.text) + (pointsNote(f, hasScore) ? '<span class="fc-pt">' + esc(pointsNote(f, hasScore)) + '</span>' : '') + '</div>' +
+            '<div class="fc-ft">' + esc(f.text) + (pointsNote(f, hasScore) ? '<span class="fc-pt">' + esc(pointsNote(f, hasScore)) + '</span>' : '') +
+              (f.coachNote ? '<span class="fc-fn">' + esc(f.coachNote) + '</span>' : '') + '</div>' +
             '<button type="button" class="fc-tg" data-tg>' + (st.removed.has(f.id) ? TXT.removed : TXT.inReport) + '</button></div>').join('')
         : '<div class="fc-ft">' + TXT.noFindings + '</div>';
+      /* המפרק של התרגיל לא נעקב: לא נבדק כלום, ואין כרטיס "מה ראינו" */
+      const unchecked = !r.findings.length && !!(r.notice && r.notice.id === 'no_joint');
       const reps = FC.repLines(r).map((l, i) => '<button type="button" class="fc-rep' + (l.partial ? ' p' : '') + '" data-t="' + r.reps[i].t0 + '">' +
         '<b>' + esc(l.title) + '</b><span>' + esc(l.note) + '</span></button>').join('');
       panel.innerHTML = famSelect(false) +
@@ -854,7 +885,7 @@
         (r.notice ? '<div class="fc-notice">' + esc(r.notice.text) + '</div>' : '') +
         '<div class="fc-card"><div class="fc-h">' + TXT.hSummary + '</div><div class="fc-chips">' +
           FC.summaryLines(r).map(x => '<span>' + esc(x) + '</span>').join('') + '</div></div>' +
-        '<div class="fc-card"><div class="fc-h">' + TXT.hFindings + '</div>' + findings + '</div>' +
+        (unchecked ? '' : '<div class="fc-card"><div class="fc-h">' + TXT.hFindings + '</div>' + findings + '</div>') +
         '<div class="fc-card"><div class="fc-h">' + TXT.hReps + '</div>' + reps + '</div>' +
         '<div class="fc-card"><div class="fc-h">' + TXT.hNote + '</div>' +
           '<textarea class="fc-ta" data-note placeholder="' + TXT.notePh + '">' + esc(st.note) + '</textarea></div>' +
@@ -968,12 +999,9 @@
       return out;
     }
     /* המיתוג נטען ברקע מרגע הפתיחה (o.brand: אובייקט, הבטחה, או פונקציה
-       שמחזירה אחד מהם). הדוח מחכה לו, ולא יוצא עם "Fit Journey" כשהמאמן
-       לוחץ מהר */
-    async function brandNow() {
-      try { return (await (typeof o.brand === 'function' ? o.brand() : o.brand)) || {}; }
-      catch (e) { return {}; }
-    }
+       שמחזירה אחד מהם). הדוח מחכה לו, כדי לא לצאת עם "Fit Journey" כשהמאמן
+       לוחץ מהר, אבל לא יותר מ-CONFIG.ui.brandWaitMs */
+    let lastBrand = null;
     async function makeReport(btn) {
       if (st.busy || !window.DocImage) return;
       st.busy = true;
@@ -981,7 +1009,7 @@
       syncBusy();
       /* הווידאו לתמונות נוצר בתוך הלחיצה (אייפון), לפני כל await */
       const kv = st.keyFrames ? stash(primeVideo(o.url)) : null;
-      const brandP = brandNow();
+      const brandP = brandWithin(o.brand, conf('ui').brandWaitMs, () => lastBrand, b => { lastBrand = b; });
       say(TXT.preparing);
       let images = [];
       try {
@@ -1206,7 +1234,7 @@
 
   window.FormCheckUI = {
     MP_VERSION, MP_BASE, MP_MODEL,
-    planSampling, frameSize, pickRecMime, recMime, vidCaption, lerpPts, ptsAt,
+    CONFIG_FALLBACK, planSampling, frameSize, pickRecMime, recMime, vidCaption, lerpPts, ptsAt, brandWithin,
     createEngine, loadEngine, engineReady, primeVideo, track, drawSkeleton, drawAngle,
     open, close: () => { if (_cur) _cur.close(); },
   };
