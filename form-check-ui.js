@@ -699,9 +699,15 @@
     function bindFam() {
       const sel = panel.querySelector('[data-fam]');
       if (sel) sel.onchange = () => {
+        if (st.busy) { sel.value = st.familyId; return; }
         st.familyId = sel.value;
         if (st.tr) { analyzeNow(); render(); }
       };
+    }
+    /* בזמן הכנת דוח, הקלטה או שליחה: "נתח שוב" ושינוי סוג התרגיל
+       מושבתים, כי הם מחליפים את התוצאה שהפעולה עובדת עליה */
+    function syncBusy() {
+      panel.querySelectorAll('[data-fam],[data-again],[data-vid]').forEach(el => { el.disabled = !!st.busy; });
     }
 
     function render() {
@@ -753,7 +759,7 @@
     /* "התחל ניתוח": הווידאו לדגימה נוצר ומנוגן כאן, בתוך הלחיצה ולפני כל
        await — אחרת אייפון לא מפענח פריימים לקפיצה בזמן */
     function start() {
-      if (st.ac) return;
+      if (st.ac || st.busy) return;
       const v = stash(primeVideo(o.url));
       const ac = typeof AbortController === 'function' ? new AbortController() : { signal: { aborted: false }, abort() { this.signal.aborted = true; } };
       st.ac = ac;
@@ -877,6 +883,7 @@
       const vb = panel.querySelector('[data-vid]');
       if (vb) vb.onclick = e => makeVideo(e.currentTarget);
       renderVid();
+      syncBusy();
     }
     function updateScore() {
       const r = st.result;
@@ -888,6 +895,7 @@
       if (num) num.textContent = String(s);
     }
     function again() {
+      if (st.busy) return;
       TRACKED.delete(o.url);
       st.tr = null; st.result = null;
       start();
@@ -923,10 +931,12 @@
       if (!text) return;
       st.busy = true;
       btn.disabled = true;
+      syncBusy();
       let ok = false;
       try { ok = await o.sendText(text); } catch (e) { ok = false; }
       st.busy = false;
       if (!alive) return;
+      syncBusy();
       if (ok === true) { st.sent = true; btn.textContent = TXT.sentOk; say(TXT.sentOk); }
       else { btn.disabled = false; say(typeof ok === 'string' && ok ? ok : TXT.sendFail); }
     }
@@ -957,19 +967,29 @@
       }
       return out;
     }
+    /* המיתוג נטען ברקע מרגע הפתיחה (o.brand: אובייקט, הבטחה, או פונקציה
+       שמחזירה אחד מהם). הדוח מחכה לו, ולא יוצא עם "Fit Journey" כשהמאמן
+       לוחץ מהר */
+    async function brandNow() {
+      try { return (await (typeof o.brand === 'function' ? o.brand() : o.brand)) || {}; }
+      catch (e) { return {}; }
+    }
     async function makeReport(btn) {
       if (st.busy || !window.DocImage) return;
       st.busy = true;
       btn.disabled = true;
+      syncBusy();
       /* הווידאו לתמונות נוצר בתוך הלחיצה (אייפון), לפני כל await */
       const kv = st.keyFrames ? stash(primeVideo(o.url)) : null;
+      const brandP = brandNow();
       say(TXT.preparing);
       let images = [];
       try {
         if (kv) { try { images = await keyFrames(kv); } catch (e) { images = []; } }
+        const brand = await brandP;
         if (!alive) return;
         const d = new Date();
-        const spec = FC.reportSpec(st.result, o.brand || {}, {
+        const spec = FC.reportSpec(st.result, brand, {
           removedIds: [...st.removed], images, note: st.note, dateText: d.toLocaleDateString('he-IL'),
         });
         const out = await window.DocImage.render(spec);
@@ -996,7 +1016,7 @@
         if (kv) release(kv);
         images.forEach(im => { im.canvas.width = im.canvas.height = 0; });
         st.busy = false;
-        if (alive) btn.disabled = false;
+        if (alive) { btn.disabled = false; syncBusy(); }
       }
     }
 
@@ -1029,8 +1049,7 @@
       box.innerHTML = vidBoxHtml();
       const sendBtn = box.querySelector('[data-vidsend]');
       if (sendBtn) sendBtn.onclick = () => sendVideo(sendBtn);
-      const b = panel.querySelector('[data-vid]');
-      if (b) b.disabled = st.busy;
+      syncBusy();
     }
     function vidPct(p) {
       if (!st.vid || st.vid.phase !== 'rec' || st.vid.pct === p) return;
@@ -1056,9 +1075,13 @@
       let cv2 = null, stream = null, interrupted = false, failed = null, stop = () => {}, watch = null;
       const onVis = () => { if (document.hidden) { interrupted = true; stop(); } };
       try {
+        /* נסגר לפני שההקלטה התחילה (st.recStop עוד לא קיים): יוצאים, ולא
+           מקליטים עד 90 שניות על וידאו שכבר לא בדף */
         await videoReady(rv);
+        if (!alive) return;
         rv.pause();
         await seekTo(rv, from);
+        if (!alive) return;
         const fz = frameSize(rv.videoWidth, rv.videoHeight, 720);
         cv2 = document.createElement('canvas');
         cv2.width = fz.w; cv2.height = fz.h;
@@ -1134,10 +1157,12 @@
       if (st.busy || !st.vid || !st.vid.file) return;
       st.busy = true;
       btn.disabled = true;
+      syncBusy();
       let ok = false;
       try { ok = await o.sendDoc(st.vid.file, vidCaption(st.result && st.result.exercise)); } catch (e) { ok = false; }
       st.busy = false;
       if (!alive) return;
+      syncBusy();
       if (ok === true) { st.sent = true; st.vid.phase = 'sent'; renderVid(); say(TXT.sentOk); }
       else { btn.disabled = false; say(typeof ok === 'string' && ok ? ok : TXT.sendFail); }
     }

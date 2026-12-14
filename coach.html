@@ -14155,11 +14155,22 @@ ${buildFoodListForPrompt()}
     const email = activeEmail;
     const m = coachMessages.find(x => String(x.id) === String(id));
     if (!email || !m || !m.file_url) return;
+    /* ההודעה חייבת להיות של המתאמן הפתוח: בחלון הקצר של החלפת כרטיס
+       הצ'אט עוד מציג את ההודעות של הקודם, והדוח היה נשלח לחדש */
+    if (m.client_email !== email) return;
     const parsed = window.FormCheck.parseSetMessage(m.content || '');
     const client = clients.find(c => c.email === email) || {};
     const canSend = canEdit && !isDeputyFor(email);
-    const brand = {};
-    coachBrandOf(threadCoach(email)).then(b => Object.assign(brand, b || {}));
+    /* המיתוג נטען ברקע מרגע הפתיחה, והדוח מחכה לו כשהוא מוכן. שאילתה
+       שנכשלה (חזרה ריקה) מקבלת עוד ניסיון אחד כשמכינים דוח */
+    const owner = threadCoach(email);
+    let brandP = coachBrandOf(owner);
+    const brand = async () => {
+      const b = await brandP;
+      if (b && Object.keys(b).length) return b;
+      brandP = coachBrandOf(owner);
+      return brandP;
+    };
     const switched = 'המתאמן התחלף — פתח שוב את הניתוח';
     window.FormCheckUI.open({
       url: m.file_url,
@@ -14172,7 +14183,8 @@ ${buildFoodListForPrompt()}
       toast: docToast,
       upload: uploadDocFile,
       /* מחרוזת = סירוב עם הסבר, שמוצג בתוך החלון */
-      sendDoc: (file, caption) => (email !== activeEmail ? switched : sendDocToChat(email, file, caption)),
+      /* canSend נבדק גם כאן, ולא רק בהסתרת הכפתורים במסך */
+      sendDoc: (file, caption) => (!canSend ? false : email !== activeEmail ? switched : sendDocToChat(email, file, caption)),
       sendText: async text => {
         if (!canSend) return false;
         if (email !== activeEmail) return switched;
