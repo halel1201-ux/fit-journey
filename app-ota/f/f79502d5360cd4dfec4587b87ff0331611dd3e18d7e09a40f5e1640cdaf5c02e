@@ -452,6 +452,8 @@
     /* ── מצב עצמאי (coach.html?self=1): רק שני העורכים ── */
     body.self-mode .topnav, body.self-mode #sidebar, body.self-mode .bottom-nav, body.self-mode #coach-chat-fab,
     body.self-mode #scroll-top-btn, body.self-mode #nav-toggle-btn { display:none !important; }
+    /* רשימת בדיקות הדם שייכת למאמן ולמתאמנים שלו — אין לה מקום במצב עצמאי */
+    body.self-mode #bn-blood-panel, body.self-mode #btn-blood-panel { display:none !important; }
     body.self-mode .main { max-width:900px; margin:0 auto; padding-top:0; }
     body.self-mode #self-head { position:sticky; top:0; z-index:20; background:#0a0a0a; border-bottom:1px solid rgba(255,107,0,0.25);
       padding:calc(12px + var(--sat,0px)) 14px 10px; margin:0 -14px 14px; }
@@ -515,6 +517,7 @@
         <button class="btn-mob-menu" onclick="toggleMobileSidebar()">☰ מתאמנים</button>
       <button class="btn-sm btn-outline" onclick="openGroupChat()" style="border-color:rgba(74,222,128,0.4);color:#4ade80;position:relative;">💬 קבוצה<span id="grp-coach-badge" style="display:none;position:absolute;top:-5px;right:-5px;background:#ef4444;color:#fff;border-radius:9px;font-size:0.58rem;font-weight:900;padding:1px 5px;border:2px solid var(--black);"></span></button>
       <button class="btn-sm btn-outline" onclick="openBranding()" style="border-color:rgba(255,215,0,0.35);color:#FFD700;">🎨 מיתוג</button>
+      <button id="btn-blood-panel" class="btn-sm btn-outline" onclick="openBloodPanelEditor()" style="border-color:rgba(248,113,113,0.4);color:#f87171;">📋 בדיקות דם</button>
       <button id="btn-deputies" class="btn-sm btn-outline" onclick="openDeputies()" style="border-color:rgba(196,165,255,0.45);color:#c4a5ff;">👥 סגנים</button>
       <button class="btn-sm btn-outline" onclick="openRecords()" style="border-color:rgba(255,215,0,0.35);color:#FFD700;">🏆 שיאים</button>
       <button class="btn-sm btn-outline" onclick="openPlans()" style="border-color:rgba(255,107,0,0.4);color:var(--orange);">💰 מסלולים</button>
@@ -1211,6 +1214,12 @@
 <script src="nutrition-editor.js"></script>
 <script src="meetings.js"></script>
 <script src="blood-tests.js"></script>  <!-- 🩸 בדיקות דם — העלאה וקישורים חתומים, משותף למתאמן -->
+<script src="img-viewer.js"></script>  <!-- 🖼️ תמונה נפתחת בתוך האפליקציה ולא בספארי — משותף למתאמן -->
+<script src="doc-image.js"></script>  <!-- 🖨️ מסמך כתמונה ו-PDF (רשימת בדיקות דם, קבלה) — משותף למתאמן -->
+<script src="blood-panel.js"></script>  <!-- 📋 רשימת בדיקות הדם של המאמן — עריכה כאן, תצוגה אצל המתאמן -->
+<script src="film-guide.js"></script>  <!-- 🎥 טבלת התרגילים והנחיות הצילום — משותף למתאמן -->
+<script src="form-check.js"></script>  <!-- 🔬 ניתוח טכניקה: החישוב (חזרות, טווח, קצב, ציון, דוח) -->
+<script src="form-check-ui.js"></script>  <!-- 🔬 ניתוח טכניקה: המסך; המנוע נטען רק בלחיצה על "התחל ניתוח" -->
 <script src="build-jobs.js"></script>  <!-- בניות במקביל (תוכנית / תפריט ב-AI): רשימה, פס ומגירה -->
 <script>
   const URL_ = 'https://luwknflmhvcxgifzxgrk.supabase.co';
@@ -3563,6 +3572,11 @@
       ['btn-deputies', 'bn-deputies'].forEach(id => {
         const el = document.getElementById(id); if (el) el.style.display = 'none';
       });
+      /* גם רשימת בדיקות הדם: המתאמנים שהסגן מלווה רואים את הרשימה של
+         הבכיר, כך שרשימה שסגן שומר לא מגיעה לאף אחד */
+      ['btn-blood-panel', 'bn-blood-panel'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.style.display = 'none';
+      });
     }
     /* הבאנר הועבר לכאן: לפני טעינת מצב הסגן עוד לא ידוע שהוא סגן,
        והוא קיבל "מצב צפייה בלבד" למרות שהוא כן פועל — דרך הצעות. */
@@ -5410,7 +5424,9 @@ ${exLines || 'אין'}
       content: '📝 תזכורת: נשאר לך לחתום על הצהרת הבריאות באפליקציה — נכנסים לדף הבית ולוחצים "לחתימה". לוקח דקה 🙏',
     });
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
-    toast('תזכורת נשלחה בצ׳אט ✓', 'ok');
+    /* גם התראה לטלפון: הודעה בצ'אט לבד המתאמן רואה רק כשהוא נכנס */
+    await sendPush([email], '📝 תזכורת: הצהרת בריאות', 'נשאר לחתום על הצהרת הבריאות באפליקציה. לוקח דקה 🙏');
+    toast('תזכורת נשלחה בצ׳אט ובהתראה ✓', 'ok');
   }
 
   function renderMain(client) {
@@ -6868,7 +6884,7 @@ ${exLines || 'אין'}
     }
     el.innerHTML = clientReceiptsList.map(r => {
       const dateStr = new Date(r.receipt_date).toLocaleDateString('he-IL');
-      const amt     = Number(r.amount).toLocaleString('he-IL', { minimumFractionDigits: 2 });
+      const amt     = Number(r.amount).toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const cx      = !!r.cancelled_at;   // קבלה מבוטלת — נשמרת לתיעוד, לא נספרת בהכנסות
       return `<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;background:${cx ? 'rgba(248,113,113,0.06)' : 'rgba(255,255,255,0.03)'};border:1px solid ${cx ? 'rgba(248,113,113,0.3)' : 'rgba(255,255,255,0.07)'};border-radius:8px;margin-bottom:6px;flex-wrap:wrap;gap:6px;${cx ? 'opacity:0.75;' : ''}">
         <div>
@@ -6881,6 +6897,8 @@ ${exLines || 'אין'}
           <div style="font-size:1rem;font-weight:900;color:${cx ? '#f87171' : '#4ade80'};${cx ? 'text-decoration:line-through;' : ''}">${amt} ₪</div>
           <button class="btn-sm btn-outline" style="font-size:0.72rem;padding:4px 10px;border-color:rgba(255,255,255,0.2);color:#ccc;"
             onclick="reprintReceipt(${r.id})">🖨 הדפס</button>
+          <button class="btn-sm btn-outline" style="font-size:0.72rem;padding:4px 10px;border-color:rgba(255,255,255,0.2);color:#ccc;"
+            onclick="shareReceiptById(${r.id})">📤 שתף</button>
           ${cx ? '' : `<button class="btn-sm btn-outline" style="font-size:0.72rem;padding:4px 10px;border-color:rgba(248,113,113,0.4);color:#f87171;"
             onclick="cancelReceipt(${r.id})">✕ בטל</button>`}
         </div>
@@ -6891,6 +6909,86 @@ ${exLines || 'אין'}
   function reprintReceipt(id) {
     const r = clientReceiptsList.find(x => x.id === id);
     if (r) printReceipt(r);
+  }
+
+  /* 📤 קבלה כתמונה / PDF (doc-image.js). אותו תוכן כמו הקבלה להדפסה,
+     בעיצוב בהיר: וואטסאפ קיבל עד היום רק טקסט, ובאפליקציה אין הדפסה. */
+  function receiptDocSpec(r) {
+    const fmt = n => Number(n).toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const licensed = r.biz_type === 'licensed';
+    const cx = !!r.cancelled_at;
+    /* פירוט מע"מ לעוסק מורשה — אותו חישוב כמו בקבלה להדפסה */
+    const rate = Number(r.vat_rate) || 0;
+    const vatLines = [];
+    if (licensed && rate > 0) {
+      const total = Number(r.amount) || 0;
+      const before = total / (1 + rate / 100);
+      vatLines.push('סכום לפני מע״מ: ' + fmt(before) + ' ₪', 'מע״מ ' + rate + '%: ' + fmt(total - before) + ' ₪');
+    }
+    return {
+      width: 1240, page: 'auto', columns: 1,
+      /* בהיר כמו הקבלה המודפסת; התג האדום בהיר יותר, כי הוא יושב על הכותרת הכהה */
+      theme: { bg: '#ffffff', fg: '#1a1a1a', muted: '#777777', accent: '#15803d', rule: '#22c55e',
+        headBg: '#1a1a1a', headFg: '#ffffff', headMuted: 'rgba(255,255,255,0.65)',
+        boxBg: '#fffbeb', boxBorder: '#fde68a', boxFg: '#92400e',
+        amountBg: '#f0fdf4', amountBorder: '#4ade80', amountFg: '#15803d', badge: '#f87171' },
+      header: {
+        logoUrl: r.coach_logo_url || null,
+        logoFallback: false,   // לוגו שנכשל → בלי לוגו, לא הסמל של Fit Journey על קבלה של מאמן
+        kicker: r.business_name || r.coach_name || '',
+        title: 'קבלה ' + (r.receipt_number || '') + (cx ? ' · מבוטלת' : ''),
+        badge: cx ? { text: '✕ קבלה מבוטלת', sub: r.cancelled_reason ? 'סיבה: ' + r.cancelled_reason : '' } : null,
+        subtitle: r.biz_number ? (licensed ? 'עוסק מורשה' : 'עוסק פטור') + ' · ' + r.biz_number : '',
+        lines: [r.biz_address, r.biz_phone, r.coach_email],
+      },
+      blocks: [
+        { t: 'kv', pairs: [['שם הלקוח', r.client_name || '', r.client_email || ''],
+          ['תאריך הנפקה', new Date(r.receipt_date).toLocaleDateString('he-IL')]] },
+        r.description ? { t: 'para', label: 'תיאור השירות', text: r.description } : null,
+        { t: 'amount', value: fmt(r.amount) + ' ₪', lines: vatLines,
+          label: 'סה"כ ששולם' + (r.payment_method ? ' — ' + r.payment_method : ''),
+          foot: licensed ? '' : 'עוסק פטור — המחיר אינו כולל מע״מ' },
+        r.notes ? { t: 'para', box: true, text: '📝 ' + r.notes } : null,
+        { t: 'kv', pairs: [['שם המאמן / העסק', r.coach_name || ''], ['מספר קבלה', r.receipt_number || '']] },
+      ].filter(Boolean),
+      footer: { left: 'מסמך זה הופק על ידי מערכת FitJourney · ' + new Date().toLocaleDateString('he-IL'), pageNumbers: false },
+    };
+  }
+
+  /* הקבלה מגיעה כפרמטר. הכפתור שבתוך קבלה מודפסת מעביר את הקבלה שלו
+     מתוך _printedReceipts (מפתח לכל פתיחה, ראו printReceipt), כך
+     ששתי קבלות פתוחות לא מתחלפות. _lastPrintedReceipt רק כשאין פרמטר.
+     חלון הקבלה שבתוך הדף (z-index 99999) יורד, אחרת הוא מסתיר את התצוגה.
+     שליחה בצ'אט רק כשהקבלה של המתאמן שפתוח עכשיו, ולא כסגן. */
+  let _lastPrintedReceipt = null;
+  window._printedReceipts = window._printedReceipts || {};
+  let _receiptBusy = false;
+  async function shareReceipt(r) {
+    r = (r && typeof r === 'object') ? r : _lastPrintedReceipt;
+    if (!r || !window.DocImage) return;
+    if (_receiptBusy) { toast('המסמך כבר בהכנה…', 'ok'); return; }
+    _receiptBusy = true;
+    let out = null;
+    try {
+      document.querySelectorAll('#printable-ov').forEach(x => x.remove());
+      toast('מכין תמונה…', 'ok');
+      out = await window.DocImage.render(receiptDocSpec(r));
+    } catch (e) { out = null; }
+    finally { _receiptBusy = false; }
+    if (!out) { toast('לא הצלחתי להכין את המסמך, נסה שוב', 'err'); return; }
+    const email = r.client_email;
+    const canSend = email === activeEmail && canEdit && !isDeputyFor(email);
+    window.DocImage.openPreview({
+      title: 'קבלה ' + (r.receipt_number || ''), pages: out.pages, pdf: out.pdf,
+      baseName: 'receipt-' + (r.receipt_number || ''), toast: docToast, upload: uploadDocFile,
+      /* נפתח בינתיים מתאמן אחר — לא שולחים מתוך תצוגה ישנה */
+      onSendChat: canSend ? f => (email !== activeEmail ? 'המתאמן התחלף — פתח שוב את הקבלה'
+        : sendDocToChat(email, f.png, '🧾 קבלה ' + (r.receipt_number || ''))) : null,
+    });
+  }
+  function shareReceiptById(id) {
+    const r = clientReceiptsList.find(x => x.id === id);
+    if (r) shareReceipt(r);
   }
 
   /* ✕ ביטול קבלה — מסמנים כמבוטלת (לא מוחקים, לתיעוד/מס), היא יורדת
@@ -7413,8 +7511,8 @@ ${exLines || 'אין'}
      נפתחה באפליקציה, רק בדפדפן.
 
      לכן: מנסים חלון, ואם אין — מציגים את אותו מסמך בדיוק בתוך
-     הדף, ב-iframe מלא מסך. גם ההדפסה וגם השיתוף בוואטסאפ עובדים
-     משם, ומי שאין לו מדפסת יכול לצלם מסך. */
+     הדף, ב-iframe מלא מסך. גם ההדפסה וגם השיתוף כתמונה עובדים
+     משם (shareReceipt מוריד את השכבה לפי המזהה printable-ov). */
   function openPrintable(html, title) {
     let win = null;
     try { win = window.open('', '_blank', 'width=700,height=900'); } catch (e) { win = null; }
@@ -7424,7 +7522,11 @@ ${exLines || 'אין'}
       win.focus();
       return true;
     }
+    /* חלון אחד בכל פעם: שכבה ישנה מתחת לחדשה ממילא לא נראית, ועם אותו
+       מזהה shareReceipt היה מוריד את הלא נכונה ומשאיר את החדשה מעל התצוגה */
+    document.querySelectorAll('#printable-ov').forEach(x => x.remove());
     const ov = document.createElement('div');
+    ov.id = 'printable-ov';
     ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0a0a0a;display:flex;' +
       'flex-direction:column;padding-top:var(--sat,0px);padding-bottom:var(--sab,0px);';
     const bar = document.createElement('div');
@@ -7447,26 +7549,21 @@ ${exLines || 'אין'}
     bar.querySelector('[data-x]').onclick = () => ov.remove();
     bar.querySelector('[data-p]').onclick = () => {
       try { fr.contentWindow.focus(); fr.contentWindow.print(); }
-      catch (e) { toast('ההדפסה אינה נתמכת כאן — אפשר לצלם מסך או לשתף בוואטסאפ', 'err'); }
+      catch (e) { toast('ההדפסה אינה נתמכת כאן — אפשר לשתף כתמונה', 'err'); }
     };
     return true;
   }
 
   function printReceipt(r) {
-    const fmt = (n) => Number(n).toLocaleString('he-IL', { minimumFractionDigits: 2 });
+    _lastPrintedReceipt = r;
+    /* מפתח לכל פתיחה: הכפתור "📤 שתף כתמונה" שבתוך הקבלה משתף אותה,
+       גם אם בינתיים נפתחה להדפסה קבלה אחרת */
+    const shareKey = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    window._printedReceipts[shareKey] = r;
+    const fmt = (n) => Number(n).toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const logoHtml = r.coach_logo_url
       ? `<img src="${r.coach_logo_url}" alt="logo" style="height:60px;max-width:180px;object-fit:contain;margin-bottom:8px;"/>`
       : `<div style="font-size:2rem;font-weight:900;color:#1a1a1a;letter-spacing:2px;">${r.business_name || 'FJ'}</div>`;
-    // WhatsApp share text (a text summary — wa.me can't attach the PDF itself)
-    const waText = encodeURIComponent(
-      `🧾 קבלה ${r.receipt_number}\n` +
-      `${r.client_name || ''}\n` +
-      `סכום: ${fmt(r.amount)} ₪${r.payment_method ? ' · ' + r.payment_method : ''}\n` +
-      `${r.description ? r.description + '\n' : ''}` +
-      `תאריך: ${new Date(r.receipt_date).toLocaleDateString('he-IL')}\n\n` +
-      `— ${r.coach_name || r.business_name || 'FitJourney'}`
-    ).replace(/'/g, '%27');  // escape apostrophes so they don't break the onclick string
-
     openPrintable(`<!DOCTYPE html>
 <html dir="rtl" lang="he">
 <head>
@@ -7580,9 +7677,9 @@ ${exLines || 'אין'}
         style="padding:10px 24px;background:#15803d;color:#fff;border:none;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:700;cursor:pointer;">
         🖨 הדפס / שמור PDF
       </button>
-      <button onclick="window.open('https://wa.me/?text=${waText}','_blank')"
-        style="padding:10px 24px;background:#25D366;color:#fff;border:none;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:700;cursor:pointer;">
-        📲 שתף בוואטסאפ
+      <button onclick="try{(window.opener||window.parent).shareReceipt((window.opener||window.parent)._printedReceipts['${shareKey}'])}catch(e){};window.close()"
+        style="padding:10px 24px;background:#1a1a1a;color:#fff;border:none;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:700;cursor:pointer;">
+        📤 שתף כתמונה
       </button>
       <button onclick="window.close()"
         style="padding:10px 24px;background:#e5e7eb;color:#374151;border:none;border-radius:8px;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:700;cursor:pointer;">
@@ -13899,7 +13996,14 @@ ${buildFoodListForPrompt()}
           <input type="text" id="bl-note" maxlength="300" placeholder="למשל: ספירת דם, כימיה, פרופיל שומנים · בצום 12 שעות"></div>
       </div>
       <button class="btn-sm btn-orange" onclick="requestBloodTest()">🩸 בקש בדיקות דם</button>
-      <div style="font-size:0.72rem;color:#777;margin-top:6px;">המתאמן מקבל הודעה בצ'אט, והבקשה מופיעה אצלו באפליקציה בלשונית "בדיקות דם".</div>`;
+      <div style="font-size:0.72rem;color:#777;margin-top:6px;">המתאמן מקבל הודעה בצ'אט. הבקשה ורשימת הבדיקות שלך מופיעות אצלו בלשונית "בדיקות דם".</div>`;
+    /* הרשימה שהמתאמן רואה (של המאמן שלו — אצל סגן זו של הבכיר).
+       עריכה רק לרשימה שלי, ולכן רק על מתאמן שלי */
+    const own = threadCoach(activeEmail) === coachEmail;
+    const panelRow = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="btn-sm btn-outline" onclick="openBloodPanelFor(activeEmail)">📋 רשימת הבדיקות</button>
+        ${own && !dep ? '<button class="btn-sm btn-outline" style="border-color:rgba(255,255,255,0.2);color:#ccc;" onclick="openBloodPanelEditor()">✏️ עריכה</button>' : ''}
+      </div>`;
     const list = bloodRows.length ? bloodRows.map(r => {
       const files = Array.isArray(r.files) ? r.files : [];
       const acts = dep ? '' :
@@ -13917,7 +14021,7 @@ ${buildFoodListForPrompt()}
         ${acts ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">${acts}</div>` : ''}
       </div>`;
     }).join('') : '<div style="color:#555;font-size:0.82rem;padding:4px 0;">עוד לא נשלחו בקשות ולא הועלו בדיקות.</div>';
-    wrap.innerHTML = form + `<div style="margin-top:14px;display:flex;flex-direction:column;gap:10px;">${list}</div>`;
+    wrap.innerHTML = panelRow + form + `<div style="margin-top:14px;display:flex;flex-direction:column;gap:10px;">${list}</div>`;
     BT.hydrate(sb, wrap);
   }
 
@@ -13934,7 +14038,10 @@ ${buildFoodListForPrompt()}
     if (error) { toast('שגיאה: ' + error.message, 'err'); return; }
     await sb.from('messages').insert({ coach_email: threadCoach(email), client_email: email, sender_email: coachEmail,
       content: `🩸 ביקשתי ממך בדיקות דם עד ${BT.dateTxt(due)}.` + (note ? `\n${note}` : '') +
-        `\nכשהתוצאות מגיעות, מעלים אותן באפליקציה בלשונית "בדיקות דם" (צילום או PDF).` });
+        `\nרשימת הבדיקות המלאה נמצאת באפליקציה בלשונית "בדיקות דם". אפשר לשמור אותה משם כתמונה או כ-PDF.` +
+        `\nכשהתוצאות מגיעות, מעלים אותן באותה לשונית (צילום או PDF).` });
+    /* כמו תזכורת הצהרת הבריאות: התראה, לא רק הודעה שמחכה בצ'אט */
+    sendPush([email], '🩸 בקשה לבדיקות דם', 'הרשימה המלאה מחכה לך בלשונית בדיקות דם');
     if (email !== activeEmail) return;
     bloodRows.unshift(data);
     renderBloodEditor();
@@ -13968,6 +14075,285 @@ ${buildFoodListForPrompt()}
     bloodRows = bloodRows.filter(x => x.id !== id);
     renderBloodEditor();
     toast('נמחק', 'ok');
+  }
+
+  /* ══ 📋 רשימת בדיקות הדם של המאמן (blood-panel.js) ══
+     לכל מאמן עותק משלו של הרשימה, והמתאמנים שלו רואים אותו בלשונית
+     "בדיקות דם". כאן: פתיחה כתמונה / PDF בשביל מתאמן (ברשימה ובמיתוג
+     של המאמן שלו — אצל סגן זה הבכיר), שליחה בצ'אט, והעורך. העורך
+     תמיד כותב לשורה של המחובר; המדיניות במסד לא מאפשרת אחרת. */
+  async function coachBrandOf(email) {
+    try {
+      const { data } = await sb.from('coaches').select('name,app_name,logo_url,brand_color').eq('email', email).maybeSingle();
+      return data || {};
+    } catch (e) { return {}; }
+  }
+
+  /* הודעות של המסמך (הכנה, העלאה, שליחה) — כישלון באדום */
+  const docToast = m => toast(m, /לא הצלחתי|נכשל/.test(m) ? 'err' : 'ok');
+
+  async function openBloodPanelFor(email) {
+    if (!email || !window.BloodPanel) return;
+    const owner = threadCoach(email);
+    toast('מכין מסמך…', 'ok');
+    const [{ panel, error }, brand] = await Promise.all([window.BloodPanel.fetch(sb, owner), coachBrandOf(owner)]);
+    if (email !== activeEmail) return;   // הכרטיס התחלף בזמן הטעינה
+    /* הרשימה לא נטענה: לא מציגים (ולא שולחים) את ברירת המחדל כאילו היא הרשימה של המאמן */
+    if (error) { toast('לא הצלחתי לטעון את הרשימה, נסה שוב', 'err'); return; }
+    /* שליחה בצ'אט רק למי שעורך: סגן ומאמן במצב צפייה פותחים ומשתפים בלבד */
+    const canSend = canEdit && !isDeputyFor(email);
+    window.BloodPanel.openDoc({
+      panel, brand,
+      toast: docToast,
+      upload: uploadDocFile,
+      /* עמוד אחד → תמונה, שנפתחת בצ'אט כתמונה. כמה עמודים → PDF אחד ולא שרשרת תמונות.
+         נפתח בינתיים מתאמן אחר — לא שולחים לקודם מתוך תצוגה ישנה */
+      onSendChat: canSend ? f => (email !== activeEmail ? 'המתאמן התחלף — פתח שוב את הרשימה'
+        : sendDocToChat(email, f.pages > 1 ? f.pdf : f.png, '📋 רשימת בדיקות הדם')) : null,
+    });
+  }
+
+  /* מסמך (תמונה / PDF) לתיקייה הציבורית של קבצי הצ'אט, באותו נתיב כמו
+     uploadCoachChatFile, ועוד 16 תווים אקראיים — אי אפשר לנחש את הכתובת.
+     משמש לשליחה בצ'אט ולפתיחה בכרום באפליקציית האנדרואיד (אין בה
+     שיתוף ולא הורדה). מחזיר כתובת ציבורית, או null. */
+  async function uploadDocFile(file) {
+    try {
+      const who = (coachEmail || '').replace(/[^A-Za-z0-9._@-]/g, '') || 'coach';
+      const rnd = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+      const safe = String(file.name || 'file').replace(/[^a-zA-Z0-9._-]/g, '-');
+      const path = `messages/${who}/${Date.now()}_${rnd}_${safe}`;
+      const { error } = await sb.storage.from('client-files').upload(path, file, { upsert: false, contentType: file.type || undefined });
+      if (error) return null;
+      return sb.storage.from('client-files').getPublicUrl(path).data.publicUrl;
+    } catch (e) { return null; }
+  }
+
+  /* מסמך כהודעה בצ'אט, בדיוק כמו הודעה קולית: קובץ, שורה ב-messages
+     על השרשור של המאמן הראשי, ו-push. הנמען נקבע ברגע הלחיצה; אם
+     בינתיים נפתח מתאמן אחר, רק המסך שלו לא מתעדכן. מחזיר הצלחה. */
+  async function sendDocToChat(email, file, content) {
+    if (!email || !file || !canEdit) return false;
+    const fileUrl = await uploadDocFile(file);
+    if (!fileUrl) return false;
+    const { data: newMsg, error } = await sb.from('messages').insert({ coach_email: threadCoach(email), client_email: email, sender_email: coachEmail, content, file_url: fileUrl, file_name: file.name }).select().single();
+    if (error) return false;
+    if (email === activeEmail && newMsg && !coachMessages.find(m => m.id === newMsg.id)) { coachMessages.push(newMsg); renderCoachChat(); }
+    sendPush([email], '💬 הודעה חדשה מהמאמן', content);
+    return true;
+  }
+
+  /* ══ 🔬 ניתוח טכניקה על סרטון מהצ'אט ══
+     המסך נפתח מיד; המנוע נטען רק כשהמאמן לוחץ בו "התחל ניתוח", והסרטון
+     מנותח על המכשיר שלו בלי לעלות לשום מקום. שליחה למתאמן (הדוח, או
+     הנחיות צילום כשהניתוח נכשל) רק למי שעורך ואינו סגן, כמו ברשימת
+     בדיקות הדם, ורק אם הכרטיס לא התחלף בינתיים — דוח של מתאמן אחד לא
+     יגיע לאחר. המיתוג הוא של המאמן הבכיר (threadCoach), ונטען ברקע:
+     הוא נדרש רק כשמכינים את הדוח. */
+  function openFormCheck(id) {
+    if (selfMode || !window.FormCheckUI || !window.FormCheck) return;
+    const email = activeEmail;
+    const m = coachMessages.find(x => String(x.id) === String(id));
+    if (!email || !m || !m.file_url) return;
+    /* ההודעה חייבת להיות של המתאמן הפתוח: בחלון הקצר של החלפת כרטיס
+       הצ'אט עוד מציג את ההודעות של הקודם, והדוח היה נשלח לחדש */
+    if (m.client_email !== email) return;
+    const parsed = window.FormCheck.parseSetMessage(m.content || '');
+    const client = clients.find(c => c.email === email) || {};
+    const canSend = canEdit && !isDeputyFor(email);
+    /* המיתוג נטען ברקע מרגע הפתיחה, והדוח מחכה לו כשהוא מוכן. שאילתה
+       שנכשלה (חזרה ריקה) מקבלת עוד ניסיון אחד כשמכינים דוח */
+    const owner = threadCoach(email);
+    let brandP = coachBrandOf(owner);
+    const brand = async () => {
+      const b = await brandP;
+      if (b && Object.keys(b).length) return b;
+      brandP = coachBrandOf(owner);
+      return brandP;
+    };
+    const switched = 'המתאמן התחלף — פתח שוב את הניתוח';
+    window.FormCheckUI.open({
+      url: m.file_url,
+      exercise: (parsed && parsed.exercise) || '',
+      day: (parsed && parsed.day) || '',
+      clientName: client.name || '',
+      female: window.FilmGuide ? window.FilmGuide.isFemale(client.gender) : client.gender === 'female',
+      brand,
+      canSend,
+      toast: docToast,
+      upload: uploadDocFile,
+      /* מחרוזת = סירוב עם הסבר, שמוצג בתוך החלון */
+      /* canSend נבדק גם כאן, ולא רק בהסתרת הכפתורים במסך */
+      sendDoc: (file, caption) => (!canSend ? false : email !== activeEmail ? switched : sendDocToChat(email, file, caption)),
+      sendText: async text => {
+        if (!canSend) return false;
+        if (email !== activeEmail) return switched;
+        const { data: newMsg, error } = await sb.from('messages').insert({
+          coach_email: threadCoach(email), client_email: email, sender_email: coachEmail, content: text,
+        }).select().single();
+        if (error) return false;
+        if (email === activeEmail && newMsg && !coachMessages.find(x => x.id === newMsg.id)) { coachMessages.push(newMsg); renderCoachChat(); }
+        try { await sendPush([email], '💬 הודעה חדשה מהמאמן', text.slice(0, 120)); } catch (e) { /* silent */ }
+        return true;
+      },
+    });
+  }
+
+  /* ── העורך ──
+     טיוטה: כותרת, ולכל חלק שם ותיבת טקסט (שורה = בדיקה). כל הקלדה
+     נכנסת לטיוטה מיד, כך שהזזה / מחיקה / הוספה של חלק, שמציירות את
+     החלון מחדש, לא מוחקות מה שהוקלד. הודעות מוצגות בתוך החלון: הטוסט
+     יושב מתחתיו. */
+  let _bpDraft = null;
+  let _bpBase = '';   // הצורה הקנונית של מה שנטען — לזיהוי שינוי שלא נשמר
+  const bpToDraft = p => ({ title: p.title, sections: p.sections.map(s => ({ title: s.title, text: window.BloodPanel.itemsToText(s.items) })) });
+  const bpFromDraft = () => ({ v: 1, title: _bpDraft.title,
+    sections: _bpDraft.sections.map(s => ({ title: s.title, items: window.BloodPanel.textToItems(s.text) })) });
+  const bpCanon = () => window.BloodPanel.canonical(window.BloodPanel.normalize(bpFromDraft()));
+
+  async function openBloodPanelEditor() {
+    if (selfMode || !window.BloodPanel) return;
+    const { panel, error } = await window.BloodPanel.fetch(sb, coachEmail);
+    /* בלי הרשימה האמיתית אין מה לערוך: שמירה מעל ברירת המחדל הייתה דורסת אותה */
+    if (error) { toast('לא הצלחתי לטעון את הרשימה, נסה שוב', 'err'); return; }
+    _bpDraft = bpToDraft(panel);
+    _bpBase = bpCanon();
+    let ov = document.getElementById('bp-modal');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'bp-modal';
+      ov.setAttribute('role', 'dialog');
+      ov.setAttribute('aria-modal', 'true');
+      ov.setAttribute('aria-label', 'רשימת בדיקות הדם שלי');
+      ov.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,0.9);display:flex;align-items:center;justify-content:center;' +
+        'padding:calc(16px + var(--sat,0px)) 16px calc(16px + var(--sab,0px));box-sizing:border-box;';
+      ov.onclick = e => { if (e.target === ov) bpRequestClose(); };
+      ov.innerHTML = '<div style="background:linear-gradient(160deg,#17181c,#0d0e11);border:1px solid rgba(255,107,0,0.35);border-radius:20px;max-width:560px;width:100%;max-height:100%;overflow-y:auto;padding:22px 18px;position:relative;box-sizing:border-box;">' +
+        '<button type="button" aria-label="סגור" onclick="bpRequestClose()" style="position:absolute;top:12px;left:14px;background:none;border:none;color:#666;font-size:1.3rem;cursor:pointer;z-index:1;">✕</button>' +
+        '<div id="bp-body"></div></div>';
+      document.body.appendChild(ov);
+    }
+    renderBloodPanelEditor();
+    ov.style.display = 'flex';
+  }
+  function closeBloodPanelEditor() {
+    const ov = document.getElementById('bp-modal');
+    if (ov) ov.style.display = 'none';
+  }
+  /* ✕ ולחיצה על הרקע: לחיצה בטעות לא מוחקת עריכה */
+  function bpRequestClose() {
+    if (_bpDraft && bpCanon() !== _bpBase && !confirm('לסגור בלי לשמור? השינויים יימחקו.')) return;
+    closeBloodPanelEditor();
+  }
+
+  function renderBloodPanelEditor() {
+    const body = document.getElementById('bp-body');
+    if (!body || !_bpDraft) return;
+    const E = window.BloodTests.esc;
+    const L = window.BloodPanel.LIMITS;
+    const inp = 'padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:7px;color:var(--white);font-family:Heebo,sans-serif;font-size:0.88rem;outline:none;box-sizing:border-box;';
+    const mini = 'width:34px;height:34px;flex:none;border-radius:8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);color:#ccc;cursor:pointer;font-size:0.85rem;';
+    const n = _bpDraft.sections.length;
+    body.innerHTML = `
+      <div style="font-weight:900;font-size:1.05rem;color:var(--orange);margin-bottom:12px;">📋 רשימת בדיקות הדם שלי</div>
+      <div class="f-group" style="margin-bottom:8px;"><label>כותרת</label>
+        <input id="bp-title" maxlength="${L.title}" value="${E(_bpDraft.title)}" oninput="_bpDraft.title=this.value" style="${inp}"></div>
+      <div style="font-size:0.76rem;color:#888;margin-bottom:12px;line-height:1.6;">כל שורה היא בדיקה. הערה כותבים בסוגריים בסוף השורה.</div>
+      ${_bpDraft.sections.map((s, i) => `
+        <div style="border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:10px;margin-bottom:10px;background:rgba(255,255,255,0.02);">
+          <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
+            <input maxlength="${L.section}" value="${E(s.title)}" placeholder="שם החלק" aria-label="שם החלק"
+              oninput="_bpDraft.sections[${i}].title=this.value" style="${inp}flex:1;min-width:0;font-weight:800;">
+            <button type="button" title="למעלה" aria-label="הזז למעלה" onclick="bpMoveSection(${i},-1)" style="${mini}${i === 0 ? 'opacity:0.3;' : ''}" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" title="למטה" aria-label="הזז למטה" onclick="bpMoveSection(${i},1)" style="${mini}${i === n - 1 ? 'opacity:0.3;' : ''}" ${i === n - 1 ? 'disabled' : ''}>↓</button>
+            <button type="button" title="מחק חלק" aria-label="מחק חלק" onclick="bpDeleteSection(${i})" style="${mini}color:#f87171;border-color:rgba(248,113,113,0.35);">🗑</button>
+          </div>
+          <textarea aria-label="הבדיקות בחלק" rows="${Math.min(12, Math.max(3, s.text.split('\n').length + 1))}"
+            oninput="_bpDraft.sections[${i}].text=this.value" style="${inp}width:100%;resize:vertical;line-height:1.6;">${E(s.text)}</textarea>
+        </div>`).join('')}
+      ${n < L.sections ? '<button type="button" class="btn-sm btn-outline" style="width:100%;margin-bottom:12px;" onclick="bpAddSection()">➕ חלק חדש</button>' : ''}
+      <div id="bp-status" aria-live="polite" style="font-size:0.8rem;margin-bottom:10px;min-height:1px;"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="bp-save" class="btn-sm btn-orange" style="flex:1;min-height:42px;" onclick="saveBloodPanel()">💾 שמור</button>
+        <button type="button" id="bp-preview" class="btn-sm btn-outline" style="flex:1;min-height:42px;" onclick="previewBloodPanel()">👁 תצוגה מקדימה</button>
+      </div>
+      <button type="button" onclick="resetBloodPanel()" style="display:block;margin:14px auto 0;background:none;border:none;color:#888;font-family:Heebo,sans-serif;font-size:0.78rem;cursor:pointer;text-decoration:underline;">↺ חזרה לרשימת ברירת המחדל</button>`;
+  }
+
+  function bpSay(msg, bad) {
+    const el = document.getElementById('bp-status');
+    if (el) { el.textContent = msg; el.style.color = bad ? '#f87171' : '#4ade80'; }
+  }
+  function bpMoveSection(i, d) {
+    const s = _bpDraft.sections, j = i + d;
+    if (j < 0 || j >= s.length) return;
+    [s[i], s[j]] = [s[j], s[i]];
+    renderBloodPanelEditor();
+  }
+  function bpDeleteSection(i) {
+    const s = _bpDraft.sections[i];
+    if (!s) return;
+    const n = window.BloodPanel.textToItems(s.text).length;
+    if (n && !confirm(`למחוק את החלק "${(s.title || '').trim() || 'בלי שם'}" עם ${n === 1 ? 'בדיקה אחת' : n + ' בדיקות'}?`)) return;
+    _bpDraft.sections.splice(i, 1);
+    renderBloodPanelEditor();
+  }
+  function bpAddSection() {
+    _bpDraft.sections.push({ title: '', text: '' });
+    renderBloodPanelEditor();
+    const tas = document.querySelectorAll('#bp-body input[aria-label="שם החלק"]');
+    if (tas.length) tas[tas.length - 1].focus();
+  }
+
+  /* canEdit ולא requireEdit: requireEdit מעביר סגן (כדי שיוכל להציע
+     שינוי בתוכנית), אבל רשימה שסגן שומר לא מגיעה לאף מתאמן.
+     ההודעה בתוך החלון — הטוסט יושב מתחתיו. */
+  function bpCanEdit() {
+    if (canEdit) return true;
+    bpSay('מצב צפייה בלבד — אין הרשאת עריכה', true);
+    return false;
+  }
+
+  async function saveBloodPanel() {
+    if (!bpCanEdit()) return;
+    const BP = window.BloodPanel;
+    const p = BP.normalize(bpFromDraft());
+    if (!p) { bpSay('הרשימה ריקה', true); toast('הרשימה ריקה', 'err'); return; }
+    /* המסד מגביל את השורה ל-20,000 בתים, ועברית היא שני בתים לתו */
+    if (BP.byteSize(p) > BP.MAX_BYTES) { bpSay(BP.TOO_BIG, true); toast(BP.TOO_BIG, 'err'); return; }
+    const btn = document.getElementById('bp-save');
+    if (btn) btn.disabled = true;
+    /* בלי שינוי מברירת המחדל — אין שורה (כמו "חזרה לברירת המחדל"), כך
+       ששינוי עתידי בברירת המחדל מגיע גם אליו */
+    const { error } = BP.isDefault(p) ? await BP.reset(sb, coachEmail) : await BP.save(sb, coachEmail, p);
+    if (btn) btn.disabled = false;
+    if (error) { bpSay('שגיאה: ' + (error.message || 'השמירה נכשלה'), true); return; }
+    closeBloodPanelEditor();
+    toast('הרשימה נשמרה. המתאמנים רואים אותה בלשונית בדיקות דם ✓', 'ok');
+  }
+
+  async function previewBloodPanel() {
+    const p = window.BloodPanel.normalize(bpFromDraft());
+    if (!p) { bpSay('הרשימה ריקה', true); toast('הרשימה ריקה', 'err'); return; }
+    /* הכפתור נעול בזמן ההכנה, אז false כאן הוא כישלון אמיתי — ומוצג בחלון */
+    const btn = document.getElementById('bp-preview');
+    if (btn) btn.disabled = true;
+    bpSay('מכין מסמך…');
+    const brand = await coachBrandOf(coachEmail);
+    const ok = await window.BloodPanel.openDoc({ panel: p, brand, toast: docToast, upload: uploadDocFile });
+    if (btn) btn.disabled = false;
+    bpSay(ok ? '' : 'לא הצלחתי להכין את המסמך, נסה שוב', !ok);
+  }
+
+  async function resetBloodPanel() {
+    if (!bpCanEdit()) return;
+    if (!confirm('לחזור לרשימת ברירת המחדל? השינויים שלך יימחקו.')) return;
+    const { error } = await window.BloodPanel.reset(sb, coachEmail);
+    if (error) { bpSay('שגיאה: ' + (error.message || 'לא הצלחתי'), true); return; }
+    _bpDraft = bpToDraft(window.BloodPanel.DEFAULT);
+    _bpBase = bpCanon();
+    renderBloodPanelEditor();
+    bpSay('חזרת לרשימת ברירת המחדל ✓');
   }
 
   async function loadCycleForClient(email) {
@@ -14679,7 +15065,9 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
               : isVideo
               ? `${isTech ? '<div style="display:inline-block;background:rgba(255,107,0,0.16);border:1px solid rgba(255,107,0,0.5);color:#ffb066;border-radius:20px;padding:2px 10px;font-size:0.68rem;font-weight:900;margin-bottom:6px;">🎥 סרטון לביקורת</div>' : ''}
                  <video controls playsinline preload="metadata" src="${m.file_url}" style="max-width:240px;max-height:320px;border-radius:10px;display:block;background:#000;"></video>
-                 <a href="${m.file_url}" target="_blank" rel="noopener" style="display:inline-block;margin-top:4px;font-size:0.68rem;color:${isMe?'#fff':'var(--orange)'};text-decoration:none;">↗ פתח במסך מלא</a>`
+                 <a href="${m.file_url}" target="_blank" rel="noopener" style="display:inline-block;margin-top:4px;font-size:0.68rem;color:${isMe?'#fff':'var(--orange)'};text-decoration:none;">↗ פתח במסך מלא</a>${
+                   /* 🔬 על כל סרטון (של המתאמן ושלי). המזהה מהמסד — מספר או uuid — ובכל זאת מסונן */
+                   !selfMode && window.FormCheckUI ? `<button type="button" onclick="openFormCheck('${String(m.id).replace(/[^\w-]/g, '')}')" style="display:inline-block;margin-top:4px;margin-inline-start:12px;padding:0;background:none;border:none;cursor:pointer;font-family:'Heebo',sans-serif;font-size:0.68rem;font-weight:700;color:${isMe?'#fff':'var(--orange)'};">🔬 ניתוח טכניקה</button>` : ''}`
               : isImg
               ? `<a href="${m.file_url}" target="_blank"><img src="${m.file_url}" style="max-width:160px;max-height:120px;border-radius:6px;display:block;"/></a>`
               : `<a href="${m.file_url}" target="_blank" style="color:${isMe?'#fff':'var(--orange)'};text-decoration:none;">📎 ${esc(m.file_name||'קובץ')}</a>`;
@@ -15627,6 +16015,7 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
   <button class="bn-more-item" onclick="openPushOverlay()">📣 הודעות ו-Push</button>
   <button class="bn-more-item" onclick="openPlans()">💰 מסלולים לחידוש</button>
   <button class="bn-more-item" onclick="openBranding()">🎨 מיתוג</button>
+  <button id="bn-blood-panel" class="bn-more-item" onclick="openBloodPanelEditor()">📋 רשימת בדיקות דם</button>
       <button id="bn-deputies" class="bn-more-item" onclick="openDeputies()">👥 סגנים</button>
   <a href="coach-guide.html" class="bn-more-item">📖 מדריך</a>
   <button class="bn-more-item" onclick="logout()">🚪 התנתק</button>
