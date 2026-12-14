@@ -81,6 +81,11 @@ self.addEventListener('fetch', e => {
     return;
   }
 
+  /* מנוע ניתוח הטכניקה (MediaPipe: WASM ומודל, כ-24MB) → ישר מהרשת.
+     מטמון ה-HTTP של הדפדפן שומר אותו בין ניתוחים; מטמון האפליקציה לא —
+     אחרת הוא נכתב בכל ניתוח ונזרק בכל גרסה. */
+  if (url.hostname === 'storage.googleapis.com' || (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/@mediapipe/'))) return;
+
   /* Google Fonts → network first, cache fallback */
   if (url.hostname.includes('fonts.googleapis.com') || url.hostname.includes('fonts.gstatic.com')) {
     e.respondWith(
