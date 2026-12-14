@@ -57,7 +57,7 @@ window.runOne = async function (src, exercise, forceSlow) {
   v.removeAttribute('src'); v.load();
   return {
     exercise, duration: tr.duration, fps: tr.fps, aspect: +tr.aspect.toFixed(4), clipped: tr.clipped, slow: tr.slow,
-    delegate: tr.delegate, firstMs: tr.firstMs, stepMs: tr.stepMs, ms, samples: tr.frames.length,
+    delegate: tr.delegate, firstMs: tr.firstMs, stepMs: tr.stepMs, detectMs: tr.detectMs, ms, samples: tr.frames.length,
     detected: tr.frames.filter(f => f.pts).length,
     family: r.family, side: r.side, primary: r.primary, quality: r.quality, notice: r.notice,
     reps: reps.map(x => ({ n: x.n, t0: x.t0, tm: x.tm, t1: x.t1, rom: x.rom, ecc: x.ecc, con: x.con, partial: x.partial })),

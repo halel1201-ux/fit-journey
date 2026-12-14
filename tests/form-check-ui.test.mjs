@@ -114,6 +114,158 @@ test('createEngine: קודי כישלון — engine, network, unsupported', asy
   await assert.rejects(c.window.FormCheckUI.createEngine(async () => fakeVision()), e => e.code === 'unsupported');
 });
 
+test('createEngine: שני הניסיונות נכשלו — HEAD לכתובת המודל מבדיל בין רשת למכשיר', async () => {
+  const calls = [];
+  const down = load({ setTimeout, clearTimeout, fetch: async (u, o) => { calls.push([u, o.method, o.mode]); throw new TypeError('Failed to fetch'); } }).window.FormCheckUI;
+  await assert.rejects(down.createEngine(async () => fakeVision({ gpu: false, cpu: false })), e => e.code === 'network');
+  assert.deepEqual(calls, [[UI.MP_MODEL, 'HEAD', 'no-cors']]);
+  // השרת עונה → הבעיה במכשיר
+  const up = load({ setTimeout, clearTimeout, fetch: async () => ({ type: 'opaque' }) }).window.FormCheckUI;
+  await assert.rejects(up.createEngine(async () => fakeVision({ gpu: false, cpu: false })), e => e.code === 'engine');
+  // GPU נכשל ו-CPU הצליח: אין בדיקת רשת בכלל
+  const never = load({ fetch: async () => { throw new Error('לא אמור להיקרא'); } }).window.FormCheckUI;
+  assert.equal((await never.createEngine(async () => fakeVision({ gpu: false }))).delegate, 'CPU');
+});
+
+/* ── track עם מנוע וסרטון מדומים ──
+   השעון מדומה: כל קפיצה בסרטון מוסיפה seekMs וכל זיהוי detMs. המנוע
+   המדומה זורק על חותמת זמן שלא עולה, כמו MediaPipe. הסרטון: 3 שניות,
+   קפיצה נגמרת במשימה הבאה; hangAt = קפיצה שנתקעת עד ש-hung() נקרא;
+   abortAt = הקפיצה נגמרת ובאותו רגע מגיע ביטול. */
+const tick = () => new Promise(r => setTimeout(r, 0));
+function trackEnv({ seekMs = 5, detMs = 5 } = {}) {
+  const clock = { t: 0 };
+  const canvas = () => ({ width: 0, height: 0, getContext: () => ({ drawImage() {}, getImageData() { return { data: [0, 0, 0, 0] }; } }) });
+  const c = load({ setTimeout, clearTimeout, performance: { now: () => clock.t }, document: { createElement: canvas } });
+  const pts = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.9 }));
+  const lm = {
+    ts: [], last: -Infinity,
+    detectForVideo(cv, ts) {
+      if (!(ts > this.last)) throw new Error('timestamp ' + ts + ' after ' + this.last);
+      this.last = ts; this.ts.push(ts); clock.t += detMs;
+      return { landmarks: [pts] };
+    },
+    close() {},
+  };
+  const video = ({ hangAt = -1, abortAt = -1, ac = null } = {}) => {
+    const ls = {};
+    const v = {
+      readyState: 4, paused: true, duration: 3, videoWidth: 360, videoHeight: 480, seeks: [], hung: null, _t: 0,
+      pause() {}, load() {}, removeAttribute() {},
+      addEventListener(k, f) { (ls[k] = ls[k] || new Set()).add(f); },
+      removeEventListener(k, f) { if (ls[k]) ls[k].delete(f); },
+      fire(k) { [...(ls[k] || [])].forEach(f => f()); },
+      get currentTime() { return this._t; },
+      set currentTime(t) {
+        this._t = t;
+        const i = this.seeks.push(t) - 1;
+        clock.t += seekMs;
+        if (i === hangAt) { this.hung = () => this.fire('seeked'); return; }
+        if (i === abortAt) { this.fire('seeked'); ac.abort(); return; }
+        setTimeout(() => this.fire('seeked'), 0);
+      },
+    };
+    return v;
+  };
+  return { UI: c.window.FormCheckUI, engine: { delegate: 'CPU', landmarker: lm }, lm, video };
+}
+
+test('track: רק זמן הזיהוי קובע "מכשיר איטי", לא הקפיצה בסרטון', async () => {
+  // קפיצה איטית (רשת), זיהוי מהיר → נשאר ב-10 דגימות לשנייה
+  const net = trackEnv({ seekMs: 200, detMs: 10 });
+  const a = await net.UI.track('x', { video: net.video(), engine: net.engine });
+  assert.equal(a.slow, false);
+  assert.equal(a.fps, 10);
+  assert.equal(a.frames.length, 30);
+  assert.equal(a.detectMs, 10);
+  assert.equal(a.stepMs, 210);
+  // זיהוי איטי (המכשיר) → התחלה מחדש ב-6, בחלון חותמות חדש
+  const dev = trackEnv({ seekMs: 5, detMs: 200 });
+  const b = await dev.UI.track('x', { video: dev.video(), engine: dev.engine });
+  assert.equal(b.slow, true);
+  assert.equal(b.fps, 6);
+  assert.equal(b.frames.length, 18);
+  assert.equal(dev.lm.ts.length, 16 + 18);
+});
+
+test('track: ביטול בזמן קפיצה תקועה וריצה חדשה מיד — בלי שגיאת חותמת ובלי זיהוי אחרי הביטול', async () => {
+  const env = trackEnv();
+  const ac = new AbortController();
+  const vA = env.video({ hangAt: 3 });
+  const runA = env.UI.track('a', { video: vA, engine: env.engine, signal: ac.signal });
+  while (!vA.hung) await tick();
+  assert.equal(env.lm.ts.length, 3);
+  ac.abort();
+  const runB = env.UI.track('b', { video: env.video(), engine: env.engine });
+  vA.hung();   // הקפיצה התקועה של הריצה הישנה משתחררת אחרי הביטול
+  await assert.rejects(runA, e => e.code === 'aborted');
+  const b = await runB;
+  assert.equal(b.frames.length, 30);
+  // הריצה הישנה לא שלחה אף זיהוי אחרי הביטול, והחדשה בחלון שמעל החלון של הישנה
+  assert.equal(env.lm.ts.length, 3 + 30);
+  assert.ok(env.lm.ts[3] > env.lm.ts[2] + 3000, env.lm.ts.slice(0, 5).join(','));
+});
+
+test('track: ריצה חדשה מחכה שהקודמת תצא', async () => {
+  const env = trackEnv();
+  const vA = env.video({ hangAt: 3 });
+  const runA = env.UI.track('a', { video: vA, engine: env.engine });
+  while (!vA.hung) await tick();
+  const vB = env.video();
+  const runB = env.UI.track('b', { video: vB, engine: env.engine });
+  for (let k = 0; k < 20; k++) await tick();
+  assert.equal(vB.seeks.length, 0);
+  assert.equal(env.lm.ts.length, 3);
+  vA.hung();
+  const [a, b] = await Promise.all([runA, runB]);
+  assert.equal(a.frames.length, 30);
+  assert.equal(b.frames.length, 30);
+  assert.equal(env.lm.ts.length, 60);
+  // ריצה שמחכה ומבוטלת בזמן ההמתנה יוצאת מיד, בלי לגעת בסרטון ובמנוע
+  const vC = env.video({ hangAt: 0 });
+  const runC = env.UI.track('c', { video: vC, engine: env.engine });
+  while (!vC.hung) await tick();
+  const ac = new AbortController();
+  const vD = env.video();
+  const runD = env.UI.track('d', { video: vD, engine: env.engine, signal: ac.signal });
+  ac.abort();
+  await assert.rejects(runD, e => e.code === 'aborted');
+  assert.equal(vD.seeks.length, 0);
+  vC.hung();
+  assert.equal((await runC).frames.length, 30);
+});
+
+test('track: ביטול שמגיע יחד עם סוף הקפיצה — אין עוד זיהוי', async () => {
+  const env = trackEnv();
+  const ac = new AbortController();
+  const v = env.video({ abortAt: 2, ac });
+  await assert.rejects(env.UI.track('a', { video: v, engine: env.engine, signal: ac.signal }), e => e.code === 'aborted');
+  assert.equal(env.lm.ts.length, 2);
+});
+
+test('drawAngle / drawSkeleton: סף הנראות מ-FormCheck.CONFIG.track.minVis', () => {
+  const c = load({}, true);
+  const FCUI = c.window.FormCheckUI;
+  const real = c.window.FormCheck;
+  const calls = [];
+  const ctx = new Proxy({}, {
+    get: (t, k) => (k in t ? t[k] : (k === 'measureText' ? () => ({ width: 30 }) : (...a) => { calls.push([k, ...a]); })),
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  const pts = Array.from({ length: 33 }, () => [0.5, 0.5, 0.1]);
+  pts[23] = [0.5, 0.3, 0.4]; pts[25] = [0.5, 0.5, 0.4]; pts[27] = [0.7, 0.5, 0.4];
+  const r = { side: 'l', primary: { joint: 'knee' }, quality: { anglesOk: true } };
+  const drawn = () => {
+    calls.length = 0;
+    FCUI.drawAngle(ctx, pts, 400, 400, r, 1);
+    FCUI.drawSkeleton(ctx, pts, 400, 400, { conn: [[23, 25], [25, 27]], side: 'l' });
+    return [calls.filter(x => x[0] === 'fillText').length, calls.filter(x => x[0] === 'arc').length];
+  };
+  assert.deepEqual(drawn(), [0, 0]);   // 0.4 מתחת לסף 0.5
+  c.window.FormCheck = { ...real, CONFIG: { ...real.CONFIG, track: { ...real.CONFIG.track, minVis: 0.3 } } };
+  assert.deepEqual(drawn(), [1, 3]);
+});
+
 test('ptsAt: שלד בין שתי דגימות, null מחוץ לטווח שנותח', () => {
   const tr = { fps: 10, frames: [
     { t: 0, pts: [[0, 0, 1]] }, { t: 0.1, pts: [[1, 1, 0.8]] }, { t: 0.2, pts: null },

@@ -94,35 +94,56 @@
       /* קובצי ה-WASM והמודל יורדים רק כאן, לא ב-forVisionTasks.
          בלי רשת זו הודעת הרשת, לא "המנוע לא עלה" */
       try { landmarker = await make('CPU'); }
-      catch (e2) { throw fail(typeof navigator !== 'undefined' && navigator.onLine === false ? 'network' : 'engine', e2); }
+      catch (e2) { throw fail(await unreachable() ? 'network' : 'engine', e2); }
     }
     const conn = (vision.PoseLandmarker.POSE_CONNECTIONS || [])
       .filter(c => c.start >= 11 && c.end >= 11).map(c => [c.start, c.end]);
     return { vision, landmarker, delegate, conn };
   }
 
+  /* שני הניסיונות נכשלו: המכשיר, או הרשת? המכשיר מחובר לא אומר שההורדה
+     הצליחה (הורדה שנקטעה, שרת חסום), ולכן בקשת HEAD קצרה לכתובת המודל.
+     no-cors: לא קוראים את התשובה, רק בודקים שהשרת עונה. אין תשובה → רשת */
+  async function unreachable() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+    if (typeof fetch !== 'function') return false;
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const t = ac ? setTimeout(() => ac.abort(), 5000) : null;
+    try {
+      await fetch(MP_MODEL, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: ac ? ac.signal : undefined });
+      return false;
+    } catch (e) {
+      return true;
+    } finally {
+      if (t) clearTimeout(t);
+    }
+  }
+
   /* מנוע אחד לכל חיי הדף. כישלון לא נשמר: הלחיצה הבאה מנסה שוב */
-  let _engine = null, _engineReady = false;
+  let _engine = null, _engineVal = null;
   function loadEngine() {
     if (!_engine) {
-      _engine = createEngine(u => import(u));
-      _engine.then(() => { _engineReady = true; }, () => { _engine = null; });
+      const p = createEngine(u => import(u));
+      _engine = p;
+      p.then(e => { if (_engine === p) _engineVal = e; }, () => { if (_engine === p) _engine = null; });
     }
     return _engine;
   }
-  function engineReady() { return _engineReady; }
+  function engineReady() { return !!_engineVal; }
 
   /* זיהוי שנכשל משאיר את הגרף של MediaPipe שבור לתמיד (גם חותמת זמן
      תקינה אחריו נדחית). זורקים את המנוע, והניסיון הבא בונה חדש */
   function dropEngine(eng) {
-    _engine = null;
-    _engineReady = false;
+    if (eng === _engineVal) { _engine = null; _engineVal = null; }
     try { eng.landmarker.close(); } catch (e) {}
   }
 
   /* detectForVideo דורש חותמות זמן עולות לכל חיי ה-landmarker, גם בין
-     סרטונים וגם בהתחלה מחדש בקצב איטי. כל מעבר מקבל חלון משלו */
+     סרטונים וגם בהתחלה מחדש בקצב איטי. כל מעבר תופס חלון משלו מראש */
   let tsBase = 0;
+  /* מעבר אחד בכל פעם, כי יש landmarker אחד: מעבר חדש מחכה שהקודם ייצא,
+     גם כשהקודם בוטל ועוד מחכה לקפיצה בסרטון */
+  let _chain = Promise.resolve();
 
   /* ── הסרטון ── */
 
@@ -147,43 +168,52 @@
   }
 
   function aborted(signal) { return !!(signal && signal.aborted); }
+  /* מאזין לביטול; מחזיר פונקציה שמסירה אותו */
+  function onAbort(signal, fn) {
+    if (!signal || typeof signal.addEventListener !== 'function') return () => {};
+    signal.addEventListener('abort', fn);
+    return () => signal.removeEventListener('abort', fn);
+  }
   const macrotask = () => new Promise(r => setTimeout(r, 0));
 
   /* מחכה ל-loadeddata, עד 20 שניות */
   function videoReady(v, signal) {
+    if (aborted(signal)) return Promise.reject(fail('aborted'));
     if (v.readyState >= 2) return Promise.resolve();
     return new Promise((res, rej) => {
       const done = (fn, x) => {
         clearTimeout(t);
         v.removeEventListener('loadeddata', ok);
         v.removeEventListener('error', bad);
-        if (signal) signal.removeEventListener('abort', stop);
+        off();
         fn(x);
       };
       const ok = () => done(res);
       const bad = () => done(rej, fail('video'));
-      const stop = () => done(rej, fail('aborted'));
       const t = setTimeout(bad, 20000);
       v.addEventListener('loadeddata', ok);
       v.addEventListener('error', bad);
-      if (signal) signal.addEventListener('abort', stop);
+      const off = onAbort(signal, () => done(rej, fail('aborted')));
     });
   }
 
   /* קפיצה לזמן t. המאזינים נרשמים לפני ההצבה, אחרת seeked מהיר מתפספס.
      ממשיכים כש-seeked הגיע, ואם יש requestVideoFrameCallback — כשגם
      הפריים החדש הוצג, או 120ms אחרי seeked (דפדפן שלא קורא לו לווידאו
-     מחוץ למסך). קפיצה שלא נגמרת תוך 10 שניות = הסרטון לא נטען. */
-  function seekTo(v, t) {
+     מחוץ למסך). קפיצה שלא נגמרת תוך 10 שניות = הסרטון לא נטען.
+     ביטול עוצר את ההמתנה מיד (ברשת איטית קפיצה מחכה הרבה). */
+  function seekTo(v, t, signal) {
     return new Promise((res, rej) => {
+      if (aborted(signal)) { rej(fail('aborted')); return; }
       const rvfc = typeof v.requestVideoFrameCallback === 'function';
-      let seeked = false, framed = !rvfc, wait = null, id = null, over = false;
+      let seeked = false, framed = !rvfc, wait = null, id = null, over = false, off = () => {};
       const end = (fn, x) => {
         if (over) return;
         over = true;
         clearTimeout(wait); clearTimeout(guard);
         v.removeEventListener('seeked', onSeeked);
         v.removeEventListener('error', onError);
+        off();
         if (id != null && typeof v.cancelVideoFrameCallback === 'function') { try { v.cancelVideoFrameCallback(id); } catch (e) {} }
         fn(x);
       };
@@ -196,8 +226,18 @@
       const guard = setTimeout(onError, 10000);
       v.addEventListener('seeked', onSeeked);
       v.addEventListener('error', onError);
+      off = onAbort(signal, () => end(rej, fail('aborted')));
       if (rvfc) id = v.requestVideoFrameCallback(() => { id = null; framed = true; if (seeked) end(res); });
       v.currentTime = t;
+    });
+  }
+
+  /* מחכה שהמעבר הקודם ייצא; ביטול באמצע ההמתנה יוצא מיד */
+  function afterPrevious(prev, signal) {
+    if (aborted(signal)) return Promise.reject(fail('aborted'));
+    return new Promise((res, rej) => {
+      const off = onAbort(signal, () => { off(); rej(fail('aborted')); });
+      prev.then(() => { off(); res(); });
     });
   }
 
@@ -207,17 +247,24 @@
 
   /* מעבר על הסרטון: דגימה כל 1/fps שנייה, זיהוי גוף בכל דגימה.
      onProgress(p, { slow }) כל 10 דגימות, ואז הפסקה קצרה כדי שהמסך
-     יתעדכן וכפתור הביטול יגיע. מכשיר איטי (זמן ממוצע לדגימה מעל
-     slowStepMs ב-probeSteps הראשונות) → התחלה מחדש אחת בקצב slowFps. */
-  async function track(url, o) {
-    o = o || {};
+     יתעדכן וכפתור הביטול יגיע. מכשיר איטי (זמן הזיהוי הממוצע מעל
+     slowStepMs ב-probeSteps הראשונות) → התחלה מחדש אחת בקצב slowFps.
+     o.engine (לבדיקות): מנוע מוכן במקום loadEngine(). */
+  function track(url, o) {
+    const prev = _chain;
+    const run = trackRun(url, o || {}, prev);
+    _chain = prev.then(() => run.then(() => {}, () => {}));
+    return run;
+  }
+  async function trackRun(url, o, prev) {
     const s = sampleCfg(o.cfg);
     const signal = o.signal;
     const onProgress = typeof o.onProgress === 'function' ? o.onProgress : () => {};
     const v = o.video || primeVideo(url);
     let cv = null;
     try {
-      const eng = await loadEngine();
+      await afterPrevious(prev, signal);
+      const eng = await (o.engine || loadEngine());
       if (aborted(signal)) throw fail('aborted');
       await videoReady(v, signal);
       if (!v.paused) v.pause();
@@ -230,36 +277,43 @@
 
       let plan = planSampling(duration, s), slow = false, out = null;
       while (!out) {
-        const base = tsBase, frames = [];
-        let spent = 0, firstMs = 0, restart = false;
-        try {
-          for (let i = 0; i < plan.count; i++) {
-            if (aborted(signal)) throw fail('aborted');
-            const t = i / plan.fps, a = now();
-            await seekTo(v, t);
-            g.drawImage(v, 0, 0, fs.w, fs.h);
-            /* וידאו בלי הרשאת CORS "מלכלך" את הקנבס, ואז אי אפשר לקרוא אותו */
-            if (i === 0) { try { g.getImageData(0, 0, 1, 1); } catch (e) { throw fail('cors', e); } }
-            let res;
-            try { res = eng.landmarker.detectForVideo(cv, base + Math.round(t * 1000)); }
-            catch (e) { dropEngine(eng); throw fail('engine', e); }
-            const p = res && res.landmarks && res.landmarks[0];
-            frames.push({ t: r3(t), pts: p ? p.map(q => [r4(q.x), r4(q.y), r3(q.visibility || 0)]) : null });
-            /* הדגימה הראשונה לא נספרת: הזיהוי הראשון כולל את חימום ה-GPU
-               (שנייה ויותר גם במחשב מהיר), ובלי זה כל ניתוח ראשון בדף
-               נופל לקצב האיטי */
-            if (i > 0) spent += now() - a; else firstMs = Math.round(now() - a);
-            if (!slow && i === s.probeSteps && plan.fps > s.slowFps && spent / s.probeSteps > s.slowStepMs) {
-              restart = true;
-              break;
-            }
-            if ((i + 1) % 10 === 0) {
-              onProgress((i + 1) / plan.count, { slow });
-              await macrotask();
-            }
+        /* החלון של המעבר נתפס לפני הדגימה הראשונה, ולא בסופו: כל מה
+           שמתחיל אחריו (התחלה מחדש בקצב איטי, הסרטון הבא) מקבל חותמות
+           גבוהות מכל מה שהמעבר הזה ישלח */
+        const base = tsBase;
+        tsBase = base + Math.round(plan.seconds * 1000) + 1000;
+        const frames = [];
+        let spent = 0, detMs = 0, firstMs = 0, restart = false;
+        for (let i = 0; i < plan.count; i++) {
+          if (aborted(signal)) throw fail('aborted');
+          const t = i / plan.fps, a = now();
+          await seekTo(v, t, signal);
+          /* בוטל בזמן הקפיצה: לא מציירים ולא שולחים עוד זיהוי למנוע */
+          if (aborted(signal)) throw fail('aborted');
+          g.drawImage(v, 0, 0, fs.w, fs.h);
+          /* וידאו בלי הרשאת CORS "מלכלך" את הקנבס, ואז אי אפשר לקרוא אותו */
+          if (i === 0) { try { g.getImageData(0, 0, 1, 1); } catch (e) { throw fail('cors', e); } }
+          let res;
+          const d0 = now();
+          try { res = eng.landmarker.detectForVideo(cv, base + Math.round(t * 1000)); }
+          catch (e) { dropEngine(eng); throw fail('engine', e); }
+          const d = now() - d0;
+          const p = res && res.landmarks && res.landmarks[0];
+          frames.push({ t: r3(t), pts: p ? p.map(q => [r4(q.x), r4(q.y), r3(q.visibility || 0)]) : null });
+          /* רק זמן הזיהוי קובע אם המכשיר איטי. הקפיצה בסרטון תלויה ברשת
+             (ובחלק מהדפדפנים יש בה גם המתנה קבועה של 120ms), לא במכשיר.
+             הדגימה הראשונה לא נספרת: הזיהוי הראשון כולל את חימום ה-GPU
+             (שנייה ויותר גם במחשב מהיר), ובלי זה כל ניתוח ראשון בדף
+             נופל לקצב האיטי */
+          if (i > 0) { detMs += d; spent += now() - a; } else firstMs = Math.round(now() - a);
+          if (!slow && i === s.probeSteps && plan.fps > s.slowFps && detMs / s.probeSteps > s.slowStepMs) {
+            restart = true;
+            break;
           }
-        } finally {
-          tsBase = base + Math.round(plan.seconds * 1000) + 1000;
+          if ((i + 1) % 10 === 0) {
+            onProgress((i + 1) / plan.count, { slow });
+            await macrotask();
+          }
         }
         if (restart) {
           slow = true;
@@ -267,8 +321,10 @@
           onProgress(0, { slow });
           continue;
         }
+        const k = frames.length > 1 ? frames.length - 1 : 0;
+        /* stepMs: כל הדגימה (קפיצה + זיהוי), לדיווח בלבד. detectMs: הזיהוי */
         out = { frames, fps: plan.fps, aspect: fs.aspect, duration, clipped: plan.clipped, slow,
-          delegate: eng.delegate, firstMs, stepMs: frames.length > 1 ? Math.round(spent / (frames.length - 1)) : 0 };
+          delegate: eng.delegate, firstMs, stepMs: k ? Math.round(spent / k) : 0, detectMs: k ? Math.round(detMs / k) : 0 };
       }
       onProgress(1, { slow });
       return out;
@@ -284,11 +340,16 @@
      קווי הגוף מ-POSE_CONNECTIONS (נקודות 11–32, בלי הפנים), נקודות
      הצד הנבחר בצבע המותג. pts מנורמלות לפריים; w, h בפיקסלים. */
   const SIDE_PTS = { l: [11, 13, 15, 23, 25, 27, 29, 31], r: [12, 14, 16, 24, 26, 28, 30, 32] };
+  /* סף הנראות לציור: אותו סף של הניתוח (FormCheck.CONFIG.track.minVis) */
+  function visMin() {
+    const FC = typeof window !== 'undefined' && window.FormCheck;
+    return FC && FC.CONFIG && FC.CONFIG.track ? FC.CONFIG.track.minVis : 0.5;
+  }
   function drawSkeleton(ctx, pts, w, h, o) {
     if (!pts) return;
     o = o || {};
     const conn = o.conn || [];
-    const minVis = o.minVis != null ? o.minVis : 0.5;
+    const minVis = o.minVis != null ? o.minVis : visMin();
     const lw = o.lineWidth || Math.max(2, Math.round(Math.min(w, h) / 120));
     const ok = i => pts[i] && pts[i][2] >= minVis;
     const X = i => (o.x || 0) + pts[i][0] * w, Y = i => (o.y || 0) + pts[i][1] * h;
@@ -363,7 +424,7 @@
     const J = FC.JOINTS[r.primary.joint], I = FC.IDX[r.side];
     if (!J || !I) return;
     const [a, b, c] = J.map(k => pts[I[k]]);
-    if (!a || !b || !c || Math.min(a[2], b[2], c[2]) < 0.5) return;
+    if (!a || !b || !c || Math.min(a[2], b[2], c[2]) < visMin()) return;
     const ang = FC.angle(a, b, c, aspect);
     if (ang == null) return;
     const fs = Math.max(13, Math.round(Math.min(w, h) / 22));
