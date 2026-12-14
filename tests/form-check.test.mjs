@@ -538,6 +538,100 @@ test('reportSpec', () => {
   assert.equal(FC.reportSpec(run(synth({ nullFrac: 0.7, reps: reps(8, { mid: 70 }) }), 'סקוואט'), {}, {}), null);
 });
 
+/* ══ תיקונים אחרי הסקירה ══ */
+test('ספירה: 12 חזרות בקצב רציף, וגם עם עצירה של חצי שנייה למעלה → 12', () => {
+  /* בסט של 9 חזרות ומעלה המנוחה ההפוכה (מתחתית לתחתית) נותנת N−1, והציון
+     לבד בחר בה. באותו מפרק, כשהשניים עוברים את השער ושונים באחת — הגבוה */
+  for (const [label, rep] of [['רציף', { mid: 75, ecc: 1.4, con: 1.1, pause: 0, hold: 0 }],
+    ['עצירה 0.5', { mid: 75, ecc: 1.4, con: 1.1, pause: 0.5 }]]) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const r = run(synth({ seed, noise: 1.5, reps: reps(12, rep) }), SMITH);
+      assert.equal(r.quality.tracked, true, label + ' seed ' + seed);
+      assert.equal(r.primary.rest, 'max', label + ' seed ' + seed);
+      assert.equal(r.reps.length, 12, label + ' seed ' + seed + ': ' + r.reps.length);
+    }
+  }
+  // אותו כלל בכיוון ההפוך: מנוחה כשהמפרק סגור (היפ טראסט) — 12, במנוחה התחתונה
+  const thr = run(synth({ seed: 3, noise: 1.5, joint: 'hip', top: 90, kneeTop: 90,
+    reps: reps(12, { mid: 170, knee: 90, ecc: 1.0, con: 1.2, pause: 0, hold: 0 }) }), 'היפ טראסט עם מוט');
+  assert.equal(thr.primary.rest, 'min');
+  assert.equal(thr.reps.length, 12);
+  // הציון מכריע כשאין הפרש של אחת: 6 חזרות נקיות נשארות 6
+  assert.equal(run(synth({ seed: 2, noise: 1.5, reps: reps(6, { mid: 75, ecc: 1.4, con: 1.1, pause: 0, hold: 0 }) }), SMITH).reps.length, 6);
+});
+
+test('דדליפט כשהברך מוסתרת: בלי ציון ובלי בדיקות דפוס על מפרק אחר', () => {
+  const PATTERN_IDS = ['hinge_lock', 'rdl_knee', 'hips_first', 'bar_path', 'hinge_info'];
+  const DL = { joint: 'hip', reps: reps(8, { mid: 95, ecc: 1.6, con: 1.2, pause: 0.5 }) };
+  // הברך מוסתרת בכל הסט (דיסקיות מול המצלמה): הירך לא נמדדת, והחזרות נספרות על הכתף
+  const s = synth(DL);
+  s.frames.forEach(f => { if (f.pts && f.t >= s.setStart && f.t <= s.setEnd) { f.pts[25][2] = 0.2; f.pts[26][2] = 0.2; } });
+  const r = run(s, 'דדליפט עם משקולת יד');
+  assert.equal(r.quality.tracked, true);
+  assert.equal(r.primary.source, 'auto');
+  assert.notEqual(r.primary.joint, 'hip');
+  assert.equal(r.score, null);
+  assert.deepEqual(J(r.deductions), []);
+  assert.ok(!r.findings.some(f => PATTERN_IDS.includes(f.id)), J(r.findings).map(f => f.id).join(','));
+  assert.deepEqual(J(r.metrics), {});
+  assert.equal(r.notice.id, 'no_joint');
+  assert.equal(r.notice.text, 'לא הצלחנו לעקוב אחרי הירך לאורך הסט, ולכן אין ציון. מוצגות מדידות בלבד.');
+  // הדוח: בלי תג ציון, עם ההודעה בתיבה
+  const spec = FC.reportSpec(r, {}, {});
+  assert.ok(!spec.header.badge);
+  assert.ok(spec.blocks.some(b => b.t === 'para' && b.box && b.text === r.notice.text));
+  // אותו סט בלי הסתרה: הירך, ציון
+  const clean = run(synth(DL), 'דדליפט עם משקולת יד');
+  assert.equal(clean.primary.source, 'family');
+  assert.equal(clean.score, 100);
+  /* התרחיש מהסקירה: הברך מוסתרת ב-30% מפריימי הסט. כל תוצאה שנעקבה היא
+     או על הירך עם ציון, או על מפרק אחר בלי ציון ובלי ממצאי דפוס */
+  let auto = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const o = synth({ ...DL, seed });
+    const R = rng(seed + 100);
+    o.frames.forEach(f => { if (f.pts && f.t >= o.setStart && f.t <= o.setEnd && R() < 0.3) { f.pts[25][2] = 0.2; f.pts[26][2] = 0.2; } });
+    const x = run(o, 'דדליפט עם משקולת יד');
+    if (!x.quality.tracked) continue;
+    if (x.primary.source === 'family') { assert.equal(x.primary.joint, 'hip'); assert.notEqual(x.score, null); continue; }
+    auto++;
+    assert.equal(x.score, null, 'seed ' + seed);
+    assert.ok(!x.findings.some(f => PATTERN_IDS.includes(f.id)), 'seed ' + seed);
+    assert.equal(x.notice.id, 'no_joint');
+  }
+  assert.ok(auto >= 1, 'the occluded sweep must hit the non-family path at least once');
+});
+
+test('קצב דגימה נמוך: חזרה חלקית היא לידיעה, בלי הורדת נקודות', () => {
+  const mk = fps => synth({ fps, reps: reps(8, i => ({ mid: i === 4 ? 115 : kneeForDepth(0.1) })) });
+  const normal = run(mk(10), SMITH);
+  assert.deepEqual(J(normal.summary.partial), [5]);
+  assert.equal(byId(normal, 'partial').points, 4);
+  assert.equal(normal.score, 96);
+  const slow = run(mk(6), SMITH);
+  assert.equal(slow.fps, 6);
+  assert.deepEqual(J(slow.summary.partial), [5]);
+  const p = byId(slow, 'partial');
+  assert.equal(p.points, 0);
+  assert.equal(p.info, true);
+  assert.equal(p.text, 'חזרה חלקית: 5 (פחות מ-75% מהטווח של החזרה הטובה)');
+  assert.equal(slow.score, 100);
+  assert.ok(!slow.deductions.some(d => d.id === 'partial'));
+  // בדוח: "לידיעה" ולא נקודות
+  assert.ok(FC.reportSpec(slow, {}, {}).blocks.some(b => b.t === 'item' && b.text === p.text && b.note === 'לידיעה'));
+});
+
+test('CONFIG: הספים שהיו מפוזרים בקוד יושבים בו, באותם ערכים', () => {
+  const C = FC.CONFIG;
+  assert.deepEqual([C.track.splitAnkleDy, C.hinge.barMissMax, C.quality.minBoneFrames, C.consistency.fadeMinReps], [0.03, 0.2, 6, 6]);
+  // והם באמת בשימוש: מינימום חזרות לדעיכה גבוה מהסט → אין דעיכה
+  const fade = synth({ reps: reps(9, i => ({ mid: 72 + 22 * i / 8 })) });
+  assert.equal(run(fade, 'סקוואט').summary.fade, true);
+  assert.equal(run(fade, 'סקוואט', {}, { consistency: { fadeMinReps: 10 } }).summary.fade, false);
+  // יותר פריימים מהסט למדידת עצם → אין מדידה → בלי זוויות
+  assert.equal(run(CLEAN(), 'סקוואט', {}, { quality: { minBoneFrames: 100000 } }).quality.anglesOk, false);
+});
+
 test('CONFIG: שינוי דרך analyze משנה את התוצאה ולא את ברירת המחדל', () => {
   const s = synth({ reps: reps(8, { mid: kneeForDepth(0.1) }) });
   assert.equal(run(s, SMITH).score, 100);

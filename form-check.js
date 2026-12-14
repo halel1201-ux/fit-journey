@@ -41,15 +41,20 @@
      כך שהלל יכול לשנות סף בלי לגעת בקוד, וברירת המחדל לא משתנה. */
   const CONFIG = deepFreeze({
     sample:  { fps: 10, slowFps: 6, slowStepMs: 150, probeSteps: 15, maxSeconds: 180, maxSide: 480 },
-    track:   { minVis: 0.5, minDetRate: 0.6, maxGapSec: 0.5 },
+    /* splitAnkleDy: בספליט סקוואט, הפרש הגובה בין הקרסוליים (חלק מגובה
+       הפריים) שמעליו ברור איזו רגל על הרצפה */
+    track:   { minVis: 0.5, minDetRate: 0.6, maxGapSec: 0.5, splitAnkleDy: 0.03 },
     reps:    { minRange: 20, promFrac: 0.30, promMin: 12, edgeFrac: 0.10, noiseFrac: 0.40,
                gapSec: 3, gapMul: 2.5, minReps: 2, minRepSec: 0.6, maxRepSec: 15, capN: 8, cvCap: 0.6 },
-    quality: { minCover: 0.85, maxCvRom: 0.25, maxCvDur: 0.40, minBone: 0.60 },
-    consistency: { partialFrac: 0.75, fadeFrac: 0.85 },
+    /* minBoneFrames: מתחת לכמה פריימים עם שתי הנקודות אין מדידת יציבות עצם */
+    quality: { minCover: 0.85, maxCvRom: 0.25, maxCvDur: 0.40, minBone: 0.60, minBoneFrames: 6 },
+    consistency: { partialFrac: 0.75, fadeFrac: 0.85, fadeMinReps: 6 },
     tempo:   { fastEcc: 1.0 },
     squat:   { depthFull: -0.05, depthShallow: -0.25, leanMax: 60, hipsFirstKnee: 15, hipsFirstLean: 8,
                hipsFirstWindow: 0.4, hipsFirstShare: 0.3, lockKnee: 160 },
-    hinge:   { lockHip: 165, rdlKneeMin: 130, barDrift: 0.30 },
+    /* barMissMax: מעל איזה חלק מפריימי הסט בלי שורש כף יד / עקב / בהונות
+       לא בודקים מסלול מוט */
+    hinge:   { lockHip: 165, rdlKneeMin: 130, barDrift: 0.30, barMissMax: 0.2 },
     thrust:  { lockHip: 160, kneeTopMin: 75, kneeTopMax: 110 },
     legpress:{ kneeFull: 95, kneeShallow: 110, kneeLock: 176 },
     /* נעילה (squatLock, pressLock) ומסלול מוט (barPath) על 0 בכוונה:
@@ -245,7 +250,8 @@
   /* יציבות אורך של מקטע (P10 / P90) בתוך הסט. בצילום באלכסון הירך
      "מתקצרת" ומתארכת מפריים לפריים, והזווית שנמדדת שקרית — גם כשספירת
      החזרות נכונה */
-  function segStability(frames, ia, ib, aspect, a, b, minVis) {
+  function segStability(frames, ia, ib, aspect, a, b, cfg) {
+    const minVis = cfg.track.minVis;
     const v = [];
     for (let i = a; i <= b; i++) {
       const f = frames[i];
@@ -254,9 +260,15 @@
       if (!p || !q || visOf(p) < minVis || visOf(q) < minVis) continue;
       v.push(dist(p, q, aspect));
     }
-    if (v.length < 6) return 0;
+    if (v.length < cfg.quality.minBoneFrames) return 0;
     const p90 = quant(v, 0.9);
     return p90 ? quant(v, 0.1) / p90 : 0;
+  }
+
+  /* שער האיכות של החזרות: מספיק חזרות, כיסוי, ופיזור סביר של הטווח והמשך */
+  function passes(cand, cfg) {
+    const q = cfg.quality;
+    return cand.reps.length >= cfg.reps.minReps && cand.cover >= q.minCover && cand.cvRom <= q.maxCvRom && cand.cvDur <= q.maxCvDur;
   }
 
   /* לכל מפרק ולשני סוגי המנוחה: חזרות, כיסוי (כמה מהדגימות בסט
@@ -276,8 +288,8 @@
           let n = 0, k = 0;
           for (let i = a; i <= b; i++) { n++; if (raw[i] != null) k++; }
           cover = n ? k / n : 0;
-          bone = Math.min(segStability(frames, names[0], names[1], aspect, a, b, c.track.minVis),
-            segStability(frames, names[1], names[2], aspect, a, b, c.track.minVis));
+          bone = Math.min(segStability(frames, names[0], names[1], aspect, a, b, c),
+            segStability(frames, names[1], names[2], aspect, a, b, c));
         }
         const cand = { joint, rest, reps: seg.reps, cvRom: seg.cvRom, cvDur: seg.cvDur, cover, bone, score: seg.score };
         /* האות עצמו לשימוש פנימי — לא נכנס ל-JSON */
@@ -286,7 +298,21 @@
         out.push(cand);
       });
     });
-    return out.sort((x, y) => y.score - x.score);
+    out.sort((x, y) => y.score - x.score);
+    /* באותו מפרק, כששני סוגי המנוחה עוברים את השער ומספר החזרות שלהם
+       שונה באחת, זה עם יותר חזרות הוא הנכון: המנוחה ההפוכה סופרת
+       מתחתית לתחתית, בלי הירידה הראשונה והעלייה האחרונה (N−1). הציון
+       לא רואה את זה — מ-capN חזרות ומעלה שניהם מקבלים אותו משקל, והסט
+       בלי שתי החזרות שבקצוות נראה עקבי יותר. אז הוא מכריע רק כשאין
+       הפרש כזה. המועמד שנבחר תופס את המקום של המפרק ברשימה. */
+    joints.forEach(joint => {
+      const i = out.findIndex(x => x.joint === joint);
+      const k = out.findIndex((x, j) => j > i && x.joint === joint);
+      if (i < 0 || k < 0) return;
+      const a = out[i], b = out[k];
+      if (b.reps.length === a.reps.length + 1 && passes(a, c) && passes(b, c)) { out[i] = b; out[k] = a; }
+    });
+    return out;
   }
 
   /* ── הטקסט, מילה במילה ── */
@@ -296,12 +322,17 @@
     no_reps: 'לא זיהינו חזרות בסרטון הזה.',
     unstable: 'המעקב אחרי הגוף לא יציב מספיק בסרטון הזה, ולכן אין נתונים. צילום מהצד, עם כל הגוף בפריים, פותר את זה ברוב המקרים.',
     no_score: 'לתרגיל הזה אין ציון. מוצגות מדידות בלבד.',
+    /* {joint} = "הברך" / "הירך"… — המפרק של התרגיל, שלא נעקב, ולכן
+       החזרות נמדדו על מפרק אחר */
+    no_joint: 'לא הצלחנו לעקוב אחרי {joint} לאורך הסט, ולכן אין ציון. מוצגות מדידות בלבד.',
   };
   const DISCLAIMER = 'הערכה אוטומטית מסרטון דו-ממדי. המאמן עבר עליה לפני השליחה. היא לא אבחנה רפואית ולא מחליפה בדיקה של איש מקצוע.';
   const deg = v => String(Math.round(v));
   const sec = v => (num(v) ? (Math.round(v * 10) / 10).toFixed(1) : '–');
 
-  function notice(id) { return { id, text: NOTICE[id] }; }
+  function notice(id, joint) {
+    return { id, text: NOTICE[id].replace('{joint}', joint ? 'ה' + JOINT_HE[joint] : '') };
+  }
 
   function untracked(base, reason, q, primary) {
     return Object.assign(base, {
@@ -358,14 +389,14 @@
     if (family && family.id === 'split_squat') {
       const ys = s => median(frames.filter(det).map(f => (f.pts[IDX[s].ankle] || [])[1]));
       const ly = ys('l'), ry = ys('r');
-      if (num(ly) && num(ry) && Math.abs(ly - ry) > 0.03) side = ly > ry ? 'l' : 'r';
+      if (num(ly) && num(ry) && Math.abs(ly - ry) > cfg.track.splitAnkleDy) side = ly > ry ? 'l' : 'r';
     }
     base.side = side;
 
     const joints = ['knee', 'hip', 'elbow', 'shoulder'].concat(family && family.joint === 'ankle' ? ['ankle'] : []);
     const cands = candidates(frames, fps, aspect, side, joints, cfg);
     const q = cfg.quality;
-    const gate = c => c.reps.length >= cfg.reps.minReps && c.cover >= q.minCover && c.cvRom <= q.maxCvRom && c.cvDur <= q.maxCvDur;
+    const gate = c => passes(c, cfg);
     let pick = null, source = 'auto';
     if (family && family.joint) {
       const best = cands.find(c => c.joint === family.joint);
@@ -406,7 +437,7 @@
     });
     const n = reps.length;
     let fade = false, fadePct = null;
-    if (n >= 6) {
+    if (n >= cfg.consistency.fadeMinReps) {
       const third = Math.floor(n / 3);
       const ratio = mean(roms.slice(n - third)) / mean(roms.slice(0, third));
       fadePct = Math.round(ratio * 100);
@@ -424,11 +455,15 @@
       fade, fadePct,
     };
     const ctx = { frames, fps, aspect, side, cfg, exercise, family, pick, reps, FG };
-    const pat = anglesOk && family && family.pattern ? patternChecks(ctx) : { findings: [], metrics: {} };
+    /* בדיקות הדפוס והציון רק כשהחזרות נמדדו על המפרק של התרגיל. כשהוא
+       לא נעקב ונבחר מפרק אחר, "למעלה" ו"למטה" של המפרק האחר לא אומרים
+       כלום על התרגיל: בדדליפט, למשל, זווית הכתף קטנה דווקא בעמידה */
+    const ownJoint = !!family && (!family.joint || source === 'family');
+    const scored = !!(anglesOk && family && family.pattern && ownJoint);
+    const pat = scored ? patternChecks(ctx) : { findings: [], metrics: {} };
     const findings = pat.findings.concat(universalFindings(ctx, summary, eccKnown));
     /* קודם ההורדות, אחר כך שורות "לידיעה" (0 נקודות) */
     findings.sort((a, b) => (a.info === b.info ? 0 : a.info ? 1 : -1));
-    const scored = !!(anglesOk && family && family.pattern);
     const deductions = scored ? findings.filter(f => f.points > 0).map(f => ({ id: f.id, points: f.points, text: f.text })) : [];
     return Object.assign(base, {
       primary,
@@ -438,7 +473,8 @@
       score: scored ? Math.max(0, 100 - deductions.reduce((s, d) => s + d.points, 0)) : null,
       deductions,
       angleSeries: pick.s.map(r1),
-      notice: !anglesOk ? notice('oblique') : scored ? null : notice('no_score'),
+      notice: !anglesOk ? notice('oblique') : scored ? null
+        : family && family.pattern && !ownJoint ? notice('no_joint', family.joint) : notice('no_score'),
     });
   }
 
@@ -446,7 +482,7 @@
 
   /* חלקיות, דעיכה וירידה מהירה — בכל תרגיל, גם בלי מעלות (הם יחסיים) */
   function universalFindings(ctx, summary, eccKnown) {
-    const { cfg } = ctx;
+    const { cfg, fps } = ctx;
     const P = cfg.points, out = [];
     if (eccKnown && num(summary.eccMedian) && summary.eccMedian < cfg.tempo.fastEcc) {
       out.push(finding('fast_ecc', P.fastEcc, 'ירידה מהירה: ' + sec(summary.eccMedian) + ' שניות בממוצע'));
@@ -454,7 +490,11 @@
     const pl = summary.partial;
     if (pl.length) {
       const pct = Math.round(cfg.consistency.partialFrac * 100);
-      out.push(finding('partial', Math.min(P.partialCap, P.partialEach * pl.length),
+      /* בקצב דגימה נמוך מהרגיל (מכשיר איטי) הנקודה העמוקה של חזרה נופלת
+         לפעמים בין שתי דגימות, והחזרה נראית קצרה ממה שהייתה. אז "חלקית"
+         היא שורת לידיעה, בלי הורדת נקודות */
+      const sparse = fps < cfg.sample.fps;
+      out.push(finding('partial', sparse ? 0 : Math.min(P.partialCap, P.partialEach * pl.length),
         (pl.length === 1 ? 'חזרה חלקית: ' : 'חזרות חלקיות: ') + pl.join(', ') + ' (פחות מ-' + pct + '% מהטווח של החזרה הטובה)'));
     }
     if (summary.fade) {
@@ -517,7 +557,7 @@
         const f = frames[i];
         if (!ok(pt(f, 'wrist')) || !ok(pt(f, 'heel')) || !ok(pt(f, 'foot'))) bad++;
       }
-      if (!n || bad / n > 0.2) return;
+      if (!n || bad / n > cfg.hinge.barMissMax) return;
       const legLen = setLen('hip', 'ankle');
       if (!legLen) return;
       const dx = sm(frames.map(f => {
