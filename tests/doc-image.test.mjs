@@ -234,3 +234,63 @@ test('resolveLogo: נכשל → האייקון; logoFallback=false → בלי ל
   assert.deepEqual(tried, ['good.png?v=2&cors=1']);
   assert.ok(probes.length >= 2 && probes.every(c => c.width === 0 && c.height === 0));
 });
+
+// בלוק תמונות (דוח ניתוח הטכניקה): מדידה עם הקשר מדידה מדומה — כל תו 10px
+const fakeMc = () => ({ font: '', measureText: s => ({ width: String(s).length * 10 }) });
+const canvasOf = (w, h) => ({ width: w, height: h });
+
+test('בלוק image: מדידה — רוחב תא, שורות כיתוב וגובה', () => {
+  assert.equal(typeof DI.measureBlock, 'function');
+  const colW = 1100;
+  const two = DI.measureBlock(fakeMc(), { t: 'image', images: [{ canvas: canvasOf(360, 480), caption: 'תחתית התנועה' }, { canvas: canvasOf(360, 480), caption: 'נקודת ההתחלה' }] }, colW);
+  assert.equal(two.cw, (colW - 24) / 2);
+  assert.equal(two.imgH, 520);
+  assert.equal(two.h, 520 + 1 * 28 + 30);
+  // כיתוב ארוך מהתא נעטף, והגובה לפי התא עם הכי הרבה שורות
+  const long = 'מילה '.repeat(30).trim();
+  const wrapped = DI.measureBlock(fakeMc(), { t: 'image', h: 400, images: [{ canvas: canvasOf(10, 10), caption: long }, { canvas: canvasOf(10, 10), caption: 'קצר' }, { canvas: canvasOf(10, 10) }] }, colW);
+  const cw3 = (colW - 2 * 24) / 3;
+  assert.equal(wrapped.cw, cw3);
+  const lines = DI.wrapLines(long, cw3, s => s.length * 10).length;
+  assert.ok(lines > 1);
+  assert.equal(wrapped.h, 400 + lines * 28 + 30);
+  // יותר משלוש — שלוש הראשונות; בלי תמונות — גובה 0 (הבלוק לא מצויר)
+  assert.equal(DI.measureBlock(fakeMc(), { t: 'image', images: Array(5).fill({ canvas: canvasOf(5, 5) }) }, colW).cells.length, 3);
+  assert.equal(DI.measureBlock(fakeMc(), { t: 'image', images: [] }, colW).h, 0);
+  // בלוק בגובה הזה נכנס לפריסה כמו כל בלוק
+  const pages = DI.flowColumns([{ h: 100 }, { h: two.h }, { h: 200 }], { colH: 2000, cols: 1 });
+  assert.deepEqual(J(pages), [[[0, 1, 2]]]);
+});
+
+test('בלוק image: ציור — מרכוז בתוך התא, קנבס חסר או ריק לא מצייר ולא זורק', () => {
+  const calls = [];
+  const ctx = new Proxy({}, {
+    get: (t, k) => (k in t ? t[k] : (...a) => { calls.push([k, ...a]); }),
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  const th = { muted: '#999', fg: '#fff', accent: '#f60' };
+  const L = DI.measureBlock(fakeMc(), { t: 'image', images: [
+    { canvas: canvasOf(360, 480), caption: 'א' }, { canvas: null, caption: 'ב' }, { canvas: canvasOf(0, 0), caption: 'ג' }] }, 1100);
+  assert.doesNotThrow(() => DI.drawBlock(ctx, L, 1170, 100, 1100, th));
+  const draws = calls.filter(c => c[0] === 'drawImage');
+  assert.equal(draws.length, 1);
+  // התמונה הראשונה בתא הימני: 360×480 בתא צר (שלושה תאים) → רוחב התא, ממורכזת לגובה
+  const cw = (1100 - 48) / 3;
+  const [, , dx, dy, dw, dh] = draws[0];
+  assert.ok(Math.abs(dw - cw) < 0.01);
+  assert.ok(Math.abs(dh - 480 * cw / 360) < 0.01);
+  assert.ok(Math.abs(dy - (100 + (520 - dh) / 2)) < 0.01);
+  assert.ok(Math.abs(dx + dw / 2 - (1170 - cw / 2)) < 0.01);
+  // רק הכיתוב של התמונה שצוירה
+  assert.deepEqual(calls.filter(c => c[0] === 'fillText').map(c => c[1]), ['א']);
+  // שתי תמונות: התא רחב, הגובה מגביל → 520, ממורכזת לרוחב
+  calls.length = 0;
+  const L2 = DI.measureBlock(fakeMc(), { t: 'image', images: [{ canvas: canvasOf(360, 480) }, { canvas: canvasOf(360, 480) }] }, 1100);
+  DI.drawBlock(ctx, L2, 1170, 0, 1100, th);
+  const d2 = calls.filter(c => c[0] === 'drawImage');
+  assert.equal(d2.length, 2);
+  assert.equal(Math.round(d2[0][5]), 520);
+  assert.equal(Math.round(d2[0][4]), 390);
+  assert.ok(d2[0][2] > d2[1][2], 'הראשונה מימין');
+  assert.equal(calls.filter(c => c[0] === 'fillText').length, 0);
+});

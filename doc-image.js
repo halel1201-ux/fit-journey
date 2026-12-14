@@ -399,6 +399,19 @@
         const boxH = 26 + pre.length * 34 + 80 + label.length * 32 + foot.length * 30 + 22;
         return { b, pre, label, foot, boxH, h: boxH + 30, keepNext: !!b.keepNext };
       }
+      /* עד שלוש תמונות זו לצד זו (שני פריימים מהסרטון בדוח ניתוח
+         הטכניקה), כל אחת עם כיתוב מתחתיה. בלי תמונות — גובה 0 */
+      case 'image': {
+        const imgs = (b.images || []).filter(Boolean).slice(0, 3);
+        if (!imgs.length) return { b, h: 0 };
+        const n = imgs.length;
+        const cw = (colW - (n - 1) * 24) / n;
+        const imgH = b.h || 520;
+        const cells = imgs.map(im => ({ canvas: im.canvas || null,
+          caption: im.caption ? wrapLines(im.caption, cw, m(font(400, 20))) : [] }));
+        const capLines = Math.max(0, ...cells.map(c => c.caption.length));
+        return { b, cells, cw, imgH, h: imgH + capLines * 28 + 30, keepNext: !!b.keepNext };
+      }
       default:
         return { b, h: 0 };
     }
@@ -457,6 +470,28 @@
         L.foot.forEach(l => { put(ctx, l, cx, cy + 15, font(400, 20), th.muted, 'center'); cy += 30; });
         break;
       }
+      /* התמונה הראשונה מימין (מסמך מימין לשמאל). כל קנבס נכנס לתא
+         בשלמותו (contain) וממורכז, עם פינות מעוגלות. קנבס חסר או בגודל
+         0 לא מצויר בכלל — גם לא הכיתוב שלו — ולא מפיל את המסמך */
+      case 'image':
+        L.cells.forEach((c, i) => {
+          const cv = c.canvas;
+          const w = cv && cv.width, h = cv && cv.height;
+          if (!(w > 0 && h > 0)) return;
+          const x0 = xr - (i + 1) * L.cw - i * 24;
+          const s = Math.min(L.cw / w, L.imgH / h);
+          const dw = w * s, dh = h * s;
+          const dx = x0 + (L.cw - dw) / 2, dy = y + (L.imgH - dh) / 2;
+          ctx.save();
+          try {
+            roundRect(ctx, dx, dy, dw, dh, 14);
+            ctx.clip();
+            ctx.drawImage(cv, dx, dy, dw, dh);
+          } catch (e) { /* קנבס פגום: בלי התמונה הזו */ }
+          ctx.restore();
+          c.caption.forEach((l, k) => put(ctx, l, x0 + L.cw / 2, y + L.imgH + 12 + k * 28 + 14, font(400, 20), th.muted, 'center'));
+        });
+        break;
     }
   }
 
@@ -740,5 +775,6 @@
   window.DocImage = {
     wrapLines, dirOf, readableOn, rgba, flowColumns, buildPdf, pickActions,
     ensureFonts, loadLogo, resolveLogo, canvasBlob, render, openPreview, closePreview,
+    measureBlock, drawBlock,   // חשופים לבדיקות בלבד
   };
 })();
