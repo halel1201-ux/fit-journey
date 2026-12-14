@@ -113,3 +113,35 @@ test('createEngine: קודי כישלון — engine, network, unsupported', asy
   vm.runInContext('delete globalThis.WebAssembly', c);
   await assert.rejects(c.window.FormCheckUI.createEngine(async () => fakeVision()), e => e.code === 'unsupported');
 });
+
+test('ptsAt: שלד בין שתי דגימות, null מחוץ לטווח שנותח', () => {
+  const tr = { fps: 10, frames: [
+    { t: 0, pts: [[0, 0, 1]] }, { t: 0.1, pts: [[1, 1, 0.8]] }, { t: 0.2, pts: null },
+  ] };
+  assert.deepEqual(J(UI.ptsAt(tr, 0.05)), [[0.5, 0.5, 0.8]]);
+  assert.deepEqual(J(UI.ptsAt(tr, 0)), [[0, 0, 0.8]]);
+  // הדגימה הבאה בלי גוף → הדגימה הקרובה כמו שהיא
+  assert.deepEqual(J(UI.ptsAt(tr, 0.15)), [[1, 1, 0.8]]);
+  assert.equal(UI.ptsAt(tr, 0.35), null);
+  assert.equal(UI.ptsAt(tr, -1), null);
+  assert.equal(UI.ptsAt(null, 0), null);
+});
+
+test('drawAngle: מעלות ליד המפרק רק כשהזוויות אמינות', () => {
+  const c = load({}, true);
+  const FCUI = c.window.FormCheckUI;
+  const calls = [];
+  const ctx = new Proxy({}, {
+    get: (t, k) => (k in t ? t[k] : (k === 'measureText' ? () => ({ width: 30 }) : (...a) => { calls.push([k, ...a]); })),
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  // ירך–ברך–קרסול בזווית ישרה בצד שמאל
+  const pts = Array.from({ length: 33 }, () => [0.5, 0.5, 0.1]);
+  pts[23] = [0.5, 0.3, 0.9]; pts[25] = [0.5, 0.5, 0.9]; pts[27] = [0.7, 0.5, 0.9];
+  const r = { side: 'l', primary: { joint: 'knee' }, quality: { anglesOk: true } };
+  FCUI.drawAngle(ctx, pts, 400, 400, r, 1);
+  assert.deepEqual(calls.filter(x => x[0] === 'fillText').map(x => x[1]), ['90°']);
+  calls.length = 0;
+  FCUI.drawAngle(ctx, pts, 400, 400, { ...r, quality: { anglesOk: false } }, 1);
+  assert.equal(calls.filter(x => x[0] === 'fillText').length, 0);
+});
