@@ -169,8 +169,153 @@
     ].join('\n');
   }
 
-  window.FilmGuide = {
+  /* ══ מכאן: הדף למתאמן (רק הפונקציות האלה נוגעות ב-document) ══ */
+  const HIDE_KEY = 'fj_filmguide_hide';
+  function hidden() {
+    try { return localStorage.getItem(HIDE_KEY) === '1'; } catch (e) { return false; }
+  }
+  function setHidden(v) {
+    try { if (v) localStorage.setItem(HIDE_KEY, '1'); else localStorage.removeItem(HIDE_KEY); } catch (e) {}
+  }
+
+  function isIos() {
+    try {
+      return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    } catch (e) { return false; }
+  }
+
+  const esc = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  /* העיצוב נכנס לדף פעם אחת, בפעם הראשונה שצריך אותו. צבע המותג
+     מהדף (--orange), כמו בשאר החלונות */
+  function ensureCss() {
+    if (document.getElementById('fg-css')) return;
+    const st = document.createElement('style');
+    st.id = 'fg-css';
+    st.textContent =
+      '.fg-link{display:inline-flex;align-items:center;flex-shrink:0;padding:0 4px;background:none;border:none;' +
+        'color:var(--orange,#FF6B00);font:700 0.72rem Heebo,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:nowrap;}' +
+      '.fg-back{position:fixed;inset:0;z-index:99970;background:rgba(0,0,0,0.72);display:flex;align-items:flex-end;justify-content:center;' +
+        'padding-top:calc(12px + var(--sat,0px));box-sizing:border-box;direction:rtl;font-family:Heebo,sans-serif;}' +
+      '.fg-sheet{width:100%;max-width:520px;max-height:100%;display:flex;flex-direction:column;box-sizing:border-box;outline:none;' +
+        'background:#121212;border:1px solid rgba(255,255,255,0.1);border-bottom:none;border-radius:18px 18px 0 0;' +
+        'padding:14px 16px calc(14px + var(--sab,0px));color:#eee;}' +
+      '.fg-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;}' +
+      '.fg-head b{font-size:1.05rem;font-weight:900;color:#fff;}' +
+      '.fg-x{flex-shrink:0;width:38px;height:38px;border-radius:10px;cursor:pointer;background:rgba(255,255,255,0.06);' +
+        'border:1px solid rgba(255,255,255,0.14);color:#bbb;font-size:1rem;}' +
+      '.fg-scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:6px 0 10px;}' +
+      '.fg-lead{margin:0 0 10px;font-size:0.86rem;line-height:1.5;color:#aaa;}' +
+      '.fg-headline{margin:0 0 12px;padding:10px 12px;border-radius:12px;font-size:0.9rem;font-weight:800;line-height:1.5;color:#fff;' +
+        'background:rgba(var(--orange-rgb,255,107,0),0.12);border:1px solid rgba(var(--orange-rgb,255,107,0),0.45);}' +
+      '.fg-gt{margin:12px 0 6px;font-size:0.84rem;font-weight:900;color:var(--orange,#FF6B00);}' +
+      '.fg-sheet ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;}' +
+      '.fg-sheet li{display:flex;gap:9px;align-items:flex-start;font-size:0.86rem;line-height:1.5;color:#ddd;}' +
+      '.fg-sheet li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;margin-top:0.55em;background:var(--orange,#FF6B00);}' +
+      '.fg-foot{display:flex;flex-direction:column;gap:8px;flex:none;}' +
+      '.fg-chk{display:flex;align-items:center;gap:8px;font-size:0.82rem;color:#aaa;cursor:pointer;user-select:none;}' +
+      '.fg-chk input{width:18px;height:18px;accent-color:var(--orange,#FF6B00);margin:0;}' +
+      '.fg-btn{min-height:48px;border-radius:12px;font:900 0.95rem Heebo,sans-serif;cursor:pointer;}' +
+      '.fg-go{border:none;color:#fff;background:linear-gradient(135deg,var(--orange,#FF6B00),var(--orange2,#FF8C00));}' +
+      '.fg-cancel{background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);color:#bbb;}';
+    document.head.appendChild(st);
+  }
+
+  let _sheet = null;
+  function close() {
+    const w = _sheet;
+    if (!w) return;
+    _sheet = null;
+    document.removeEventListener('keydown', w._onKey);
+    w.remove();
+  }
+
+  /* o = { exName, female, onGo }. onGo נקרא בתוך הלחיצה עצמה, בלי await
+     לפניו: באייפון בחירת קובץ שלא נפתחה ישירות מלחיצה נחסמת בשקט.
+     בלי onGo (נפתח מהקישור) — כפתור "סגור" בלבד. */
+  function open(o) {
+    o = o || {};
+    close();
+    ensureCss();
+    const t = tips(o.exName, { female: !!o.female, ios: isIos() });
+    const go = typeof o.onGo === 'function';
+    const w = document.createElement('div');
+    w.className = 'fg-back';
+    w.setAttribute('role', 'dialog');
+    w.setAttribute('aria-modal', 'true');
+    w.setAttribute('aria-label', t.title);
+    w.innerHTML =
+      '<div class="fg-sheet" tabindex="-1">' +
+        '<div class="fg-head"><b>' + esc(t.title) + '</b><button type="button" class="fg-x" data-x aria-label="סגור">✕</button></div>' +
+        '<div class="fg-scroll">' +
+          '<p class="fg-lead">' + esc(t.lead) + '</p>' +
+          '<div class="fg-headline">' + esc(t.headline) + '</div>' +
+          t.groups.map(g => '<div class="fg-gt">' + esc(g.title) + '</div><ul>' +
+            g.items.map(i => '<li><span>' + esc(i) + '</span></li>').join('') + '</ul>').join('') +
+        '</div>' +
+        '<div class="fg-foot">' +
+          (go
+            ? '<label class="fg-chk"><input type="checkbox" data-hide> אל תציג שוב</label>' +
+              '<button type="button" class="fg-btn fg-go" data-go>📷 הבנתי, לצילום</button>' +
+              '<button type="button" class="fg-btn fg-cancel" data-x>ביטול</button>'
+            : '<button type="button" class="fg-btn fg-go" data-x>סגור</button>') +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(w);
+    _sheet = w;
+    w.onclick = e => { if (e.target === w) close(); };
+    w.querySelectorAll('[data-x]').forEach(b => { b.onclick = close; });
+    const goBtn = w.querySelector('[data-go]');
+    if (goBtn) goBtn.onclick = () => {
+      const chk = w.querySelector('[data-hide]');
+      if (chk && chk.checked) setHidden(true);
+      try { o.onGo(); } finally { close(); }
+    };
+    w._onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', w._onKey);
+    try { w.querySelector('.fg-sheet').focus({ preventScroll: true }); } catch (e) {}
+    return w;
+  }
+
+  /* הדף קובע מאיפה מגיעים שם התרגיל והמין: FilmGuide.ctx = { exName(ei), female() } */
+  function ctxOf(ei) {
+    const c = api.ctx || {};
+    let exName = '', female = false;
+    try { exName = typeof c.exName === 'function' ? c.exName(ei) || '' : ''; } catch (e) {}
+    try { female = typeof c.female === 'function' ? !!c.female() : false; } catch (e) {}
+    return { exName, female };
+  }
+
+  /* הלחיצה על 🎥. הקלט מחפשים שוב בזמן הלחיצה על "לצילום": בזמן
+     שהדף היה פתוח, התרגיל יכול היה להיות מצויר מחדש */
+  function onRecordTap(ei) {
+    const inp = document.getElementById('setvid-inp-' + ei);
+    if (hidden()) { if (inp) inp.click(); return; }
+    const c = ctxOf(ei);
+    open({ exName: c.exName, female: c.female, onGo: () => {
+      const el = document.getElementById('setvid-inp-' + ei);
+      if (el) el.click();
+    } });
+  }
+
+  function openFor(ei) {
+    const c = ctxOf(ei);
+    return open({ exName: c.exName, female: c.female });
+  }
+
+  /* הקישור הקבוע ליד 🎥 — גם למי שסימן "אל תציג שוב" */
+  function linkHtml(ei) {
+    try { ensureCss(); } catch (e) {}
+    const n = Number(ei) | 0;
+    return '<button type="button" class="fg-link" onclick="FilmGuide.openFor(' + n + ')">איך לצלם?</button>';
+  }
+
+  const api = {
     FAMILIES, normName, familyOf, familyById, isRdl, isSmith, orientFor, adviceFor,
     isFemale, pick, tips, coachShort, retakeMessage,
+    hidden, setHidden, open, close, onRecordTap, openFor, linkHtml,
+    ctx: null,
   };
+  window.FilmGuide = api;
 })();

@@ -459,8 +459,9 @@
         <button type="button" class="wui-mini" onclick="openDemoSession(${ei})">▶ הדגמה</button>
         <button type="button" class="wui-mini" onclick="openSwapModal(${ei})" title="החלפת תרגיל" aria-label="החלפת תרגיל">🔄</button>
         ${typeof exNoteBtn === 'function' ? exNoteBtn(ex.name, ei) : ''}
-        <button type="button" class="wui-mini" id="setvid-btn-${ei}" onclick="document.getElementById('setvid-inp-${ei}').click()" title="צלם סט לבדיקת המאמן (עד סרטון אחד לתרגיל)" aria-label="צילום סט לבדיקת המאמן" style="${vid ? 'border-color:#4ade80;color:#4ade80;' : ''}">${vid ? '🎥 ✓' : '🎥'}</button>
+        <button type="button" class="wui-mini" id="setvid-btn-${ei}" onclick="typeof FilmGuide !== 'undefined' ? FilmGuide.onRecordTap(${ei}) : document.getElementById('setvid-inp-${ei}').click()" title="צלם סט לבדיקת המאמן (עד סרטון אחד לתרגיל)" aria-label="צילום סט לבדיקת המאמן" style="${vid ? 'border-color:#4ade80;color:#4ade80;' : ''}">${vid ? '🎥 ✓' : '🎥'}</button>
         <input type="file" id="setvid-inp-${ei}" accept="video/*" capture="environment" style="display:none;" onchange="attachSetVideo(${ei}, this.files[0]); this.value='';">
+        ${typeof FilmGuide !== 'undefined' ? FilmGuide.linkHtml(ei) : ''}
       </div>
       ${timerHint ? `<div class="wui-hint">${ICON.timer} ${timerHint}</div>` : ''}
       <div class="wui-sets"><div class="wui-shead${allMulti ? ' multi' : ''}"><span>סט</span><span>ק״ג</span><span>חזרות</span><span></span><span></span></div>${rows}</div>

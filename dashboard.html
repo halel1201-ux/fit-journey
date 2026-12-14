@@ -27,6 +27,7 @@
   <script src="img-viewer.js"></script>      <!-- 🖼️ תמונה נפתחת בתוך האפליקציה ולא בספארי -->
   <script src="doc-image.js"></script>       <!-- 🖨️ מסמך כתמונה ו-PDF לשיתוף ולשמירה -->
   <script src="blood-panel.js"></script>     <!-- 📋 רשימת בדיקות הדם של המאמן -->
+  <script src="film-guide.js"></script>      <!-- 🎥 איך לצלם סט לבדיקה -->
   <script src="training-guide.js"></script>  <!-- ההסברים המלאים לטכניקות ולמדריך -->
   <script src="workout-ui.js"></script>      <!-- תצוגת התוכנית והאימון בעיצוב החוברת -->
   <script src="macro-choice.js"></script>    <!-- בחירת מקור לכל מאקרו בארוחה -->
@@ -1951,6 +1952,12 @@
       document.getElementById('btn-coach-link').style.display = 'inline-flex';
     }
     clientData = client;
+    /* 🎥 הדף "איך לצלם" לוקח מכאן את שם התרגיל ואת המין. clientIsFemale
+       עוד לא בענף הראשי; כשיגיע, הוא זה שיקבע */
+    if (window.FilmGuide) FilmGuide.ctx = {
+      exName: ei => workoutSession?.exercises?.[ei]?.name || '',
+      female: () => (typeof clientIsFemale === 'function' ? clientIsFemale() : FilmGuide.isFemale(clientData && clientData.gender)),
+    };
     /* The coach's subscription check gates actions, not the first paint — let it
        resolve in the background and repaint the launcher if it turns out frozen. */
     checkCoachSubscription().then(() => { if (_coachSubFrozen) renderLauncher(); });
@@ -4374,8 +4381,9 @@
             <button class="btn-demo" onclick="openDemoSession(${ei})">הדגמה ▶</button>
             <button class="btn-swap" onclick="openSwapModal(${ei})">🔄 החלפה</button>
             ${exNoteBtn(ex.name, ei)}
-            <button class="btn-swap" id="setvid-btn-${ei}" onclick="document.getElementById('setvid-inp-${ei}').click()" title="צלם סט לבדיקת המאמן (עד סרטון אחד לתרגיל)" style="${setVideos[ei] ? 'border-color:#4ade80;color:#4ade80;' : ''}">${setVideos[ei] ? '🎥 ✓' : '🎥 תיעוד'}</button>
+            <button class="btn-swap" id="setvid-btn-${ei}" onclick="window.FilmGuide ? FilmGuide.onRecordTap(${ei}) : document.getElementById('setvid-inp-${ei}').click()" title="צלם סט לבדיקת המאמן (עד סרטון אחד לתרגיל)" style="${setVideos[ei] ? 'border-color:#4ade80;color:#4ade80;' : ''}">${setVideos[ei] ? '🎥 ✓' : '🎥 תיעוד'}</button>
             <input type="file" id="setvid-inp-${ei}" accept="video/*" capture="environment" style="display:none;" onchange="attachSetVideo(${ei}, this.files[0]); this.value='';">
+            ${window.FilmGuide ? FilmGuide.linkHtml(ei) : ''}
           </div>
         </div>
         ${exTargetBanner(ex.name)}
