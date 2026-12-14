@@ -311,6 +311,42 @@
     ctx.restore();
   }
 
+  /* האם המכשיר יכול להקליט סרטון עם שלד: MediaRecorder עם mp4,
+     ו-captureStream של קנבס. מחזיר את הפורמט, או null (ואז אין כפתור) */
+  function recMime() {
+    try {
+      if (typeof MediaRecorder !== 'function' || typeof MediaRecorder.isTypeSupported !== 'function') return null;
+      if (typeof HTMLCanvasElement === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') return null;
+      return pickRecMime(t => MediaRecorder.isTypeSupported(t));
+    } catch (e) { return null; }
+  }
+
+  /* הכיתוב של הסרטון בצ'אט */
+  function vidCaption(exercise) {
+    const ex = String(exercise || '').trim();
+    return ex ? '🎞 הסט שלך עם סימון התנועה: ' + ex : '🎞 הסט שלך עם סימון התנועה';
+  }
+
+  /* תווית בפינה הימנית העליונה (מונה החזרות בסרטון) */
+  function drawLabel(ctx, text, w, h) {
+    const fs = Math.max(14, Math.round(Math.min(w, h) / 20));
+    ctx.save();
+    ctx.font = '900 ' + fs + 'px Heebo, sans-serif';
+    ctx.direction = 'rtl';
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(text).width, px = fs * 0.6, bh = fs * 1.7, m = fs * 0.6;
+    const x1 = w - m, x0 = x1 - tw - px * 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x0, m, tw + px * 2, bh, fs * 0.5);
+    else ctx.rect(x0, m, tw + px * 2, bh);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'right';
+    ctx.fillText(text, x1 - px, m + bh / 2 + 1);
+    ctx.restore();
+  }
+
   /* השלד ברגע t: בין שתי הדגימות שסביבו. מחוץ לטווח שנותח → null */
   function ptsAt(tr, t) {
     if (!tr || !tr.frames || !tr.frames.length || !(t >= 0)) return null;
@@ -395,6 +431,13 @@
     reportFail: 'הדוח לא נוצר, נסה שוב',
     closeAsk: 'לסגור בלי לשלוח את הדוח?',
     capBottom: 'תחתית התנועה', capTop: 'שיא התנועה', capStart: 'נקודת ההתחלה',
+    vidBtn: '🎞 סרטון עם שלד',
+    vidProgress: p => 'מכין סרטון… ' + p + '%. השאר את המסך פתוח.',
+    vidDone: 'הסרטון מוכן',
+    vidSend: '💬 שלח למתאמן בצ\'אט',
+    vidInterrupted: 'ההכנה נעצרה כי המסך נסגר. נסה שוב.',
+    vidFail: 'הסרטון לא נוצר, נסה שוב',
+    repOf: (n, c) => 'חזרה ' + n + ' מתוך ' + c,
   };
 
   /* פריימים שכבר נותחו, לפי כתובת, לכל חיי הדף (עד 5): פתיחה חוזרת של
@@ -650,7 +693,7 @@
        await — אחרת אייפון לא מפענח פריימים לקפיצה בזמן */
     function start() {
       if (st.ac) return;
-      const v = primeVideo(o.url);
+      const v = stash(primeVideo(o.url));
       const ac = typeof AbortController === 'function' ? new AbortController() : { signal: { aborted: false }, abort() { this.signal.aborted = true; } };
       st.ac = ac;
       st.phase = 'loading';
@@ -678,6 +721,7 @@
           show = true;
         } finally {
           if (!handed) release(v);
+          v.remove();
           const was = st.ac === ac;
           if (was) st.ac = null;
           if (show && was && alive) render();
@@ -686,6 +730,14 @@
     }
     function release(v) {
       try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
+      if (v !== vid) v.remove();
+    }
+    /* וידאו נסתר (דגימה, תמונות לדוח, הקלטה) יושב בתוך המסך ולא מנותק
+       מהדף: אייפון מנגן ומפענח וידאו מנותק בצורה פחות צפויה */
+    function stash(v) {
+      v.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+      wrap.appendChild(v);
+      return v;
     }
     function cancel() {
       /* הטעינה של המנוע לא נעצרת באמצע; התוצאה שלה פשוט לא תשמש */
@@ -741,7 +793,9 @@
           '<textarea class="fc-ta" data-note placeholder="' + TXT.notePh + '">' + esc(st.note) + '</textarea></div>' +
         '<label class="fc-chk"><input type="checkbox" data-kf' + (st.keyFrames ? ' checked' : '') + '> ' + TXT.keyFrames + '</label>' +
         '<div class="fc-row"><button type="button" class="fc-btn" data-report style="grid-column:1/-1;">' + TXT.report + '</button>' +
+          (canVideo() ? '<button type="button" class="fc-btn2" data-vid style="grid-column:1/-1;"' + (st.busy ? ' disabled' : '') + '>' + TXT.vidBtn + '</button>' : '') +
           '<button type="button" class="fc-btn2" data-again style="grid-column:1/-1;">' + TXT.again + '</button></div>' +
+        '<div data-vidbox></div>' +
         '<div class="fc-disc">' + esc(FC.DISCLAIMER) + '</div>';
       bindFam();
       panel.querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { try { vid.currentTime = +b.getAttribute('data-t'); } catch (e) {} }; });
@@ -759,6 +813,9 @@
       panel.querySelector('[data-kf]').onchange = e => { st.keyFrames = e.target.checked; };
       panel.querySelector('[data-report]').onclick = e => makeReport(e.currentTarget);
       panel.querySelector('[data-again]').onclick = again;
+      const vb = panel.querySelector('[data-vid]');
+      if (vb) vb.onclick = e => makeVideo(e.currentTarget);
+      renderVid();
     }
     function updateScore() {
       const r = st.result;
@@ -844,7 +901,7 @@
       st.busy = true;
       btn.disabled = true;
       /* הווידאו לתמונות נוצר בתוך הלחיצה (אייפון), לפני כל await */
-      const kv = st.keyFrames ? primeVideo(o.url) : null;
+      const kv = st.keyFrames ? stash(primeVideo(o.url)) : null;
       say(TXT.preparing);
       let images = [];
       try {
@@ -882,6 +939,148 @@
       }
     }
 
+    /* ── 🎞 סרטון עם שלד ──
+       רק כשהמכשיר יודע להקליט mp4 מקנבס ורק למי ששולח. ההקלטה בזמן אמת:
+       וידאו נסתר משלה (לתצוגה אין CORS, וקנבס "מלוכלך" לא מוקלט) מתנגן
+       מושתק משנייה לפני החזרה הראשונה עד שנייה אחרי האחרונה, עד 90 שניות,
+       ובכל פריים מצוירים עליו השלד, מונה החזרות והזווית. */
+    function canVideo() { return !!o.canSend && typeof o.sendDoc === 'function' && !!recMime(); }
+    function vidBoxHtml() {
+      const v = st.vid;
+      if (!v) return '';
+      if (v.phase === 'rec') {
+        return '<div class="fc-card" style="display:flex;flex-direction:column;gap:10px;">' +
+          '<div class="fc-msg" data-vidmsg>' + TXT.vidProgress(v.pct || 0) + '</div>' +
+          '<div class="fc-bar"><i data-vidbar style="width:' + (v.pct || 0) + '%;"></i></div></div>';
+      }
+      if (v.phase === 'int') return '<div class="fc-notice">' + TXT.vidInterrupted + '</div>';
+      return '<div class="fc-card" style="display:flex;flex-direction:column;gap:10px;">' +
+        '<div class="fc-msg">' + TXT.vidDone + '</div>' +
+        '<video controls playsinline preload="metadata" src="' + v.url + '" style="display:block;width:100%;max-height:50vh;border-radius:10px;background:#000;"></video>' +
+        (v.phase === 'sent'
+          ? '<button type="button" class="fc-btn" disabled>' + TXT.sentOk + '</button>'
+          : '<button type="button" class="fc-btn" data-vidsend>' + TXT.vidSend + '</button>') +
+        '</div>';
+    }
+    function renderVid() {
+      const box = panel.querySelector('[data-vidbox]');
+      if (!box) return;
+      box.innerHTML = vidBoxHtml();
+      const sendBtn = box.querySelector('[data-vidsend]');
+      if (sendBtn) sendBtn.onclick = () => sendVideo(sendBtn);
+      const b = panel.querySelector('[data-vid]');
+      if (b) b.disabled = st.busy;
+    }
+    function vidPct(p) {
+      if (!st.vid || st.vid.phase !== 'rec' || st.vid.pct === p) return;
+      st.vid.pct = p;
+      const m = panel.querySelector('[data-vidmsg]'), bar = panel.querySelector('[data-vidbar]');
+      if (m) m.textContent = TXT.vidProgress(p);
+      if (bar) bar.style.width = p + '%';
+    }
+    async function makeVideo(btn) {
+      const mime = recMime();
+      if (st.busy || !mime || !canVideo() || !st.result || !st.tr) return;
+      st.busy = true;
+      btn.disabled = true;
+      /* בתוך הלחיצה, לפני כל await */
+      const rv = stash(primeVideo(o.url));
+      if (st.vid && st.vid.url) URL.revokeObjectURL(st.vid.url);
+      st.vid = { phase: 'rec', pct: 0 };
+      renderVid();
+      const r = st.result, tr = st.tr;
+      const span = r.span || { t0: 0, t1: tr.duration };
+      const from = Math.max(0, span.t0 - 1);
+      const to = Math.min(tr.duration, span.t1 + 1, from + 90);
+      let cv2 = null, stream = null, interrupted = false, failed = null, stop = () => {}, watch = null;
+      const onVis = () => { if (document.hidden) { interrupted = true; stop(); } };
+      try {
+        await videoReady(rv);
+        rv.pause();
+        await seekTo(rv, from);
+        const fz = frameSize(rv.videoWidth, rv.videoHeight, 720);
+        cv2 = document.createElement('canvas');
+        cv2.width = fz.w; cv2.height = fz.h;
+        const g = cv2.getContext('2d');
+        const paint = () => {
+          g.drawImage(rv, 0, 0, fz.w, fz.h);
+          const t = rv.currentTime, pts = ptsAt(tr, t);
+          drawSkeleton(g, pts, fz.w, fz.h, { conn: ENGINE_CONN || [], side: r.side, accent });
+          drawAngle(g, pts, fz.w, fz.h, r, tr.aspect);
+          const n = r.reps.filter(x => x.t0 <= t).length;
+          if (n) drawLabel(g, TXT.repOf(n, r.reps.length), fz.w, fz.h);
+        };
+        paint();
+        stream = cv2.captureStream(30);
+        const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1200000 });
+        const chunks = [];
+        rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+        const stopped = new Promise(res => { rec.onstop = res; });
+        let over = false, last = -1, lastAt = Date.now();
+        stop = () => {
+          if (over) return;
+          over = true;
+          clearInterval(watch);
+          try { rv.pause(); } catch (e) {}
+          if (rec.state !== 'inactive') rec.stop();
+        };
+        st.recStop = () => { interrupted = true; stop(); };
+        document.addEventListener('visibilitychange', onVis);
+        rv.addEventListener('ended', stop);
+        /* וידאו שנתקע (רשת) — עוצרים אחרי 15 שניות בלי התקדמות */
+        watch = setInterval(() => {
+          if (rv.currentTime !== last) { last = rv.currentTime; lastAt = Date.now(); }
+          else if (Date.now() - lastAt > 15000) { failed = 'video'; stop(); }
+        }, 1000);
+        rec.start(1000);
+        rv.muted = true;
+        rv.playbackRate = 1;
+        await rv.play();
+        const tick = () => {
+          if (over) return;
+          paint();
+          vidPct(Math.max(0, Math.min(100, Math.round((rv.currentTime - from) / (to - from) * 100))));
+          if (rv.currentTime >= to) { stop(); return; }
+          if (typeof rv.requestVideoFrameCallback === 'function') rv.requestVideoFrameCallback(tick);
+          else requestAnimationFrame(tick);
+        };
+        tick();
+        await stopped;
+        if (!alive) return;
+        if (interrupted) { st.vid = { phase: 'int' }; return; }
+        if (failed || !chunks.length) throw fail(failed || 'record');
+        const type = mime.split(';')[0];
+        const blob = new Blob(chunks, { type });
+        const file = new File([blob], 'form-check-' + Date.now() + '.mp4', { type });
+        st.vid = { phase: 'done', file, url: URL.createObjectURL(blob) };
+      } catch (e) {
+        if (!alive) return;
+        st.vid = null;
+        say(e && e.code === 'video' ? ERR.video : TXT.vidFail);
+      } finally {
+        stop();
+        clearInterval(watch);
+        document.removeEventListener('visibilitychange', onVis);
+        st.recStop = null;
+        if (stream) stream.getTracks().forEach(t => t.stop());
+        release(rv);
+        if (cv2) cv2.width = cv2.height = 0;
+        st.busy = false;
+        if (alive) renderVid();
+      }
+    }
+    async function sendVideo(btn) {
+      if (st.busy || !st.vid || !st.vid.file) return;
+      st.busy = true;
+      btn.disabled = true;
+      let ok = false;
+      try { ok = await o.sendDoc(st.vid.file, vidCaption(st.result && st.result.exercise)); } catch (e) { ok = false; }
+      st.busy = false;
+      if (!alive) return;
+      if (ok === true) { st.sent = true; st.vid.phase = 'sent'; renderVid(); say(TXT.sentOk); }
+      else { btn.disabled = false; say(typeof ok === 'string' && ok ? ok : TXT.sendFail); }
+    }
+
     /* ── סגירה ── */
     function requestClose() {
       if (st.result && st.result.quality.tracked && !st.sent && !window.confirm(TXT.closeAsk)) return;
@@ -891,6 +1090,8 @@
       if (!alive) return;
       alive = false;
       if (st.ac) st.ac.abort();
+      if (st.recStop) st.recStop();   // הקלטה באמצע נעצרת, והתוצאה לא נשמרת
+      if (st.vid && st.vid.url) { try { URL.revokeObjectURL(st.vid.url); } catch (e) {} }
       if (loopId && loopId.v != null && typeof vid.cancelVideoFrameCallback === 'function') { try { vid.cancelVideoFrameCallback(loopId.v); } catch (e) {} }
       if (loopId && loopId.r != null) cancelAnimationFrame(loopId.r);
       clearTimeout(statusT);
@@ -919,7 +1120,7 @@
 
   window.FormCheckUI = {
     MP_VERSION, MP_BASE, MP_MODEL,
-    planSampling, frameSize, pickRecMime, lerpPts, ptsAt,
+    planSampling, frameSize, pickRecMime, recMime, vidCaption, lerpPts, ptsAt,
     createEngine, loadEngine, engineReady, primeVideo, track, drawSkeleton, drawAngle,
     open, close: () => { if (_cur) _cur.close(); },
   };

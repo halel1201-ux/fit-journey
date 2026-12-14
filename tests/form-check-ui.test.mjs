@@ -145,3 +145,19 @@ test('drawAngle: מעלות ליד המפרק רק כשהזוויות אמינו
   FCUI.drawAngle(ctx, pts, 400, 400, { ...r, quality: { anglesOk: false } }, 1);
   assert.equal(calls.filter(x => x[0] === 'fillText').length, 0);
 });
+
+test('recMime: כפתור הסרטון רק עם MediaRecorder של mp4 ו-captureStream', () => {
+  const MR = ok => Object.assign(function MediaRecorder() {}, { isTypeSupported: ok });
+  const Canvas = cap => { function HTMLCanvasElement() {} if (cap) HTMLCanvasElement.prototype.captureStream = () => {}; return HTMLCanvasElement; };
+  assert.equal(load().window.FormCheckUI.recMime(), null);
+  assert.equal(load({ MediaRecorder: MR(() => true) }).window.FormCheckUI.recMime(), null);
+  assert.equal(load({ MediaRecorder: MR(() => true), HTMLCanvasElement: Canvas(false) }).window.FormCheckUI.recMime(), null);
+  assert.equal(load({ MediaRecorder: MR(t => t.startsWith('video/webm')), HTMLCanvasElement: Canvas(true) }).window.FormCheckUI.recMime(), null);
+  assert.equal(load({ MediaRecorder: MR(() => true), HTMLCanvasElement: Canvas(true) }).window.FormCheckUI.recMime(), 'video/mp4;codecs=avc1.42E01E');
+});
+
+test('vidCaption: עם שם התרגיל ובלעדיו', () => {
+  assert.equal(UI.vidCaption('סקוואט בסמית משין'), '🎞 הסט שלך עם סימון התנועה: סקוואט בסמית משין');
+  assert.equal(UI.vidCaption(''), '🎞 הסט שלך עם סימון התנועה');
+  assert.equal(UI.vidCaption(null), '🎞 הסט שלך עם סימון התנועה');
+});
