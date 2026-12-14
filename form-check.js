@@ -64,6 +64,11 @@
                depthAbove: 8, depthShallow: 20, hipsFirst: 10, lean: 5, squatLock: 0, barPath: 0,
                hingeLock: 8, rdlKnee: 10, thrustLock: 15, thrustShin: 5,
                pressAbove: 8, pressShallow: 20, pressLock: 0 },
+    /* זמנים של המסך (form-check-ui.js), לא ספי ניתוח. netProbeMs: כמה מחכים
+       לתשובה מהשרת של המודל כשהמנוע לא עלה, כדי להבדיל בין רשת למכשיר.
+       brandWaitMs: כמה הדוח מחכה למיתוג של המאמן מרגע הלחיצה. אחר כך הוא
+       יוצא עם המיתוג שכבר הגיע, או בלי מיתוג */
+    ui:      { netProbeMs: 5000, brandWaitMs: 5000 },
   });
 
   /* מיזוג עמוק בלי לגעת במקור. מספר מחליף רק מספר */
@@ -330,6 +335,9 @@
   const deg = v => String(Math.round(v));
   const sec = v => (num(v) ? (Math.round(v * 10) / 10).toFixed(1) : '–');
 
+  /* הסבר למאמן בלבד, ליד "חלקית" כשהקצב ירד. לא נכנס לדוח של המתאמן */
+  const SPARSE_NOTE = 'במכשיר הזה הסרטון נדגם בקצב נמוך יותר, ולכן מספר החזרות המלאות הוא הערכה.';
+
   function notice(id, joint) {
     return { id, text: NOTICE[id].replace('{joint}', joint ? 'ה' + JOINT_HE[joint] : '') };
   }
@@ -416,6 +424,11 @@
        נקבעת לפי כיוון המשפחה, ורק כשהמפרק שנבחר הוא המפרק של המשפחה.
        אחרת — "הלוך" ו"חזור", בלי לנחש. */
     const eccKnown = !!(family && family.ecc && family.joint === pick.joint);
+    /* המפרק של התרגיל לא נעקב ונבחר מפרק אחר: "למעלה" ו"למטה" שלו לא
+       אומרים כלום על התרגיל (בדדליפט, למשל, זווית הכתף קטנה דווקא בעמידה).
+       אז בלי ציון ובלי בדיקות דפוס, וגם בלי "חלקית" ו"דעיכה": רק מדידות */
+    const ownJoint = !!family && (!family.joint || source === 'family');
+    const onTarget = !family || ownJoint;
     const closingIsOut = pick.rest === 'max';
     const roms = pick.reps.map(r => r.rom);
     const top3 = roms.slice().sort((a, b) => b - a);
@@ -430,14 +443,14 @@
       const rep = { n: k + 1, t0: r2(r.t0), tm: r2(r.tm), t1: r2(r.t1), i0: r.i0, im: r.im, i1: r.i1,
         rom: anglesOk ? r1(r.rom) : null, romPct: best ? Math.round(r.rom / best * 100) : null,
         ecc: r2(ecc), con: r2(con), out: r2(r.out), back: r2(r.back),
-        partial: !!best && r.rom < cfg.consistency.partialFrac * best };
+        partial: onTarget && !!best && r.rom < cfg.consistency.partialFrac * best };
       /* נקודות הקיצון של החזרה, לבדיקות הדפוס — לא לתצוגה */
       Object.defineProperty(rep, '_x', { value: { ia: r.ia, ib: r.ib, rom: r.rom }, enumerable: false });
       return rep;
     });
     const n = reps.length;
     let fade = false, fadePct = null;
-    if (n >= cfg.consistency.fadeMinReps) {
+    if (onTarget && n >= cfg.consistency.fadeMinReps) {
       const third = Math.floor(n / 3);
       const ratio = mean(roms.slice(n - third)) / mean(roms.slice(0, third));
       fadePct = Math.round(ratio * 100);
@@ -455,10 +468,6 @@
       fade, fadePct,
     };
     const ctx = { frames, fps, aspect, side, cfg, exercise, family, pick, reps, FG };
-    /* בדיקות הדפוס והציון רק כשהחזרות נמדדו על המפרק של התרגיל. כשהוא
-       לא נעקב ונבחר מפרק אחר, "למעלה" ו"למטה" של המפרק האחר לא אומרים
-       כלום על התרגיל: בדדליפט, למשל, זווית הכתף קטנה דווקא בעמידה */
-    const ownJoint = !!family && (!family.joint || source === 'family');
     const scored = !!(anglesOk && family && family.pattern && ownJoint);
     const pat = scored ? patternChecks(ctx) : { findings: [], metrics: {} };
     const findings = pat.findings.concat(universalFindings(ctx, summary, eccKnown));
@@ -494,8 +503,11 @@
          לפעמים בין שתי דגימות, והחזרה נראית קצרה ממה שהייתה. אז "חלקית"
          היא שורת לידיעה, בלי הורדת נקודות */
       const sparse = fps < cfg.sample.fps;
-      out.push(finding('partial', sparse ? 0 : Math.min(P.partialCap, P.partialEach * pl.length),
-        (pl.length === 1 ? 'חזרה חלקית: ' : 'חזרות חלקיות: ') + pl.join(', ') + ' (פחות מ-' + pct + '% מהטווח של החזרה הטובה)'));
+      const f = finding('partial', sparse ? 0 : Math.min(P.partialCap, P.partialEach * pl.length),
+        (pl.length === 1 ? 'חזרה חלקית: ' : 'חזרות חלקיות: ') + pl.join(', ') + ' (פחות מ-' + pct + '% מהטווח של החזרה הטובה)');
+      /* coachNote: רק במסך של המאמן. reportSpec קורא את text בלבד */
+      if (sparse) f.coachNote = SPARSE_NOTE;
+      out.push(f);
     }
     if (summary.fade) {
       out.push(finding('fade', P.fade, 'הטווח מתקצר לקראת הסוף: השליש האחרון ב-' + summary.fadePct + '% מהטווח של השליש הראשון'));
@@ -689,12 +701,15 @@
     ] }];
     const images = (o.images || []).filter(i => i && i.canvas);
     if (images.length) blocks.push({ t: 'image', images });
-    blocks.push({ t: 'section', text: 'מה ראינו' });
     const kept = (result.findings || []).filter(f => !rm.has(f.id));
+    /* המפרק של התרגיל לא נעקב: לא נבדק כלום, אז גם לא "לא נמצאו חריגות".
+       ההודעה בתיבה אומרת מה קרה */
+    const unchecked = !!(result.notice && result.notice.id === 'no_joint');
+    if (kept.length || !unchecked) blocks.push({ t: 'section', text: 'מה ראינו' });
     if (kept.length) {
       kept.forEach(f => blocks.push({ t: 'item', text: f.text,
         note: f.info ? 'לידיעה' : (result.score != null ? pointsText(f.points) : '') }));
-    } else {
+    } else if (!unchecked) {
       blocks.push({ t: 'item', text: 'לא נמצאו חריגות בסט הזה.' });
     }
     if (result.notice) blocks.push({ t: 'para', text: result.notice.text, box: true });

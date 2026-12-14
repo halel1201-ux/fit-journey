@@ -621,9 +621,65 @@ test('קצב דגימה נמוך: חזרה חלקית היא לידיעה, בל�
   assert.ok(FC.reportSpec(slow, {}, {}).blocks.some(b => b.t === 'item' && b.text === p.text && b.note === 'לידיעה'));
 });
 
+test('מפרק אחר במקום המפרק של התרגיל: בלי "חלקית" ובלי "דעיכה", רק מדידות', () => {
+  // דדליפט שהטווח שלו מתקצר מחזרה לחזרה. על הירך: חלקיות ודעיכה
+  const DL = { joint: 'hip', reps: reps(9, i => ({ mid: 90 + 40 * i / 8, ecc: 1.6, con: 1.2, pause: 0.5 })) };
+  const own = run(synth(DL), 'דדליפט עם משקולת יד');
+  assert.equal(own.primary.source, 'family');
+  assert.ok(byId(own, 'partial') && byId(own, 'fade'));
+  // הברך מוסתרת: החזרות נספרות על מפרק אחר, ושם אין "למעלה" ו"למטה" של התרגיל
+  const s = synth(DL);
+  s.frames.forEach(f => { if (f.pts && f.t >= s.setStart && f.t <= s.setEnd) { f.pts[25][2] = 0.2; f.pts[26][2] = 0.2; } });
+  const r = run(s, 'דדליפט עם משקולת יד');
+  assert.equal(r.primary.source, 'auto');
+  assert.notEqual(r.primary.joint, 'hip');
+  assert.equal(r.notice.id, 'no_joint');
+  assert.equal(r.score, null);
+  assert.deepEqual(J(r.findings), []);
+  assert.ok(r.reps.every(x => x.partial === false));
+  assert.deepEqual(J(r.summary.partial), []);
+  assert.equal(r.summary.fade, false);
+  // המדידות נשארות
+  assert.equal(r.summary.count, 9);
+  assert.ok(r.reps.every(x => x.romPct > 0));
+  assert.ok(FC.repLines(r).every(l => !l.note.includes('חלקית')));
+  /* בדוח: אין "חלקית", אין "דעיכה", ואין "לא נמצאו חריגות" על סט שלא נבדק.
+     ההודעה בתיבה נשארת */
+  const spec = FC.reportSpec(r, {}, {});
+  const text = JSON.stringify(spec.blocks);
+  assert.ok(!text.includes('חלקית') && !text.includes('מתקצר') && !text.includes('לא נמצאו חריגות'), text);
+  assert.ok(!spec.blocks.some(b => b.t === 'section' && b.text === 'מה ראינו'));
+  assert.ok(spec.blocks.some(b => b.t === 'para' && b.box && b.text === r.notice.text));
+  // תרגיל לא מזוהה: אין מפרק "נכון", אז חלקית ודעיכה נמדדות כרגיל
+  const free = run(synth(DL), 'תרגיל שלא מכירים');
+  assert.equal(free.family, null);
+  assert.ok(byId(free, 'partial') && byId(free, 'fade'));
+  // וסט רגיל בלי ממצאים עדיין אומר "לא נמצאו חריגות"
+  const clean = run(synth({ reps: reps(8, { mid: kneeForDepth(0.1) }) }), SMITH);
+  assert.deepEqual(J(clean.findings), []);
+  assert.ok(FC.reportSpec(clean, {}, {}).blocks.some(b => b.t === 'item' && b.text === 'לא נמצאו חריגות בסט הזה.'));
+});
+
+test('קצב דגימה נמוך: הסבר למאמן ליד "חלקית", ולא בדוח של המתאמן', () => {
+  const NOTE = 'במכשיר הזה הסרטון נדגם בקצב נמוך יותר, ולכן מספר החזרות המלאות הוא הערכה.';
+  const mk = fps => synth({ fps, reps: reps(8, i => ({ mid: i === 4 ? 115 : kneeForDepth(0.1) })) });
+  const normal = run(mk(10), SMITH);
+  assert.equal(byId(normal, 'partial').coachNote, undefined);
+  const slow = run(mk(6), SMITH);
+  const p = byId(slow, 'partial');
+  assert.equal(p.coachNote, NOTE);
+  assert.equal(p.text, 'חזרה חלקית: 5 (פחות מ-75% מהטווח של החזרה הטובה)');
+  const spec = FC.reportSpec(slow, {}, {});
+  assert.ok(spec.blocks.some(b => b.t === 'item' && b.text === p.text && b.note === 'לידיעה'));
+  assert.ok(!JSON.stringify(spec).includes(NOTE));
+  assert.ok(!JSON.stringify(FC.rescore(slow, [])).includes(NOTE));
+});
+
 test('CONFIG: הספים שהיו מפוזרים בקוד יושבים בו, באותם ערכים', () => {
   const C = FC.CONFIG;
   assert.deepEqual([C.track.splitAnkleDy, C.hinge.barMissMax, C.quality.minBoneFrames, C.consistency.fadeMinReps], [0.03, 0.2, 6, 6]);
+  // זמני המסך (form-check-ui.js)
+  assert.deepEqual(J(C.ui), { netProbeMs: 5000, brandWaitMs: 5000 });
   // והם באמת בשימוש: מינימום חזרות לדעיכה גבוה מהסט → אין דעיכה
   const fade = synth({ reps: reps(9, i => ({ mid: 72 + 22 * i / 8 })) });
   assert.equal(run(fade, 'סקוואט').summary.fade, true);
