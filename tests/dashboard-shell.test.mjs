@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const html = readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8');
+const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
+const html = read('../dashboard.html');
+const sw = read('../sw.js');
 const count = s => html.split(s).length - 1;
 const matches = re => (html.match(new RegExp(re.source, 'g')) || []).length;
 
@@ -12,6 +14,12 @@ test('מה שלא משתנה: קישור ביט, רענון רק בלחיצה, �
   assert.equal(count("if (bitLink && bitLink.startsWith('http')) {"), 1);
   assert.equal(count('location.reload'), 3);
   assert.equal(count('serviceWorker.register('), 1);
+});
+
+test('sw.js: גרסת מטמון חדשה, ו-app-nav.js נשמר במטמון לצד הדשבורד', () => {
+  assert.match(sw, /const CACHE = 'hf-v74';/);
+  assert.ok(sw.includes("'./app-nav.js',"), 'app-nav.js not in STATIC');
+  assert.ok(sw.includes("'./dashboard.html',"), 'dashboard.html not in STATIC');
 });
 
 test('app-nav.js נטען פעם אחת', () => {
