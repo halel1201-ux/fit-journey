@@ -48,6 +48,24 @@ test('אין כתום קשיח חדש (#FF6B00, #FF8C00, 255,140,0)', () => {
   assert.ok((html.match(/#FF6B00|#FF8C00|255,140,0/gi) || []).length <= 59);
 });
 
+test('בתוך detail-view: עטיפת כרטיסי הראש, כפתור חזרה ובורר ההתקדמות', () => {
+  assert.equal(count('id="dv-head"'), 1);
+  assert.equal(count('id="sub-back"'), 1);
+  assert.equal(count('id="progress-seg"'), 1);
+  assert.deepEqual([...html.matchAll(/data-seg="(\w+)"/g)].map(m => m[1]), ['measurements', 'records', 'history', 'photos']);
+  /* #paid-modal הוא fixed ונשאר מחוץ לעטיפה; כרטיסי הראש בתוכה */
+  const order = ['id="dv-head"', 'id="timer-card"', 'id="pkg-card"', 'id="peak-week-client-card"', 'id="debt-card-client"', 'id="tab-workouts"'].map(s => html.indexOf(s));
+  assert.ok(order.every(i => i > 0), JSON.stringify(order));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
+test('לשונית האימונים בלי המקטעים שעברו, ותשלומים וחידוש כמסכי משנה', () => {
+  assert.equal(matches(/function scopeWorkoutsExcept\(hideIds\)/), 1);
+  assert.equal(count("goDetail('workouts','debt-card-client')"), 0);
+  /* נשאר רק הכפתור בכרטיס הטיימר; השאר עוברים ל-renewFromHome */
+  assert.equal(count("getElementById('renewal-section')?.scrollIntoView"), 1);
+});
+
 test('חלונות שנפתחים כשהסרגל מוצג יושבים מחוץ ל-#main, כדי שיכסו אותו', () => {
   /* #main הוא שכבה משלו (z-index:1): חלון בתוכו מצויר מתחת לסרגל (120) גם עם z-index:9999 */
   const mainEnd = html.indexOf('</div><!-- /detail-view -->\n</div>');

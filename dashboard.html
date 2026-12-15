@@ -172,6 +172,31 @@
     body.kb-open #resume-workout-banner{display:none!important;}
     @media (prefers-reduced-motion:reduce){ .fjbar, .fjbar .tab-btn{transition:none;} }
 
+    /* 🧭 detail-view: כרטיסי הראש לפי המסך (class מ-setNav). הסתרה בלבד: כרטיס שהמצב משאיר
+       מוצג או מוסתר כמו שה-renderer שלו קבע. בלי class לא מוסתר כלום */
+    #dv-head.dv-none #timer-card, #dv-head.dv-none #pkg-card, #dv-head.dv-none #peak-week-client-card, #dv-head.dv-none #debt-card-client,
+    #dv-head.dv-root #timer-card, #dv-head.dv-root #pkg-card, #dv-head.dv-root #debt-card-client,
+    #dv-head.dv-coaching #peak-week-client-card, #dv-head.dv-coaching #debt-card-client,
+    #dv-head.dv-pay #timer-card, #dv-head.dv-pay #pkg-card, #dv-head.dv-pay #peak-week-client-card,
+    #dv-head.dv-none #notif-banner, #dv-head.dv-root #notif-banner, #dv-head.dv-coaching #notif-banner, #dv-head.dv-pay #notif-banner{display:none!important;}
+    /* לשונית האימונים בלי המקטעים שעברו לפרופיל ולהתקדמות (scopeWorkoutsExcept). renderer שכותב display לא מחזיר אותם */
+    #tab-workouts .fj-out{display:none!important;}
+    /* ↩ חזרה ממסך משנה. החץ של chev הפוך: ב-RTL "אחורה" מצביע ימינה */
+    #sub-back{margin:0 0 14px;}
+    #sub-back button{display:inline-flex; align-items:center; gap:4px; min-height:40px; padding:0 10px 0 16px; border-radius:20px; cursor:pointer;
+      border:1px solid rgba(255,255,255,.085); background:rgba(255,255,255,.06); color:#e8e8ea; font:700 14px/1 'Heebo',sans-serif; -webkit-tap-highlight-color:transparent;}
+    #sub-back svg{width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transform:scaleX(-1);}
+    /* 📈 בורר "התקדמות": דביק מתחת לסרגל העליון (62, ו-54 עד 600px; באפליקציית iOS נוסף לו --sat).
+       הרקע אטום באותו גוון, כדי שתוכן שגולל מתחתיו לא ייראה דרכו */
+    :root{--fjnav-h:62px;}
+    @media (max-width:600px){ :root{--fjnav-h:54px;} }
+    .fj-seg{position:sticky; top:calc(var(--fjnav-h) + var(--sat,0px)); z-index:40; display:flex; gap:4px; height:40px; padding:4px; margin:0 0 16px; border-radius:20px;
+      background-color:var(--black); background-image:linear-gradient(rgba(255,255,255,.06),rgba(255,255,255,.06));}
+    .fj-seg button{flex:1; min-width:0; border:0; border-radius:16px; background:none; cursor:pointer; color:#8f939b; font:700 13px/1 'Heebo',sans-serif;
+      transition:background-color .2s, color .2s; -webkit-tap-highlight-color:transparent;}
+    .fj-seg .on{background:rgba(var(--orange-rgb,255,107,0),.17); color:var(--orange); font-weight:800;}
+    @media (prefers-reduced-motion:reduce){ .fj-seg button{transition:none;} }
+
     /* SECTION */
     .section { margin-bottom: 36px; }
     .sec-title {
@@ -975,6 +1000,9 @@
 
   <div id="detail-view" style="display:none;">
 
+  <!-- 🧭 כרטיסי הראש. setNav שם class אחד (dv-none / dv-root / dv-coaching / dv-pay) שמסתיר את מה שלא שייך למסך.
+       בלי class (ממתין לאישור, תקלת טעינה) הכל מוצג: ההודעה נכתבת לתוך #timer-card -->
+  <div id="dv-head">
   <!-- HERO: ימים לליווי -->
   <div class="timer-card" id="timer-card">
     <div class="hero-ring" id="hero-ring">
@@ -1055,6 +1083,18 @@
       </label>
       <button onclick="runNotifDiagnostics()" style="background:none;border:none;color:#777;font-size:0.95rem;cursor:pointer;padding:0 2px;" title="בדיקת מצב התראות">ℹ️</button>
     </div>
+  </div>
+  </div><!-- /dv-head -->
+
+  <!-- ↩ חזרה ממסך משנה (צ'ק-אין, קהילה, סייקל...) למסך שממנו נכנסו. מוצג לפי setNav -->
+  <div id="sub-back" style="display:none;"><button type="button" onclick="navBack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>חזרה</button></div>
+
+  <!-- 📈 בורר "התקדמות": ארבעה מקטעים בלשונית אחת -->
+  <div id="progress-seg" class="fj-seg" style="display:none;">
+    <button type="button" data-seg="measurements" onclick="goDetail('measurements')">מדידות</button>
+    <button type="button" data-seg="records" onclick="goDetail('records')">שיאים</button>
+    <button type="button" data-seg="history" onclick="goDetail('history')">היסטוריה</button>
+    <button type="button" data-seg="photos" onclick="goPhotos()">תמונות</button>
   </div>
 
   <!-- TAB: אימונים -->
@@ -2135,7 +2175,9 @@
     queueLoad(loadCardio);     // ❤️ שעון אירובי — מוצג רק אם המאמן הגדיר יעד
     initPeriodCard(); // כרטיס מחזור לנשים
     showFab(); // תמיד הצג כפתור צ'אט
-    goHomeScreen(); // 🏠 נחיתה במסך הבית (עיצוב 7)
+    /* 🏠 נחיתה במסך הבית, אלא אם קישור עמוק (?go=checkin) כבר פתח מסך משנה בזמן הטעינה.
+       הבית מצויר אז בפעם הראשונה שעוברים אליו */
+    if (!_navSub) goHomeScreen();
   }
 
   function renderPackageCard(pkg) {
@@ -5136,7 +5178,10 @@
      ו-_navBack הלשונית שאליה "חזרה" מחזיר. ההחלטות עצמן ב-app-nav.js.
      כל פונקציית go* מסתיימת ב-setNav, שמסמן את הכפתור ומציג מסך אחד. */
   let _nav = 'home', _navSub = null, _navBack = null;
+  /* המקטע האחרון של "התקדמות" שנפתח בסשן. לחיצה על "התקדמות" חוזרת אליו */
+  let _progSeg = 'measurements';
   const NAV_SCREENS = { home: 'home-launcher', detail: 'detail-view', profile: 'profile-screen' };
+  const DV_HEADS = ['dv-none', 'dv-root', 'dv-coaching', 'dv-pay'];
 
   function setNav(tab, sub) {
     const s = AppNav.step({ nav: _nav, sub: _navSub, back: _navBack }, tab, sub);
@@ -5151,6 +5196,17 @@
       const el = document.getElementById(NAV_SCREENS[k]);
       if (el) el.style.display = k === v.screen ? 'block' : 'none';
     });
+    /* כרטיסי הראש של detail-view: class אחד בדיוק */
+    const head = document.getElementById('dv-head');
+    if (head) { head.classList.remove(...DV_HEADS); head.classList.add('dv-' + v.head); }
+    const seg = document.getElementById('progress-seg');
+    if (seg) {
+      seg.style.display = v.seg ? '' : 'none';
+      seg.querySelectorAll('[data-seg]').forEach(b => b.classList.toggle('on', v.seg && b.dataset.seg === v.segOn));
+    }
+    if (v.seg) _progSeg = v.segOn;
+    const back = document.getElementById('sub-back'); if (back) back.style.display = v.back ? '' : 'none';
+    if (v.wkRoot) scopeWorkoutsExcept(AppNav.MOVED_OUT);
   }
 
   /* לחיצה על הסרגל. על הלשונית הפעילה, כשלא נמצאים במסך משנה: רק גלילה
@@ -5163,8 +5219,13 @@
     if (tab === 'home') goHomeScreen();
     else if (tab === 'workouts') goWorkoutsMain();
     else if (tab === 'nutrition') goDetail('nutrition');
-    else if (tab === 'progress') goDetail('measurements');
+    else if (tab === 'progress') { if (_progSeg === 'photos') goPhotos(); else goDetail(_progSeg); }
     else if (tab === 'profile') goProfile();
+  }
+
+  /* כפתור "חזרה" במסך משנה: למסך שממנו נכנסו */
+  function navBack() {
+    navTo(_navBack || 'profile');
   }
 
   function goWorkoutsMain() {
@@ -5205,6 +5266,8 @@
   let _workoutScope = null;
 
   function clearWorkoutScope() {
+    /* גם בלי תצוגה ממוקדת: ההסתרה של scopeWorkoutsExcept היא class, לא _workoutScope */
+    WORKOUT_SECTIONS.forEach(id => document.getElementById(id)?.classList.remove('fj-out'));
     if (!_workoutScope) return;
     _workoutScope = null;
     WORKOUT_SECTIONS.forEach(id => {
@@ -5227,29 +5290,54 @@
     });
   }
 
+  /* השורש של לשונית האימונים: בלי המקטעים שעברו (AppNav.MOVED_OUT). class ולא
+     style.display: renderer שכותב display (הרגלים, קהילה, צ'ק-אין, סייקל...) לא
+     מחזיר מקטע מוסתר, ומקטע שמוסתר מסיבה אחרת (פציעות, סטודיו) לא נחשף */
+  function scopeWorkoutsExcept(hideIds) {
+    clearWorkoutScope();
+    hideIds.forEach(id => document.getElementById(id)?.classList.add('fj-out'));
+  }
+
   // 🏋️ תוכנית שלי — the plan, the renewal countdown and the money status only
   function goTrainingPlan() {
-    goDetail('workouts');
+    goDetail('workouts', null, true);
     scopeWorkouts(['plan-training-section','renewal-section']);
     const dc = document.getElementById('debt-card-client');
     if (dc) { if (dc.dataset.prevDisplay === undefined) dc.dataset.prevDisplay = dc.style.display || ''; }
     window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('workouts', 'plan');
   }
 
   // 🌐 קהילה — community, referrals and habits, up to the weekly check-in (no cycle)
   function goCommunity() {
-    goDetail('workouts');
+    goDetail('workouts', null, true);
     scopeWorkouts(['habits-card','community-card','referral-card','checkin-section']);
     window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('profile', 'community');
   }
 
   // 🔄 הסייקל שלי — cycle only; locked for natural athletes
   function goCycle() {
-    goDetail('workouts');
+    goDetail('workouts', null, true);
     scopeWorkouts(['cycle-section', 'cycle-history-section']);
     renderCycleLock();
     renderCycleHistory();   // הסינון מציג כל מקטע שנשמר — גם ריק; כאן מוחלט אם יש מה להראות
     window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('profile', 'cycle');
+  }
+
+  // 💳 תשלומים — כרטיס המצב הכספי בראש (dv-pay), בלי מקטעי האימונים
+  function goPayments() {
+    goDetail('workouts', null, true);
+    scopeWorkouts([]);
+    setNav('profile', 'pay');
+  }
+
+  // 📸 תמונות — המקטע הרביעי של "התקדמות"
+  function goPhotos() {
+    goDetail('workouts', null, true);
+    scopeWorkouts(['progress-photos-section']);
+    setNav('progress', 'photos');
   }
 
   /* ══ 🩸 בדיקות דם ══
@@ -5291,12 +5379,13 @@
   }
 
   function goBlood() {
-    goDetail('workouts');
+    goDetail('workouts', null, true);
     scopeWorkouts(['blood-section']);
     renderBloodSection();
     if (!_blood.loaded) loadBloodTests();
     else if (!_bloodPanel) loadBloodPanel();   // הטעינה הקודמת של הרשימה נכשלה
     window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('profile', 'blood');
   }
 
   /* בקשה שעוד מחכה לקבצים — הכי קרובה בתאריך קודם */
@@ -5628,7 +5717,7 @@
     if (debtEl) {
       if (clientDebtBalance > 0) {
         debtEl.style.display = 'block';
-        debtEl.innerHTML = `<div onclick="goDetail('workouts','debt-card-client')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;background:linear-gradient(135deg,rgba(248,113,113,0.14),rgba(248,113,113,0.04));border:1px solid rgba(248,113,113,0.4);border-radius:16px;padding:12px 16px;">
+        debtEl.innerHTML = `<div onclick="goPayments()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;background:linear-gradient(135deg,rgba(248,113,113,0.14),rgba(248,113,113,0.04));border:1px solid rgba(248,113,113,0.4);border-radius:16px;padding:12px 16px;">
           <div><div style="font-size:0.72rem;color:#fca5a5;">💳 יתרת חוב פתוחה</div><div style="font-size:1.25rem;font-weight:900;color:#f87171;margin-top:2px;">${clientDebtBalance.toLocaleString('he-IL')} ₪</div></div>
           <span style="background:rgba(248,113,113,0.2);color:#fca5a5;border-radius:10px;padding:9px 12px;font-size:0.78rem;font-weight:800;white-space:nowrap;">פרטים ותשלום ←</span></div>`;
       } else { debtEl.style.display = 'none'; debtEl.innerHTML = ''; }
@@ -5642,7 +5731,7 @@
         ['openGuide()', '📖 איך זה עובד'],
         ["goDetail('measurements')", '📏 מדידות'],
         ["goDetail('history')", '📊 היסטוריה'],
-        ["goDetail('workouts','debt-card-client')", '💳 תשלומים'],
+        ["goPayments()", '💳 תשלומים'],
       ];
       if (_coachReferralEnabled) shortcuts.push(["goDetail('workouts','referral-card')", '🎁 חבר מביא חבר']);
       extraEl.innerHTML = shortcuts.map(([fn, l]) =>
@@ -5731,10 +5820,12 @@
     renderLauncher();
     if (typeof renderStudioClient === 'function') renderStudioClient();
   }
+  /* 🔄 "הליווי שלי": הטיימר וכרטיס החבילה בראש (dv-coaching), ומתחתם רק מקטע החידוש */
   function renewFromHome() {
-    goDetail('workouts');   // renewal-section lives inside the workouts tab
+    goDetail('workouts', null, true);   // renewal-section lives inside the workouts tab
+    scopeWorkouts(['renewal-section']);
     if (clientData?.coach_email) showRenewal(clientData.coach_email);
-    setTimeout(() => document.getElementById('renewal-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 220);
+    setNav('profile', 'coaching');
   }
 
   /* ── HISTORY ── */
@@ -7830,7 +7921,7 @@ ${foodList || 'אין פריטים'}
         <div class="lock-icon">🔒</div>
         <div class="lock-title">תוכנית נעולה</div>
         <div class="lock-sub">חדש את המנוי כדי לגשת לתוכנית האימונים</div>
-        <button class="btn-lock-renew" onclick="document.getElementById('renewal-section')?.scrollIntoView({behavior:'smooth',block:'start'})">🔄 לחידוש הליווי</button>`;
+        <button class="btn-lock-renew" onclick="renewFromHome()">🔄 לחידוש הליווי</button>`;
       trainingSec.appendChild(ol);
     }
     // נעל כרטיסיית תזונה. המנעול הקטן על הכפתור מצויר ב-CSS (.locked::after)
@@ -9383,6 +9474,7 @@ ${foodList || 'אין פריטים'}
     goCommunity();
     const s = document.getElementById('checkin-section');
     if (s) setTimeout(() => s.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    setNav('profile', 'checkin');   // "חזרה" נשאר למסך שממנו נכנסו לקהילה (AppNav.step)
   }
 
   /* טלפון המאמן לשליחה בוואטסאפ, בפורמט בינלאומי. בלי מספר — וואטסאפ
