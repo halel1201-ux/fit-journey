@@ -129,10 +129,20 @@ test('מסך הפרופיל: השורות, הכפתורים שירדו מהסר�
   assert.ok(prof.includes('id="prof-notif-toggle" onchange="onNotifToggle(this)"'));
   /* הסרגל העליון: בלי הכפתורים שעברו, עם יציאה שמוסתרת אחרי טעינה מוצלחת */
   const nav = html.slice(at('<nav style="z-index:51;">'), at('</nav>'));
-  for (const s of ['btn-admin-link', 'btn-coach-link', 'forceAppUpdate()', 'coach-sw']) assert.ok(!nav.includes(s), s + ' still in the top nav');
+  for (const s of ['btn-admin-link', 'btn-coach-link', 'coach-switch', 'forceAppUpdate()']) assert.ok(!nav.includes(s), s + ' still in the top nav');
   assert.ok(nav.includes('<button class="btn-logout" id="nav-logout" onclick="logout()">יציאה</button>'));
   assert.equal(count('id="nav-logout"'), 1);
   assert.equal(count('body.fj-app #nav-logout{display:none;}'), 1);
+  /* מצב מאמן ופאנל ניהול גם למעלה, רק לפני body.fj-app (ממתין לאישור, תקלת טעינה): אותו קישור, אותו מתג, אותן מילים */
+  assert.ok(nav.includes('<a id="nav-admin-link" class="nav-pre" href="admin.html">פאנל ניהול</a>'));
+  assert.ok(nav.includes('<label id="nav-coach-link" class="nav-pre">'));
+  assert.ok(nav.includes('<span>מצב מאמן</span>'));
+  assert.ok(nav.includes(`<input type="checkbox" onchange="if(this.checked){window.location.href='coach.html';}">`));
+  assert.ok(prof.includes(`<input type="checkbox" id="coach-switch" onchange="if(this.checked){window.location.href='coach.html';}">`));
+  for (const id of ['nav-admin-link', 'nav-coach-link']) assert.equal(count(`id="${id}"`), 1, id);
+  assert.equal(count('body.fj-app .nav-pre{display:none!important;}'), 1);
+  assert.equal(count("document.getElementById('nav-admin-link').style.display = 'inline-flex';"), 1);
+  assert.equal(count("document.getElementById('nav-coach-link').style.display = 'inline-flex';"), 1);
   assert.equal(count("document.body.classList.add('fj-app')"), 1);
   assert.equal(count('id="nav-dot-profile"'), 1);
   /* הקוד של ממתין לאישור, תקלת טעינה והטעינה הרגילה עדיין כותב אליו */

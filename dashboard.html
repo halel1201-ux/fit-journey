@@ -79,6 +79,11 @@
     .btn-logout:hover { background: rgba(var(--orange-rgb,255,107,0),0.1); }
     /* אחרי טעינה מוצלחת היציאה בפרופיל (renderProfile) */
     body.fj-app #nav-logout{display:none;}
+    /* מצב מאמן ופאנל ניהול בסרגל העליון, רק לפני שהאפליקציה נטענה. init נותן להם display; אחר כך הם שורות בפרופיל */
+    .nav-pre{display:none; align-items:center; gap:8px; white-space:nowrap; text-decoration:none; cursor:pointer; user-select:none; font:700 0.85rem 'Heebo',sans-serif;}
+    #nav-coach-link{color:var(--orange);}
+    #nav-admin-link{padding:7px 14px; border-radius:6px; background:var(--orange); color:var(--on-brand);}
+    body.fj-app .nav-pre{display:none!important;}
 
     /* LAYOUT */
     .container { max-width: 900px; margin: 0 auto; padding: 36px 20px calc(var(--fjbar-clear) + 12px); }
@@ -655,6 +660,8 @@
       nav { padding: 0 12px; height: 54px; }
       .nav-hf { font-size: 1.1rem; }
       .btn-logout { padding: 6px 10px; font-size: 0.75rem; }
+      .nav-pre { font-size: 0.75rem; }
+      #nav-admin-link { padding: 6px 9px; }
       .container { padding: 18px 12px calc(var(--fjbar-clear) + 12px); }
       .timer-card { padding: 20px 16px; }
       .sec-title { font-size: 1.05rem; }
@@ -934,6 +941,13 @@
   <div class="nav-end">
     <!-- יציאה למעלה רק עד שהאפליקציה נטענה: בממתין לאישור ובתקלת טעינה אין סרגל ואין פרופיל.
          אחרי טעינה מוצלחת (body.fj-app) היציאה בפרופיל, עם מצב מאמן, פאנל ניהול ועדכון -->
+    <!-- מצב מאמן ופאנל ניהול באותו מצב: בממתין לאישור ובתקלת טעינה הם כאן, כמו שהיו, כדי שמאמן בלי שורת מתאמן
+         לא ייתקע. init מציג אותם באותם תנאים כמו את השורות בפרופיל, ואחרי טעינה מוצלחת הם יורדים (.nav-pre) -->
+    <a id="nav-admin-link" class="nav-pre" href="admin.html">פאנל ניהול</a>
+    <label id="nav-coach-link" class="nav-pre">
+      <span>מצב מאמן</span>
+      <span class="coach-sw"><input type="checkbox" onchange="if(this.checked){window.location.href='coach.html';}"><span class="coach-sl"></span></span>
+    </label>
     <button class="btn-logout" id="nav-logout" onclick="logout()">יציאה</button>
     <!-- הצ'אט: אותם ids כמו הבועה הצפה שהייתה כאן, כך ש-showFab ו-updateFabBadge לא השתנו -->
     <button type="button" class="chat-fab" id="chat-fab" onclick="openChat('private')" aria-label="צ'אט עם המאמן">
@@ -2179,6 +2193,7 @@
 
     if (email === 'halel1201@gmail.com') {
       document.getElementById('btn-admin-link').style.display = 'flex';   // שורה בפרופיל
+      document.getElementById('nav-admin-link').style.display = 'inline-flex';   // בסרגל העליון, עד שהאפליקציה נטענת
     }
 
     /* These two do not depend on each other — running them in sequence cost a
@@ -2223,6 +2238,8 @@
        שהוא גם מתאמן היה תקוע במסך האישי בלי דרך להגיע לפאנל. */
     if (coachRow) {
       document.getElementById('btn-coach-link').style.display = 'flex';   // שורה בפרופיל
+      /* ובסרגל העליון: מאמן בלי שורת מתאמן נוחת על "ממתין לאישור", ושם אין פרופיל */
+      document.getElementById('nav-coach-link').style.display = 'inline-flex';
     }
     clientData = client;
     /* 🎥 הדף "איך לצלם" לוקח מכאן את שם התרגיל ואת המין. המין מגיע
