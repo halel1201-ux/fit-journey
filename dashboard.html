@@ -980,7 +980,7 @@
     <!-- 🔔 "מחכה לך": כל תזכורת מופיעה רק כשיש לה סיבה -->
     <div id="hl-alerts">
       <!-- הצהרת בריאות — באנר אם טרם נחתמה -->
-      <div id="health-decl-banner" style="display:none;margin-bottom:16px;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.12),rgba(255,215,0,0.06));border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:14px;padding:14px 16px;">
+      <div id="health-decl-banner" style="display:none;margin-bottom:12px;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.12),rgba(255,215,0,0.06));border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:14px;padding:14px 16px;">
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
           <div style="font-size:1.6rem;">📝</div>
           <div style="flex:1;min-width:180px;">
@@ -1031,11 +1031,11 @@
     <div id="hl-weigh" style="margin-bottom:12px;"></div>
     <div id="hl-cardio" style="display:none;margin-bottom:12px;"></div>
     <div class="fjh-g2">
-      <div id="hl-streak" class="fjh-card fjh-tile">
+      <button type="button" id="hl-streak" class="fjh-card fjh-tile" onclick="goDetail('history')">
         <span class="fjh-top"><span class="fjh-t">רצף אימונים</span><span class="fjh-ic" style="color:#FFD700;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c3.600 0 6-2.500 6-6 0-3.500-2.500-5-3.500-8-2 1-3 3-3 5-1.200-.6-1.800-1.700-2-3-1.600 1.500-3.500 3.600-3.500 6 0 3.500 2.400 6 6 6z"/></svg></span></span>
         <span class="fjh-big sm" data-v>—</span>
         <span class="fjh-sub" data-s></span>
-      </div>
+      </button>
       <button type="button" id="hl-community" class="fjh-card fjh-tile" onclick="goCommunity()">
         <span class="fjh-top"><span class="fjh-t" data-t>קהילה</span><span class="fjh-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.500" r="3.200"/><path d="M2.500 20c0-3.300 2.900-5.300 6.500-5.300s6.500 2 6.500 5.300"/><path d="M16 5.600a3.200 3.200 0 0 1 0 5.800M18.500 15.300c1.900.7 3 2.200 3 4.700"/></svg></span></span>
         <span class="fjh-big sm" data-v>הפיד שלנו</span>
@@ -5745,6 +5745,8 @@
      (הבדיקה של הקפאת המאמן מציירת את הבית לפני שהם נטענו) */
   let _homeReady = false;
   const fjhPut = (root, k, v) => { const e = root && root.querySelector('[data-' + k + ']'); if (e) e.textContent = v; };
+  /* צורת יחיד: "יום אחד" ולא "1 ימים". מ-2 ומעלה: המספר והרבים */
+  const fjhCount = (n, one, many) => n === 1 ? one : `${n} ${many}`;
 
   function renderLauncher() {
     // steps
@@ -5758,7 +5760,7 @@
     const streakEl = document.getElementById('hl-streak');
     if (streakEl && _homeReady) {
       const n = workoutStreak();
-      fjhPut(streakEl, 'v', n > 0 ? `${n} ימים` : 'אין רצף');
+      fjhPut(streakEl, 'v', n > 0 ? fjhCount(n, 'יום אחד', 'ימים') : 'אין רצף');
       fjhPut(streakEl, 's', n > 0 ? 'ממשיכים גם מחר' : '');
     }
     // 🌐 קהילה. לעצמאי אין פיד (renderCommunity), רק ההרגלים
@@ -5783,7 +5785,7 @@
       } else if (mode === 'line') {
         renew.className = 'fjh-line';
         renew.style.cssText = '';
-        renew.innerHTML = `<span>נותרו לסיום הליווי: ${days} ימים</span><button type="button" onclick="renewFromHome()">חידוש</button>`;
+        renew.innerHTML = `<span>נותרו לסיום הליווי: ${fjhCount(days, 'יום אחד', 'ימים')}</span><button type="button" onclick="renewFromHome()">חידוש</button>`;
       } else {
         renew.className = '';
         renew.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid;border-radius:16px;padding:14px 16px;';
@@ -5813,7 +5815,7 @@
           renew.style.boxShadow   = '0 4px 18px rgba(0,0,0,0.3)';
           renew.innerHTML =
             `<div><div style="font-size:0.72rem;color:var(--muted);">⏳ נותרו לסיום הליווי</div>` +
-            `<div style="margin-top:2px;"><span style="font-size:1.5rem;font-weight:900;color:${days !== null && days <= 7 ? '#f87171' : 'var(--orange)'};">${days !== null ? days : '—'}</span> <span style="color:var(--orange);font-weight:800;">ימים</span></div></div>` +
+            `<div style="margin-top:2px;"><span style="font-size:1.5rem;font-weight:900;color:${days !== null && days <= 7 ? '#f87171' : 'var(--orange)'};">${days === 1 ? 'יום אחד' : days !== null ? days : '—'}</span>${days === 1 ? '' : ' <span style="color:var(--orange);font-weight:800;">ימים</span>'}</div></div>` +
             `<button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(var(--orange-rgb,255,107,0),0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>`;
         }
       }
@@ -5855,7 +5857,7 @@
     } else {
       lbl = 'האימון הבא';
       title = esc(n.name);
-      chips = [`${n.exCount} תרגילים`, `${n.setCount} סטים`, AppNav.lastLabel(n.daysSince)].filter(Boolean);
+      chips = [fjhCount(n.exCount, 'תרגיל אחד', 'תרגילים'), fjhCount(n.setCount, 'סט אחד', 'סטים'), AppNav.lastLabel(n.daysSince)].filter(Boolean);
       btn = `<button type="button" class="fjh-btn" onclick="startWorkout(${n.di})">${FJH_PLAY}${byG('התחל אימון', 'התחילי אימון')}</button>`;
     }
     el.innerHTML = (lbl ? `<div class="fjh-lbl">${lbl}</div>` : '') + `<h2>${title}</h2>` +
