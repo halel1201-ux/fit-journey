@@ -69,7 +69,7 @@
     .btn-logout:hover { background: rgba(var(--orange-rgb,255,107,0),0.1); }
 
     /* LAYOUT */
-    .container { max-width: 900px; margin: 0 auto; padding: 36px 20px 100px; }
+    .container { max-width: 900px; margin: 0 auto; padding: 36px 20px calc(var(--fjbar-clear) + 12px); }
 
     /* HERO — ימים לליווי */
     .timer-card {
@@ -137,22 +137,40 @@
     /* TAB PAGES + BOTTOM TAB BAR */
     .tab-page { display: none; }
     .tab-page.active { display: block; }
-    .tabbar {
-      position: fixed; bottom: 0; left: 0; right: 0; z-index: 120;
-      display: flex; background: rgba(17,17,17,0.95); backdrop-filter: blur(12px);
-      border-top: 1px solid rgba(255,255,255,0.08);
-      padding: 8px 4px calc(8px + var(--sab,0px));
+    :root{
+      --fj-sab: var(--sab, env(safe-area-inset-bottom, 0px));   /* אפליקציה: --sab. אתר ו-PWA: env() */
+      --fjbar-h: 66px;
+      --fjbar-gap: max(12px, calc(var(--fj-sab) - 12px));       /* אייפון: 34-12=22. אחרת 12 */
+      --fjbar-clear: calc(var(--fjbar-h) + var(--fjbar-gap) + 16px);
+      --on-brand: #fff;                                          /* ראו 3.8 */
     }
-    .tab-btn {
-      flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
-      padding: 4px 0; color: #666; font-size: 0.65rem; font-weight: 700;
-      background: none; border: none; font-family: 'Heebo', sans-serif; cursor: pointer;
-      transition: color 0.2s;
+    .fjbar{
+      position:fixed; z-index:120; bottom:var(--fjbar-gap);
+      left:50%; transform:translateX(-50%); width:min(460px, calc(100% - 28px));
+      height:var(--fjbar-h); padding:5px; display:flex; gap:2px; border-radius:33px;   /* 5 + מסגרת 1 = 6 מהקצה: לשונית של 54 ורדיוס 27 */
+      background:rgba(24,24,27,.80);
+      -webkit-backdrop-filter:blur(22px) saturate(160%); backdrop-filter:blur(22px) saturate(160%);
+      border:1px solid rgba(255,255,255,.11);
+      box-shadow:0 14px 36px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+      transition:transform .25s ease, opacity .2s ease;
     }
-    .tab-btn .tab-ic { font-size: 1.3rem; }
-    .tab-btn.active { color: var(--orange); }
-    .tab-btn.active .tab-ic { filter: drop-shadow(0 0 6px rgba(var(--orange-rgb,255,107,0),0.6)); }
-    .tab-btn.locked { color: #444; }
+    @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){ .fjbar{background:rgba(24,24,27,.97);} }
+    .fjbar .tab-btn{
+      flex:1; min-width:0; border:0; background:none; border-radius:27px; cursor:pointer; position:relative;
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+      color:#8f939b; font:700 11px/1 'Heebo',sans-serif;
+      transition:background-color .22s, color .22s, transform .12s; -webkit-tap-highlight-color:transparent;
+    }
+    .fjbar .tab-btn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+    .fjbar .tab-btn:active{transform:scale(.94);}
+    .fjbar .tab-btn.on{background:rgba(var(--orange-rgb,255,107,0),.17); color:var(--orange); font-weight:800;}
+    .fjbar .tab-btn.on svg{stroke-width:2;}
+    .fjbar .tab-btn.locked{color:#55585e;}
+    .fjbar .tab-btn.locked::after{content:'🔒';position:absolute;top:7px;inset-inline-start:calc(50% + 7px);font-size:10px;}
+    .fjbar .tab-btn .dot{position:absolute; top:9px; inset-inline-start:calc(50% + 8px); width:9px; height:9px; border-radius:50%; background:#ef4444; border:2px solid #1b1b1e; display:none;}
+    body.kb-open .fjbar{transform:translateX(-50%) translateY(160%); opacity:0; pointer-events:none;}
+    body.kb-open #resume-workout-banner{display:none!important;}
+    @media (prefers-reduced-motion:reduce){ .fjbar, .fjbar .tab-btn{transition:none;} }
 
     /* SECTION */
     .section { margin-bottom: 36px; }
@@ -602,7 +620,7 @@
       .nav-greeting { font-size: 0.75rem; }
       .btn-logout { padding: 6px 10px; font-size: 0.75rem; }
       #btn-admin-link, #btn-coach-link { padding: 6px 9px; font-size: 0.75rem; }
-      .container { padding: 18px 12px 60px; }
+      .container { padding: 18px 12px calc(var(--fjbar-clear) + 12px); }
       .timer-card { padding: 20px 16px; }
       .sec-title { font-size: 1.05rem; }
       .nutri-table { font-size: 0.78rem; }
@@ -885,7 +903,6 @@
       <span>מצב מאמן</span>
       <span class="coach-sw"><input type="checkbox" id="coach-switch" onchange="if(this.checked){window.location.href='coach.html';}"><span class="coach-sl"></span></span>
     </label>
-    <button class="btn-logout" onclick="goHome()" title="דף הבית">🏠</button>
     <button class="btn-logout" onclick="forceAppUpdate()" title="עדכון האפליקציה">🔄</button>
     <button class="btn-logout" onclick="logout()">יציאה</button>
   </div>
@@ -937,7 +954,10 @@
     <div id="hl-debt" style="display:none;margin-top:14px;"></div>
     <div id="hl-blood" style="display:none;margin-top:14px;"></div>
     <div id="hl-extra" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;"></div>
+  </div>
 
+  <!-- 👤 מסך הפרופיל: אח של הבית ושל detail-view. בכל רגע מוצג אחד מהשלושה (setNav) -->
+  <div id="profile-screen" style="display:none;">
     <!-- ⚙️ החשבון שלי — מחיקת חשבון נדרשת ע"י App Store 5.1.1(v) -->
     <div style="margin-top:26px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.07);text-align:center;">
       <div style="font-size:0.72rem;color:#666;margin-bottom:8px;" id="acct-email">—</div>
@@ -1317,32 +1337,14 @@
   </div><!-- /detail-view -->
 </div>
 
-<!-- BOTTOM TAB BAR -->
-<div class="tabbar" id="tabbar" style="display:none;">
-  <button class="tab-btn" onclick="goHomeScreen()">
-    <span class="tab-ic">🏠</span><span>בית</span>
-  </button>
-  <button class="tab-btn active" data-tab="workouts" onclick="switchTab('workouts')">
-    <span class="tab-ic">🏋️</span><span>אימונים</span>
-  </button>
-  <button class="tab-btn" data-tab="records" onclick="switchTab('records')">
-    <span class="tab-ic">🏆</span><span>שיאים</span>
-  </button>
-  <button class="tab-btn" data-tab="nutrition" id="tab-btn-nutrition" onclick="switchTab('nutrition')">
-    <span class="tab-ic">🥗</span><span>תזונה</span>
-  </button>
-  <button class="tab-btn" data-tab="measurements" onclick="switchTab('measurements')">
-    <span class="tab-ic">📏</span><span>מדידות</span>
-  </button>
-  <button class="tab-btn" data-tab="history" onclick="switchTab('history')">
-    <span class="tab-ic">📊</span><span>היסטוריה</span>
-  </button>
-  <button class="tab-btn" onclick="goCycle()">
-    <span class="tab-ic">🔄</span><span>הסייקל שלי</span>
-  </button>
-  <button class="tab-btn" id="tab-btn-blood" onclick="goBlood()" style="display:none">
-    <span class="tab-ic">🩸</span><span>בדיקות דם</span>
-  </button>
+<!-- BOTTOM TAB BAR: סרגל צף אחד, תמיד על המסך. div ולא nav: באפליקציית iOS
+     כל nav מקבל ריפוד עליון של שורת הסטטוס, ובדף nav הוא הסרגל העליון הדביק -->
+<div class="fjbar tabbar" id="tabbar" role="navigation" aria-label="ניווט ראשי" style="display:none;">
+  <button class="tab-btn on" data-nav="home" onclick="navTo('home')" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg><span>בית</span></button>
+  <button class="tab-btn" data-nav="workouts" onclick="navTo('workouts')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg><span>אימונים</span></button>
+  <button class="tab-btn" data-nav="nutrition" onclick="navTo('nutrition')" id="tab-btn-nutrition"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v6a2.5 2.5 0 0 0 5 0V3M7.5 3v18"/><path d="M17.5 21V3c-2.2 1.6-3.5 4.6-3.5 8 0 1.6 1 2.6 3.5 2.6"/></svg><span>תזונה</span></button>
+  <button class="tab-btn" data-nav="progress" onclick="navTo('progress')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5.5-5.5 4 4L21 7"/><path d="M15 7h6v6"/></svg><span>התקדמות</span></button>
+  <button class="tab-btn" data-nav="profile" onclick="navTo('profile')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><span>פרופיל</span><i class="dot" id="nav-dot-profile"></i></button>
 </div>
 
 
@@ -2639,11 +2641,10 @@
   }
 
   function goHome() {
-    // close any overlay/session and return to the trainee home (workouts tab, top)
+    // close any overlay/session and return to the trainee home (top)
     try { document.querySelectorAll('.overlay,.chat-overlay,.ai-chat-panel,[id$="-overlay"]').forEach(o => o.classList && o.classList.remove('open')); } catch (e) {}
     document.body.style.overflow = '';
-    if (typeof switchTab === 'function') switchTab('workouts');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navTo('home');
   }
   async function logout() {
     await sb.auth.signOut();
@@ -4191,7 +4192,7 @@
     if (!doneToday && hasPlan) {
       cta.innerHTML = `<button onclick="document.getElementById('training-wrap')?.scrollIntoView({behavior:'smooth',block:'start'})" style="width:100%;padding:12px;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:12px;font-family:'Heebo';font-weight:800;font-size:0.95rem;cursor:pointer;box-shadow:0 4px 16px rgba(var(--orange-rgb,255,107,0),0.3);">▶ לאימון של היום</button>`;
     } else if (calLeft !== null && calLeft > 0) {
-      cta.innerHTML = `<button onclick="switchTab('nutrition')" style="width:100%;padding:11px;background:rgba(255,255,255,0.06);color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:12px;font-family:'Heebo';font-weight:700;font-size:0.9rem;cursor:pointer;">🍽️ מה עוד לאכול היום?</button>`;
+      cta.innerHTML = `<button onclick="navTo('nutrition')" style="width:100%;padding:11px;background:rgba(255,255,255,0.06);color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:12px;font-family:'Heebo';font-weight:700;font-size:0.9rem;cursor:pointer;">🍽️ מה עוד לאכול היום?</button>`;
     } else { cta.innerHTML = ''; }
     card.style.display = 'block';
   }
@@ -4769,6 +4770,16 @@
     }
   });
 
+  /* ⌨️ מקלדת פתוחה: הסרגל הצף ופס האימון הפעיל יורדים (body.kb-open), וחוזרים
+     כשהיא נסגרת. מתג, תיבת סימון וסרגל גרירה לא פותחים מקלדת */
+  const KB_SEL = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]), textarea, [contenteditable="true"]';
+  document.addEventListener('focusin',  e => { if (e.target.closest && e.target.closest(KB_SEL)) document.body.classList.add('kb-open'); });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.closest?.(KB_SEL)) document.body.classList.remove('kb-open'); }, 120));
+  // אנדרואיד: סגירת המקלדת בכפתור "חזרה" לא מוציאה את הפוקוס
+  window.visualViewport?.addEventListener('resize', () => {
+    if (window.visualViewport.height > window.innerHeight - 80 && !document.activeElement?.closest?.(KB_SEL)) document.body.classList.remove('kb-open');
+  });
+
   function updateRestBanner() {
     const s = workoutSession.restRemaining;
     document.getElementById('rest-countdown').textContent =
@@ -4861,7 +4872,7 @@
     const filled = saved.exercises.reduce((a, ex) => a + (ex.sets || []).filter(s => s.completed || s.weight || s.reps).length, 0);
     const b = document.createElement('div');
     b.id = 'resume-workout-banner';
-    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(78px + var(--sab,0px));z-index:2500;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.96),rgba(255,140,0,0.96));border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,0.4);display:flex;align-items:center;gap:10px;font-family:\'Heebo\',sans-serif;';
+    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:var(--fjbar-clear);z-index:2500;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.96),rgba(255,140,0,0.96));border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,0.4);display:flex;align-items:center;gap:10px;font-family:\'Heebo\',sans-serif;';
     b.innerHTML = `
       <div style="flex:1;color:#fff;">
         <div style="font-weight:900;font-size:0.92rem;">⏸ אימון פעיל: ${esc(saved.dayName || '')}</div>
@@ -5065,7 +5076,7 @@
     if (!t) {
       t = document.createElement('div');
       t.id = 'dash-toast';
-      t.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9999;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;font-family:Heebo,sans-serif;font-size:0.95rem;font-weight:700;padding:14px 20px;border-radius:10px;box-shadow:0 4px 24px rgba(var(--orange-rgb,255,107,0),0.4);opacity:0;transition:opacity 0.3s;pointer-events:none;max-width:320px;';
+      t.style.cssText = 'position:fixed;bottom:var(--fjbar-clear);right:24px;z-index:9999;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;font-family:Heebo,sans-serif;font-size:0.95rem;font-weight:700;padding:14px 20px;border-radius:10px;box-shadow:0 4px 24px rgba(var(--orange-rgb,255,107,0),0.4);opacity:0;transition:opacity 0.3s;pointer-events:none;max-width:320px;';
       document.body.appendChild(t);
     }
     t.textContent = msg;
@@ -5075,18 +5086,21 @@
   }
 
   /* ── TAB NAVIGATION ── */
+  const NUTRITION_LOCKED_MSG = '🔒 התוכן נעול — חדש את הליווי כדי לגשת לתזונה';
+  /* ליווי שהסתיים: lockExpiredContent נועל את "תזונה" בסרגל */
+  function nutritionLocked() {
+    return !!document.getElementById('tab-btn-nutrition')?.classList.contains('locked');
+  }
+
   function switchTab(name) {
-    const btn = document.querySelector('.tab-btn[data-tab="' + name + '"]');
-    if (btn && btn.classList.contains('locked')) {
-      showDashToast('🔒 התוכן נעול — חדש את הליווי כדי לגשת לתזונה');
+    if (name === 'nutrition' && nutritionLocked()) {
+      showDashToast(NUTRITION_LOCKED_MSG);
       return;
     }
     if (typeof clearWorkoutScope === 'function') clearWorkoutScope();
     const _cl = document.getElementById('cycle-lock'); if (_cl) _cl.style.display = 'none';
     document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.getElementById('tab-' + name)?.classList.add('active');
-    btn?.classList.add('active');
     window.scrollTo({ top: 0, behavior: 'instant' });
     if (name === 'records') openRecords();
     if (name === 'nutrition') openNutrition();
@@ -5096,15 +5110,69 @@
     }
   }
 
-  /* ── 🏠 HOME LAUNCHER (עיצוב 7) — נחיתה נקייה, ניווט לתצוגות הקיימות ── */
-  function goDetail(tab, scrollId) {
+  /* ── 🧭 הסרגל הצף: מצב אחד ושלושה מסכים ──
+     _nav היא הלשונית בסרגל, _navSub מסך המשנה או המקטע של "התקדמות",
+     ו-_navBack הלשונית שאליה "חזרה" מחזיר. ההחלטות עצמן ב-app-nav.js.
+     כל פונקציית go* מסתיימת ב-setNav, שמסמן את הכפתור ומציג מסך אחד. */
+  let _nav = 'home', _navSub = null, _navBack = null;
+  const NAV_SCREENS = { home: 'home-launcher', detail: 'detail-view', profile: 'profile-screen' };
+
+  function setNav(tab, sub) {
+    const s = AppNav.step({ nav: _nav, sub: _navSub, back: _navBack }, tab, sub);
+    _nav = s.nav; _navSub = s.sub; _navBack = s.back;
+    const v = AppNav.view(s);
+    document.querySelectorAll('#tabbar .tab-btn').forEach(b => {
+      const on = b.dataset.nav === _nav;
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    Object.keys(NAV_SCREENS).forEach(k => {
+      const el = document.getElementById(NAV_SCREENS[k]);
+      if (el) el.style.display = k === v.screen ? 'block' : 'none';
+    });
+  }
+
+  /* לחיצה על הסרגל. על הלשונית הפעילה, כשלא נמצאים במסך משנה: רק גלילה
+     לראש. מקטע של "התקדמות" אינו מסך משנה (AppNav.SEGS) */
+  function navTo(tab) {
+    if (tab === _nav && (!_navSub || AppNav.SEGS.includes(_navSub))) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (tab === 'home') goHomeScreen();
+    else if (tab === 'workouts') goWorkoutsMain();
+    else if (tab === 'nutrition') goDetail('nutrition');
+    else if (tab === 'progress') goDetail('measurements');
+    else if (tab === 'profile') goProfile();
+  }
+
+  function goWorkoutsMain() {
+    goDetail('workouts');
+  }
+
+  function goProfile() {
     const hl = document.getElementById('home-launcher'); if (hl) hl.style.display = 'none';
+    const dv = document.getElementById('detail-view'); if (dv) dv.style.display = 'none';
+    const ps = document.getElementById('profile-screen'); if (ps) ps.style.display = 'block';
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('profile');
+  }
+
+  /* ── 🏠 HOME LAUNCHER (עיצוב 7) — נחיתה נקייה, ניווט לתצוגות הקיימות ──
+     noNav: הכל חוץ מ-setNav בסוף, בשביל מסך משנה שקורא ל-setNav בעצמו,
+     כדי שהמסך שממנו הגיעו ייקלט כ"חזרה" לפני שהוא נדרס */
+  function goDetail(tab, scrollId, noNav) {
+    /* נעילה לפני כל שינוי במסך: אחרת נשארים ב-detail-view בלי לשונית */
+    if (tab === 'nutrition' && nutritionLocked()) { showDashToast(NUTRITION_LOCKED_MSG); return; }
+    const hl = document.getElementById('home-launcher'); if (hl) hl.style.display = 'none';
+    const ps = document.getElementById('profile-screen'); if (ps) ps.style.display = 'none';
     const dv = document.getElementById('detail-view'); if (dv) dv.style.display = 'block';
     const tb = document.getElementById('tabbar'); if (tb) tb.style.display = 'flex';
     clearWorkoutScope();
     if (tab) switchTab(tab);
     window.scrollTo({ top: 0, behavior: 'instant' });
     if (scrollId) setTimeout(() => document.getElementById(scrollId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 140);
+    if (!noNav) setNav(AppNav.NAV_OF[tab] || _nav, AppNav.NAV_OF[tab] === 'progress' ? tab : null);
   }
 
   /* ── Scoped views: a home shortcut opens the workouts tab showing ONLY its own
@@ -5195,9 +5263,8 @@
       res = await sb.from('blood_tests').select('*').eq('client_email', currentEmail).order('created_at', { ascending: false });
     } catch (e) { res = { error: e }; }
     _blood = { rows: res.data || [], loaded: true, missing: !!res.error };
-    /* עד שהטבלה קיימת במסד הלשונית מוסתרת, ואחר כך מופיעה לבד */
-    const tb = document.getElementById('tab-btn-blood');
-    if (tb) tb.style.display = _blood.missing ? 'none' : '';
+    /* עד שהטבלה קיימת במסד השורה בפרופיל מוסתרת, ואחר כך מופיעה לבד */
+    const row = document.getElementById('prof-row-blood'); if (row) row.style.display = _blood.missing ? 'none' : '';
     renderBloodSection();
     renderHomeBlood();
   }
@@ -5382,10 +5449,11 @@
   }
   function goHomeScreen() {
     const dv = document.getElementById('detail-view'); if (dv) dv.style.display = 'none';
-    const tb = document.getElementById('tabbar'); if (tb) tb.style.display = 'none';
+    const ps = document.getElementById('profile-screen'); if (ps) ps.style.display = 'none';
     const hl = document.getElementById('home-launcher'); if (hl) hl.style.display = 'block';
     renderLauncher();
     window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('home');
   }
   /* ══ 📖 מדריך למתאמן ══
      מסודר לפי מה שהמתאמן עושה ולא לפי מבנה המסכים: הוא מחפש
@@ -7740,13 +7808,9 @@ ${foodList || 'אין פריטים'}
         <button class="btn-lock-renew" onclick="document.getElementById('renewal-section')?.scrollIntoView({behavior:'smooth',block:'start'})">🔄 לחידוש הליווי</button>`;
       trainingSec.appendChild(ol);
     }
-    // נעל כרטיסיית תזונה
+    // נעל כרטיסיית תזונה. המנעול הקטן על הכפתור מצויר ב-CSS (.locked::after)
     const nutTabBtn = document.getElementById('tab-btn-nutrition');
-    if (nutTabBtn && !nutTabBtn.classList.contains('locked')) {
-      nutTabBtn.classList.add('locked');
-      const ic = nutTabBtn.querySelector('.tab-ic');
-      if (ic) ic.textContent = '🔒';
-    }
+    if (nutTabBtn) nutTabBtn.classList.add('locked');
   }
 
   /* ── PERIOD TRACKING ── */

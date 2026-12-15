@@ -22,3 +22,28 @@ test('עטיפת המגדר: clientIsFemale ו-byG מוגדרות פעם אחת'
   assert.equal(matches(/function clientIsFemale\(\)/), 1);
   assert.equal(matches(/function byG\(m, f\)/), 1);
 });
+
+test('הסרגל הצף: div עם role ולא nav, חמש לשוניות בסדר הנכון', () => {
+  /* nav מקבל באפליקציית iOS ריפוד עליון של שורת הסטטוס, ובדף הוא הסרגל העליון הדביק */
+  assert.equal(matches(/<div class="fjbar tabbar" id="tabbar" role="navigation" aria-label="ניווט ראשי" style="display:none;">/), 1);
+  assert.deepEqual([...html.matchAll(/data-nav="(\w+)"/g)].map(m => m[1]), ['home', 'workouts', 'nutrition', 'progress', 'profile']);
+  assert.equal(count('id="tab-btn-nutrition"'), 1);
+  assert.equal(count('tab-btn-blood'), 0);
+  assert.equal(count('data-tab='), 0);
+});
+
+test('השוליים הבטוחים בתחתית: env עם ברירת מחדל בלבד, ש-sync-web.js לא מחליף', () => {
+  assert.equal(count('env(safe-area-inset-bottom, 0px)'), 1);
+  assert.equal(count('env(safe-area-inset-bottom)'), 0);
+});
+
+test('מסך הפרופיל מחזיק את "החשבון שלי", וכפתור הבית העליון ירד', () => {
+  assert.equal(count('id="profile-screen"'), 1);
+  assert.equal(count('id="acct-email"'), 1);
+  assert.equal(count('onclick="goHome()"'), 0);
+});
+
+test('אין כתום קשיח חדש (#FF6B00, #FF8C00, 255,140,0)', () => {
+  /* ב-e166b65 יש 58. רכיבים חדשים משתמשים רק ב-var(--orange) וב-rgba(var(--orange-rgb),α) */
+  assert.ok((html.match(/#FF6B00|#FF8C00|255,140,0/gi) || []).length <= 58);
+});
