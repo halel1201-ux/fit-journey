@@ -18,13 +18,15 @@
   /* החלקים שעוברים מלשונית האימונים לפרופיל ולמסכי המשנה שלו */
   const MOVED_OUT = Object.freeze(['habits-card', 'community-card', 'referral-card', 'progress-photos-section', 'cycle-section', 'cycle-history-section', 'blood-section', 'checkin-section', 'renewal-section']);
 
-  const isRealSub = sub => sub != null && SEGS.indexOf(sub) < 0;
+  /* תת-מסך חסר או ריק → null */
+  const subOf = sub => (sub == null || sub === '' ? null : sub);
+  const isRealSub = sub => subOf(sub) !== null && SEGS.indexOf(sub) < 0;
 
   /* מעבר: החזרה נשמרת למקום שממנו נכנסו למסך המשנה הראשון, גם כשעוברים
      ממסך משנה אחד לאחר */
   function step(state, tab, sub) {
     const old = state || {};
-    const next = sub == null ? null : sub;
+    const next = subOf(sub);
     const back = !isRealSub(next) ? null : isRealSub(old.sub) ? old.back : old.nav;
     return { nav: tab, sub: next, back: back == null ? null : back };
   }
@@ -33,7 +35,7 @@
      'coaching' ו-'pay' = הכרטיסים של הליווי והתשלומים */
   function view(state) {
     const nav = state && state.nav;
-    const sub = state && state.sub != null ? state.sub : null;
+    const sub = subOf(state && state.sub);
     let head = 'none';
     if ((nav === 'workouts' || nav === 'nutrition') && !sub) head = 'root';
     else if (nav === 'profile' && sub === 'coaching') head = 'coaching';
@@ -83,7 +85,8 @@
     const list = (Array.isArray(logs) ? logs : []).filter(l => l && l.log_date);
     let latest = null;
     list.forEach(l => { if (!latest || l.log_date > latest.log_date) latest = l; });
-    let since = latest ? Math.round(dayNum(today) - dayNum(latest.log_date)) : null;
+    /* רישום בתאריך אחרי היום (שעון מכשיר שגוי) נחשב להיום, לא למספר שלילי */
+    let since = latest ? Math.max(0, Math.round(dayNum(today) - dayNum(latest.log_date))) : null;
     if (!Number.isFinite(since)) since = null;
     if (!days.length) return { state: 'none', di: null, name: '', exCount: 0, setCount: 0, daysSince: since };
 
@@ -118,8 +121,9 @@
 
   function lastLabel(daysSince) {
     if (daysSince == null) return '';
-    if (daysSince === 0) return 'אחרון: היום';
+    if (daysSince <= 0) return 'אחרון: היום';
     if (daysSince === 1) return 'אחרון: אתמול';
+    if (daysSince === 2) return 'אחרון: לפני יומיים';
     return 'אחרון: לפני ' + daysSince + ' ימים';
   }
 

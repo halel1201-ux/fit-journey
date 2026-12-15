@@ -42,6 +42,14 @@ test('step: מאיפה חוזרים', () => {
   assert.deepEqual(J(A.step(s('profile', 'blood', 'home'), 'workouts')), { nav: 'workouts', sub: null, back: null });
 });
 
+test('תת-מסך ריק נחשב כאין', () => {
+  assert.deepEqual(J(A.step(s('home'), 'profile', '')), { nav: 'profile', sub: null, back: null });
+  assert.equal(A.step(s('profile', ''), 'profile', 'blood').back, 'profile');
+  const v = A.view({ nav: 'profile', sub: '' });
+  assert.equal(v.screen, 'profile'); assert.equal(v.back, false);
+  assert.equal(A.view({ nav: 'workouts', sub: '' }).wkRoot, true);
+});
+
 test('view: איזה מסך, איזו כותרת, מתג וחזרה', () => {
   const v = st => J(A.view(st));
   assert.deepEqual(v(s('home')), { screen: 'home', head: 'none', seg: false, segOn: 'measurements', back: false, wkRoot: false });
@@ -103,7 +111,19 @@ test('nextWorkout: הושלם היום, אימון פעיל, אין תוכנית
   assert.equal(A.nextWorkout(plan, [log('A', 0)], T, null).state, 'done');
   const a = A.nextWorkout(plan, [log('A', 0)], T, { dayName: 'B', exercises: [{}] });
   assert.equal(a.state, 'active'); assert.equal(a.name, 'B');
+  // ב-'done' וב-'active' השדות מתארים את היום הבא בתוכנית; ב-'active' רק השם מהאימון השמור
+  assert.deepEqual(J(A.nextWorkout(plan, [log('A', 0)], T, null)), { state: 'done', di: 1, name: 'B', exCount: 1, setCount: 4, daysSince: 0 });
+  assert.deepEqual(J(A.nextWorkout(plan, [log('A', 0)], T, { dayName: 'C', exercises: [{}] })), { state: 'active', di: 1, name: 'C', exCount: 1, setCount: 4, daysSince: 0 });
   assert.deepEqual(J(A.nextWorkout([], [], T, null)), { state: 'none', di: null, name: '', exCount: 0, setCount: 0, daysSince: null });
+});
+
+test('nextWorkout: תיקו בתאריך ורישום מהעתיד', () => {
+  // אותו תאריך: הרישום הראשון ברשימה (החדש ביותר, כמו workoutLogs) קובע
+  assert.equal(A.nextWorkout(plan, [log('A', -1), log('B', -1)], T, null).di, 1);
+  assert.equal(A.nextWorkout(plan, [log('B', -1), log('A', -1)], T, null).di, 2);
+  // רישום בתאריך אחרי היום (שעון מכשיר שגוי): 0 ימים, לא מספר שלילי
+  const f = A.nextWorkout(plan, [log('A', 2)], T, null);
+  assert.equal(f.daysSince, 0); assert.equal(f.state, 'next'); assert.equal(f.di, 1);
 });
 
 test('renewMode', () => {
@@ -131,7 +151,10 @@ test('lastLabel', () => {
   assert.equal(A.lastLabel(null), '');
   assert.equal(A.lastLabel(0), 'אחרון: היום');
   assert.equal(A.lastLabel(1), 'אחרון: אתמול');
+  assert.equal(A.lastLabel(2), 'אחרון: לפני יומיים');
+  assert.equal(A.lastLabel(3), 'אחרון: לפני 3 ימים');
   assert.equal(A.lastLabel(4), 'אחרון: לפני 4 ימים');
+  assert.equal(A.lastLabel(-1), 'אחרון: היום');
 });
 
 test('profileDot', () => {

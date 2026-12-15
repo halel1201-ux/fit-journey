@@ -1957,8 +1957,8 @@
       document.getElementById('btn-coach-link').style.display = 'inline-flex';
     }
     clientData = client;
-    /* 🎥 הדף "איך לצלם" לוקח מכאן את שם התרגיל ואת המין. clientIsFemale
-       עוד לא בענף הראשי; כשיגיע, הוא זה שיקבע */
+    /* 🎥 הדף "איך לצלם" לוקח מכאן את שם התרגיל ואת המין. המין מגיע
+       מ-clientIsFemale, העטיפה הזמנית שליד todayStr */
     if (window.FilmGuide) FilmGuide.ctx = {
       exName: ei => workoutSession?.exercises?.[ei]?.name || '',
       female: () => (typeof clientIsFemale === 'function' ? clientIsFemale() : FilmGuide.isFemale(clientData && clientData.gender)),
