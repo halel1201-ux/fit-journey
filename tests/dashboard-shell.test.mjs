@@ -200,3 +200,11 @@ test('הודעות שלא נקראו: הסימון נשמר במכשיר לכל 
   assert.ok(html.includes('const unreadPrv = chatMessages.filter(m => m.sender_email !== currentEmail && new Date(m.created_at).getTime() > _lastPrivateSeen).length;'));
   assert.ok(html.includes('const unreadGrp = groupMessages.filter(m => m.sender_email !== currentEmail && new Date(m.created_at).getTime() > _lastGroupSeen).length;'));
 });
+
+test('כרטיס החוב: רק ה-classes של dv-head קובעים אם הוא מוסתר במסך, בלי תמונת מצב של goTrainingPlan', () => {
+  for (const fn of ['function goTrainingPlan(', 'function clearWorkoutScope(']) {
+    const at = html.indexOf(fn), body = html.slice(at, html.indexOf('\n  }\n', at));
+    assert.ok(at > 0, fn);
+    assert.ok(!body.includes('debt-card-client'), fn + ' touches the debt card');
+  }
+});

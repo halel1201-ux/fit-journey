@@ -5645,8 +5645,6 @@
       const el = document.getElementById(id);
       if (el && el.dataset.prevDisplay !== undefined) { el.style.display = el.dataset.prevDisplay; delete el.dataset.prevDisplay; }
     });
-    const dc = document.getElementById('debt-card-client');
-    if (dc && dc.dataset.prevDisplay !== undefined) { dc.style.display = dc.dataset.prevDisplay; delete dc.dataset.prevDisplay; }
   }
 
   function scopeWorkouts(keepIds) {
@@ -5669,12 +5667,11 @@
     hideIds.forEach(id => document.getElementById(id)?.classList.add('fj-out'));
   }
 
-  // 🏋️ תוכנית שלי — the plan, the renewal countdown and the money status only
+  // 🏋️ תוכנית שלי — the plan and the renewal countdown. The money card is not touched here:
+  // the dv-* classes of setNav own it (a snapshot taken before loadDebtCard hid it for the session)
   function goTrainingPlan() {
     goDetail('workouts', null, true);
     scopeWorkouts(['plan-training-section','renewal-section']);
-    const dc = document.getElementById('debt-card-client');
-    if (dc) { if (dc.dataset.prevDisplay === undefined) dc.dataset.prevDisplay = dc.style.display || ''; }
     window.scrollTo({ top: 0, behavior: 'instant' });
     setNav('workouts', 'plan');
   }
