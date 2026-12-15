@@ -79,3 +79,37 @@ test('חלונות שנפתחים כשהסרגל מוצג יושבים מחוץ 
     assert.ok(html.indexOf(`id="${id}"`) > mainEnd, `${id} is inside #main`);
   }
 });
+
+test('הבית החדש: ה-ids של ה-renderers פעם אחת, והחדשים פעם אחת', () => {
+  /* ids שה-renderers הקיימים כותבים אליהם */
+  for (const id of ['hl-renew', 'hl-steps-fill', 'hl-steps-num', 'hl-checkin-due', 'hl-meetings', 'hl-weigh', 'hl-cardio', 'guide-modal',
+    'hl-debt', 'hl-blood', 'health-decl-banner', 'notif-banner', 'notif-toggle', 'today-card']) assert.equal(count(`id="${id}"`), 1, id);
+  for (const id of ['hl-fl-slot', 'hl-alerts', 'hl-next', 'hl-kcal', 'hl-steps', 'hl-streak', 'hl-community', 'hl-renew-top', 'hl-renew-bottom'])
+    assert.equal(count(`id="${id}"`), 1, id);
+});
+
+test('הבית החדש: הצהרת הבריאות וההתראות בבית, בסדר של המסך', () => {
+  const at = id => html.indexOf(`id="${id}"`);
+  const chain = ['home-launcher', 'health-decl-banner', 'notif-banner', 'hl-next', 'detail-view'].map(at);
+  assert.ok(chain.every(i => i > 0), JSON.stringify(chain));
+  assert.deepEqual(chain, [...chain].sort((a, b) => a - b));
+  /* כל הבית, מלמעלה למטה. #guide-modal יושב מחוץ ל-#main (חלון מעל הסרגל) ולכן לא ברשימה */
+  const order = ['home-launcher', 'hl-fl-slot', 'hl-alerts', 'health-decl-banner', 'hl-checkin-due', 'hl-blood', 'hl-debt', 'hl-meetings', 'hl-renew-top',
+    'notif-banner', 'hl-next', 'hl-kcal', 'hl-steps', 'hl-weigh', 'hl-cardio', 'hl-streak', 'hl-community', 'hl-renew-bottom', 'profile-screen'].map(at);
+  assert.ok(order.every(i => i > 0), JSON.stringify(order));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
+test('הבית החדש: בלי הכפתורים והאריחים הישנים, והצהרת הבריאות יצאה מ-WORKOUT_SECTIONS', () => {
+  assert.equal(count('class="hl-book'), 0);
+  assert.equal(count('class="hl-tile"'), 0);
+  assert.equal(count('id="hl-extra"'), 0);
+  assert.ok(!/WORKOUT_SECTIONS = \[[^\]]*health-decl-banner/.test(html));
+});
+
+test('צבע המותג: --on-brand ו---fj-ink נקבעים ב-applyBranding, והטקסט הפעיל בסרגל ובבורר לפי --fj-ink', () => {
+  assert.equal(count("root.style.setProperty('--on-brand', AppNav.onBrand(b.brand_color))"), 1);
+  assert.equal(count("root.style.setProperty('--fj-ink'"), 1);
+  assert.ok(/\.fjbar \.tab-btn\.on\{[^}]*color:var\(--fj-ink, var\(--orange\)\)/.test(html));
+  assert.ok(/\.fj-seg \.on\{[^}]*color:var\(--fj-ink, var\(--orange\)\)/.test(html));
+});
