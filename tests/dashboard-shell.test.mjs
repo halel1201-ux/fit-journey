@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
+// עותק עבודה בווינדוס (autocrlf) הוא CRLF, והקובץ שנשמר ב-git הוא LF
+const read = p => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const html = read('../dashboard.html');
 const sw = read('../sw.js');
 const count = s => html.split(s).length - 1;
