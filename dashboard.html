@@ -55,12 +55,22 @@
       background: rgba(9,9,9,0.92); backdrop-filter: blur(14px);
       border-bottom: 1px solid rgba(var(--orange-rgb,255,107,0),0.15);
       padding: 0 24px; height: 62px;
-      display: flex; align-items: center; justify-content: space-between;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
     }
-    .nav-brand { display: flex; align-items: center; gap: 10px; }
-    .nav-hf { font-size: 1.4rem; font-weight: 900; background: linear-gradient(135deg, var(--orange),var(--orange-light,var(--gold))); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-    .nav-greeting { font-size: 0.9rem; color: var(--muted); }
-    .nav-greeting span { color: var(--white); font-weight: 700; }
+    .nav-brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+    .nav-hf { font-size: 1.4rem; font-weight: 900; background: linear-gradient(135deg, var(--orange),var(--orange-light,var(--gold))); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; flex: none; }
+    /* "שלום, שם" ירד: כותרת המסך במקומו. #client-name נשאר, כי הקוד של ממתין לאישור ותקלת טעינה כותב אליו */
+    .nav-greeting { display: none; }
+    /* כותרת המסך (setNav): בבית שורת ברכה קטנה והשם הפרטי, בשאר הלשוניות שם הלשונית.
+       שורה אחת עם שלוש נקודות, כדי ששם ארוך לא ידחוף את כפתור הצ'אט מחוץ למסך.
+       בממתין לאישור ובתקלת טעינה אין setNav, והכותרת נשארת ריקה */
+    .nav-title { margin: 0; min-width: 0; flex: 0 1 auto; font: inherit; color: var(--white); }
+    .nav-title span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .nav-title-hi { font-size: 13px; font-weight: 500; line-height: 1.1; color: var(--muted); }
+    .nav-title-hi:empty { display: none; }
+    .nav-title-main { font-size: 30px; font-weight: 900; line-height: 1.1; }
+    .nav-title.is-home .nav-title-main { font-size: 24px; line-height: 1.15; }
+    .nav-end { display: flex; gap: 8px; align-items: center; flex: none; }
     .btn-logout {
       padding: 7px 18px; background: transparent; border: 1px solid rgba(var(--orange-rgb,255,107,0),0.4);
       border-radius: 6px; color: var(--orange); font-family: 'Heebo', sans-serif;
@@ -644,7 +654,6 @@
     @media (max-width: 600px) {
       nav { padding: 0 12px; height: 54px; }
       .nav-hf { font-size: 1.1rem; }
-      .nav-greeting { font-size: 0.75rem; }
       .btn-logout { padding: 6px 10px; font-size: 0.75rem; }
       .container { padding: 18px 12px calc(var(--fjbar-clear) + 12px); }
       .timer-card { padding: 20px 16px; }
@@ -839,16 +848,19 @@
   .chat-msg.me   .chat-bubble { background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00)); color:#fff; border-radius:12px 12px 4px 12px; }
   .chat-msg.them .chat-bubble { background:#1e1e1e; border:1px solid rgba(255,255,255,0.08); border-radius:12px 12px 12px 4px; }
   .chat-meta { font-size:0.62rem; color:#555; margin-top:3px; }
-  /* ── CHAT FAB ── */
+  /* ── CHAT FAB ──
+     כפתור קבוע בסרגל העליון (לא בועה צפה). מוסתר עד ש-showFab מציג אותו,
+     ולכן אינו מופיע בממתין לאישור ובתקלת טעינה. המספר: updateFabBadge */
   .chat-fab {
-    position:fixed; bottom:calc(84px + var(--sab,0px)); left:20px; z-index:200;
-    width:54px; height:54px; border-radius:50%; border:none; cursor:pointer;
-    background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));
-    display:none; align-items:center; justify-content:center; font-size:1.3rem;
-    box-shadow:0 4px 24px rgba(var(--orange-rgb,255,107,0),0.5);
-    transition:transform 0.2s,box-shadow 0.2s;
+    position:relative; flex:none; padding:0;
+    width:44px; height:44px; border-radius:50%; cursor:pointer;
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); color:#fff;
+    display:none; align-items:center; justify-content:center;
+    transition:transform .12s, background-color .2s; -webkit-tap-highlight-color:transparent;
   }
-  .chat-fab:hover { transform:scale(1.08); box-shadow:0 6px 32px rgba(var(--orange-rgb,255,107,0),0.6); }
+  .chat-fab svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  @media (hover:hover) { .chat-fab:hover { background:rgba(255,255,255,.1); } }
+  .chat-fab:active { transform:scale(.94); }
   .chat-fab-badge {
     position:absolute; top:-3px; right:-3px;
     min-width:19px; height:19px; padding:0 4px;
@@ -860,7 +872,10 @@
   @keyframes cardioBeat { 0%,100% { transform:scale(1); } 14% { transform:scale(1.07); } 28% { transform:scale(1); } 42% { transform:scale(1.05); } }
   .cardio-beat { animation:cardioBeat 1.1s ease-in-out infinite; transform-origin:center; }
   @media (prefers-reduced-motion: reduce) { .cardio-beat { animation:none; } }
-  .chat-overlay { position:fixed; inset:0; z-index:310; background-color:var(--black); background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 80'%3E%3Ctext x='65' y='65' text-anchor='middle' font-family='Arial Black%2Csans-serif' font-weight='900' font-size='68' fill='%23FF6B00' opacity='0.08'%3EFJ%3C/text%3E%3C/svg%3E"); background-attachment:fixed; background-position:center center; background-repeat:no-repeat; background-size:140px; display:none; flex-direction:column; }
+  /* z 3300: מעל החלונות שיושבים מחוץ ל-#main (פרטים 900, דיווח תשלום 3000, "איך זה עובד" 3200, אפשרויות ארוחה 320),
+     כדי שלחיצה על התראת הודעה תפתח את הצ'אט מעליהם, והחלון מחכה מתחתיו כשסוגרים. מתחת למה שנפתח מתוך הצ'אט
+     (ליגה 9997) ולהודעות הקופצות (9999). מחיקת החשבון (9999) נשארת מעליו: אישור הרסני נסגר רק בידי המתאמן */
+  .chat-overlay { position:fixed; inset:0; z-index:3300; background-color:var(--black); background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 80'%3E%3Ctext x='65' y='65' text-anchor='middle' font-family='Arial Black%2Csans-serif' font-weight='900' font-size='68' fill='%23FF6B00' opacity='0.08'%3EFJ%3C/text%3E%3C/svg%3E"); background-attachment:fixed; background-position:center center; background-repeat:no-repeat; background-size:140px; display:none; flex-direction:column; }
   .chat-overlay.open { display:flex; }
   .chat-ov-hdr {
     flex-shrink:0; height:calc(58px + var(--sat,0px)); padding:var(--sat,0px) 14px 0; box-sizing:border-box;
@@ -914,11 +929,17 @@
   <div class="nav-brand">
     <div class="nav-hf" id="nav-logo">FJ</div>
     <div class="nav-greeting">שלום, <span id="client-name">—</span></div>
+    <h1 class="nav-title" id="screen-title"><span class="nav-title-hi"></span><span class="nav-title-main"></span></h1>
   </div>
-  <div style="display:flex;gap:8px;align-items:center;">
+  <div class="nav-end">
     <!-- יציאה למעלה רק עד שהאפליקציה נטענה: בממתין לאישור ובתקלת טעינה אין סרגל ואין פרופיל.
          אחרי טעינה מוצלחת (body.fj-app) היציאה בפרופיל, עם מצב מאמן, פאנל ניהול ועדכון -->
     <button class="btn-logout" id="nav-logout" onclick="logout()">יציאה</button>
+    <!-- הצ'אט: אותם ids כמו הבועה הצפה שהייתה כאן, כך ש-showFab ו-updateFabBadge לא השתנו -->
+    <button type="button" class="chat-fab" id="chat-fab" onclick="openChat('private')" aria-label="צ'אט עם המאמן">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+      <span class="chat-fab-badge" id="chat-fab-badge"></span>
+    </button>
   </div>
 </nav>
 
@@ -5430,6 +5451,16 @@
     if (v.seg) _progSeg = v.segOn;
     const back = document.getElementById('sub-back'); if (back) back.style.display = v.back ? '' : 'none';
     if (v.wkRoot) scopeWorkoutsExcept(AppNav.MOVED_OUT);
+    /* כותרת המסך בסרגל העליון. בבית: הברכה והשם הפרטי. אחרת: שם הלשונית כפי שהוא כתוב בסרגל,
+       גם במסך משנה. textContent בלבד, כי השם הוא מה שהמתאמן הקליד */
+    const title = document.getElementById('screen-title');
+    if (title) {
+      const home = _nav === 'home', g = home ? homeGreeting() : null;
+      const lbl = document.querySelector(`#tabbar .tab-btn[data-nav="${_nav}"] span`);
+      title.classList.toggle('is-home', home);
+      title.querySelector('.nav-title-hi').textContent = home && g.name ? g.greet + ',' : '';
+      title.querySelector('.nav-title-main').textContent = home ? (g.name || g.greet) : (lbl ? lbl.textContent : '');
+    }
   }
 
   /* לחיצה על הסרגל. על הלשונית הפעילה, כשלא נמצאים במסך משנה: רק גלילה
@@ -10872,12 +10903,6 @@ ${foodList || 'אין פריטים'}
         .catch(e => console.warn('SW:', e));
     }
   </script>
-
-<!-- ══ CHAT FAB ══ -->
-<button class="chat-fab" id="chat-fab" onclick="openChat('private')">
-  💬
-  <span class="chat-fab-badge" id="chat-fab-badge"></span>
-</button>
 
 <!-- ══ CHAT OVERLAY (WhatsApp style) ══ -->
 <div class="chat-overlay" id="chat-overlay">

@@ -134,6 +134,29 @@ test('מסך הפרופיל: השורות, הכפתורים שירדו מהסר�
   assert.equal(matches(/function syncProfileDot\(\)/), 1);
 });
 
+test('הסרגל העליון: כותרת המסך וכפתור הצ\'אט עם אותם ids, ו-showFab ו-updateFabBadge לא השתנו', () => {
+  const nav = html.slice(html.indexOf('<nav style="z-index:51;">'), html.indexOf('</nav>'));
+  for (const s of ['id="chat-fab"', 'id="chat-fab-badge"', 'id="screen-title"']) assert.ok(nav.includes(s), s + ' not in the top nav');
+  assert.equal(count('id="chat-fab"'), 1);
+  assert.equal(count('id="chat-fab-badge"'), 1);
+  assert.equal(count('id="screen-title"'), 1);
+  assert.ok(nav.includes(`onclick="openChat('private')"`));
+  assert.ok(nav.includes(`aria-label="צ'אט עם המאמן"`));
+  assert.ok(html.includes("if (fab) { fab.style.display = 'flex'; updateFabBadge(); }"));
+  /* הסרגל התחתון אינו nav: באפליקציית iOS כל nav מקבל ריפוד של שורת הסטטוס */
+  assert.equal(count('<nav'), 1);
+  /* הכפתור בתוך הסרגל העליון, לא צף מעל התוכן */
+  const fabRule = /\.chat-fab\s*\{([^}]*)\}/.exec(html);
+  assert.ok(fabRule, '.chat-fab rule');
+  assert.ok(!/position\s*:\s*fixed/.test(fabRule[1]), '.chat-fab is still position:fixed');
+  /* הברכה הישנה יורדת, #client-name נשאר (ממתין לאישור ותקלת טעינה כותבים אליו) */
+  assert.ok(/\.nav-greeting\s*\{\s*display\s*:\s*none/.test(html), '.nav-greeting is not hidden');
+  /* setNav כותב את הכותרת בכל קריאה, דרך textContent בלבד */
+  const sn = html.slice(html.indexOf('function setNav('), html.indexOf('function navTo('));
+  assert.ok(sn.includes('screen-title'), 'setNav does not write #screen-title');
+  assert.ok(!sn.includes('innerHTML'), 'setNav uses innerHTML');
+});
+
 test('צבע המותג: --on-brand ו---fj-ink נקבעים ב-applyBranding, והטקסט הפעיל בסרגל ובבורר לפי --fj-ink', () => {
   assert.equal(count("root.style.setProperty('--on-brand', AppNav.onBrand(b.brand_color))"), 1);
   assert.equal(count("root.style.setProperty('--fj-ink'"), 1);
