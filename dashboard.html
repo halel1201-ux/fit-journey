@@ -953,7 +953,8 @@
     .fjh-g2{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;}
     .fjh-tile{display:block; width:100%; min-width:0; padding:15px 15px 14px; text-align:start; color:#fff; font-family:'Heebo',sans-serif;
       -webkit-tap-highlight-color:transparent; transition:transform .12s;}
-    button.fjh-tile{cursor:pointer;}
+    /* כפתור ממרכז את התוכן לגובה: כשהאריח נמתח לגובה השכן שלו, התוכן נשאר למעלה כמו ב-div */
+    button.fjh-tile{cursor:pointer; display:flex; flex-direction:column; justify-content:flex-start;}
     .fjh-btn:active, button.fjh-tile:active{transform:scale(.98);}
     .fjh-tile > span{display:block;}
     .fjh-tile > .fjh-top{display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:8px;}
@@ -2203,6 +2204,7 @@
     renderResumeBanner(); // אם יש אימון פעיל שנשמר — הצג באנר המשך (שוב, אחרי התוכנית)
     workoutLogs = logs || [];
     _homeReady = true;   // התוכנית והרישומים טעונים: הבית יכול לצייר את האימון הבא והרצף
+    renderLauncher();    // ציור ראשון של כרטיס האימון והרצף מיד, בלי לחכות לטעינת החוב
     renderDeloadBanner();
     renderHistory(logs || []);
     renderTodayCard(); // כרטיס "היום שלי" (משתמש ב-workoutLogs + trainingPlanLocal + steps + יעד תזונה)
@@ -4292,7 +4294,7 @@
       ? tile('🏋️', 'אימון היום', '✓ הושלם', 'כל הכבוד!', '#4ade80')
       : tile('🏋️', 'אימון היום', hasPlan ? 'מחכה לך' : 'אין תוכנית', hasPlan ? 'לחץ להתחלה למטה' : 'פנה למאמן', 'var(--orange2,#FF8C00)');
     const nutriTile = calLeft === null
-      ? tile('🍽️', 'תזונה', '—', 'לא הוגדר יעד', '#aaa')
+      ? tile('🍽️', 'תזונה', '—', calTarget > 0 ? `מתוך ${calTarget.toLocaleString('he-IL')} קק"ל` : 'לא הוגדר יעד', '#aaa')
       : tile('🍽️', 'נותרו היום', `${calLeft.toLocaleString('he-IL')}`, `מתוך ${calTarget.toLocaleString('he-IL')} קק"ל`, calLeft < 0 ? '#f87171' : '#fff');
     const stepsTile = tile('🚶', 'צעדים', steps.toLocaleString('he-IL'), steps >= 10000 ? '🎯 יעד הושג!' : 'יעד: 10,000', steps >= 10000 ? '#4ade80' : '#fff');
     const streakTile = tile('🔥', 'רצף אימונים', streak > 0 ? `${streak} ימים` : 'אין רצף', streak >= 3 ? 'אלוף! שמור על זה' : 'התחל היום', streak >= 3 ? '#FFD700' : '#fff');
