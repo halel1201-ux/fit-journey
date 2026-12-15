@@ -208,3 +208,29 @@ test('כרטיס החוב: רק ה-classes של dv-head קובעים אם הוא
     assert.ok(!body.includes('debt-card-client'), fn + ' touches the debt card');
   }
 });
+
+test('תיקונים קטנים: מסכי משנה, ברכה, צבע, WebView ישן ונגישות', () => {
+  /* M6: מסך משנה מסתיר גם ב-class, כך ש-renderer מאוחר לא מחזיר מקטע */
+  const sw = html.slice(html.indexOf('function scopeWorkouts('), html.indexOf('function scopeWorkoutsExcept('));
+  assert.ok(sw.includes("el.classList.add('fj-out')"));
+  /* M7: הכותרת בפונקציה אחת, ונכתבת גם מ-renderLauncher ובחזרה לאפליקציה כשהבית מוצג */
+  assert.equal(matches(/function renderScreenTitle\(\)/), 1);
+  assert.equal(count("if (_nav === 'home' && document.body.classList.contains('fj-app')) renderScreenTitle();"), 1);
+  assert.equal(count("if (document.visibilityState === 'visible' && _nav === 'home' && document.body.classList.contains('fj-app')) renderScreenTitle();"), 1);
+  /* M8: "שלום, שם" רק לפני body.fj-app */
+  assert.ok(/body:not\(\.fj-app\) \.nav-greeting \{ display: block;/.test(html));
+  /* M12: הסף של --fj-ink ב-AppNav */
+  assert.equal(count('if (AppNav.needsInk(b.brand_color)) root.style.setProperty'), 1);
+  assert.equal(count('AppNav.luminance(b.brand_color) < 0.1'), 0);
+  /* M13: 12 קבוע לפני הערך המחושב, וצד פיזי לפני inset-inline-end */
+  assert.ok(/\.fjbar\{\s*position:fixed; z-index:120; bottom:12px;/.test(html));
+  assert.equal(count('@supports (bottom:max(0px, 1px)){ .fjbar{bottom:var(--fjbar-gap);} }'), 1);
+  const logical = [...html.matchAll(/\{[^{}]*inset-inline-end:[^{}]*\}/g)].map(m => m[0]);
+  assert.ok(logical.length >= 2);
+  for (const rule of logical) assert.ok(/[;{\s]left:[^;]*;[^{}]*inset-inline-end:/.test(rule), 'no physical fallback before inset-inline-end: ' + rule.slice(0, 80));
+  /* M14: aria-pressed בבורר, ושם מסך המשנה לקוראי מסך בלבד */
+  assert.equal(count('aria-pressed="false"'), 4);
+  assert.ok(html.includes(`b.setAttribute('aria-pressed', on ? 'true' : 'false');`));
+  assert.ok(html.includes('<button type="button" onclick="navBack()" aria-describedby="sub-title">'));
+  assert.equal(count('<h2 id="sub-title" class="fj-sr"></h2>'), 1);
+});

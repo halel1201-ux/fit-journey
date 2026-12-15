@@ -61,6 +61,9 @@
     .nav-hf { font-size: 1.4rem; font-weight: 900; background: linear-gradient(135deg, var(--orange),var(--orange-light,var(--gold))); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; flex: none; }
     /* "שלום, שם" ירד: כותרת המסך במקומו. #client-name נשאר, כי הקוד של ממתין לאישור ותקלת טעינה כותב אליו */
     .nav-greeting { display: none; }
+    /* לפני שהאפליקציה נטענה (ממתין לאישור, תקלת טעינה) אין כותרת מסך: "שלום, שם" כמו שהיה */
+    body:not(.fj-app) .nav-greeting { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.9rem; color: var(--muted); }
+    body:not(.fj-app) .nav-greeting span { color: var(--white); font-weight: 700; }
     /* כותרת המסך (setNav): בבית שורת ברכה קטנה והשם הפרטי, בשאר הלשוניות שם הלשונית.
        שורה אחת עם שלוש נקודות, כדי ששם ארוך לא ידחוף את כפתור הצ'אט מחוץ למסך.
        בממתין לאישור ובתקלת טעינה אין setNav, והכותרת נשארת ריקה */
@@ -162,7 +165,7 @@
       --on-brand: #fff;                                          /* ראו 3.8 */
     }
     .fjbar{
-      position:fixed; z-index:120; bottom:var(--fjbar-gap);
+      position:fixed; z-index:120; bottom:12px;   /* WebView ישן בלי max(): 12 קבוע. הערך המחושב ב-@supports למטה */
       left:50%; transform:translateX(-50%); width:min(460px, calc(100% - 28px));
       height:var(--fjbar-h); padding:5px; display:flex; gap:2px; border-radius:33px;   /* 5 + מסגרת 1 = 6 מהקצה: לשונית של 54 ורדיוס 27 */
       background:rgba(24,24,27,.80);
@@ -171,6 +174,9 @@
       box-shadow:0 14px 36px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
       transition:transform .25s ease, opacity .2s ease;
     }
+    /* var() נבדק רק בזמן החישוב: הצהרה עם max() שהדפדפן לא מכיר הייתה מבטלת גם את ה-12 שלפניה
+       (bottom:auto, והסרגל לא נצמד לתחתית). לכן הערך המחושב רק בדפדפן שמכיר max() */
+    @supports (bottom:max(0px, 1px)){ .fjbar{bottom:var(--fjbar-gap);} }
     @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){ .fjbar{background:rgba(24,24,27,.97);} }
     .fjbar .tab-btn{
       flex:1; min-width:0; border:0; background:none; border-radius:27px; cursor:pointer; position:relative;
@@ -184,8 +190,9 @@
     .fjbar .tab-btn.on svg{stroke-width:2;}
     .fjbar .tab-btn.locked{color:#55585e;}
     /* המנעול והנקודה מימין לאייקון, כמו בהדמיה a. בדף RTL הצד inline-end הוא שמאל: הקצה השמאלי שלהם 7-8px מימין למרכז הכפתור */
-    .fjbar .tab-btn.locked::after{content:'🔒';position:absolute;top:7px;inset-inline-end:calc(50% + 7px);font-size:10px;}
-    .fjbar .tab-btn .dot{position:absolute; top:9px; inset-inline-end:calc(50% + 8px); width:9px; height:9px; border-radius:50%; background:#ef4444; border:2px solid #1b1b1e; display:none;}
+    /* left לפני inset-inline-end: WebView ישן שלא מכיר את הלוגי מדלג עליו ונשאר עם הצד הפיזי (בדף RTL זה אותו צד) */
+    .fjbar .tab-btn.locked::after{content:'🔒';position:absolute;top:7px;left:calc(50% + 7px);inset-inline-end:calc(50% + 7px);font-size:10px;}
+    .fjbar .tab-btn .dot{position:absolute; top:9px; left:calc(50% + 8px); inset-inline-end:calc(50% + 8px); width:9px; height:9px; border-radius:50%; background:#ef4444; border:2px solid #1b1b1e; display:none;}
     body.kb-open .fjbar{transform:translateX(-50%) translateY(160%); opacity:0; pointer-events:none;}
     body.kb-open #resume-workout-banner{display:none!important;}
     @media (prefers-reduced-motion:reduce){ .fjbar, .fjbar .tab-btn{transition:none;} }
@@ -202,6 +209,8 @@
     #tab-workouts.wk-sub > .lib-banner{display:none;}
     /* ↩ חזרה ממסך משנה. החץ של chev הפוך: ב-RTL "אחורה" מצביע ימינה */
     #sub-back{margin:0 0 14px;}
+    /* לקוראי מסך בלבד: שם מסך המשנה (#sub-title), בלי טקסט גלוי חדש */
+    .fj-sr{position:absolute!important; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap;}
     #sub-back button{display:inline-flex; align-items:center; gap:4px; min-height:40px; padding:0 10px 0 16px; border-radius:20px; cursor:pointer;
       border:1px solid rgba(255,255,255,.085); background:rgba(255,255,255,.06); color:#e8e8ea; font:700 14px/1 'Heebo',sans-serif; -webkit-tap-highlight-color:transparent;}
     #sub-back svg{width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transform:scaleX(-1);}
@@ -662,7 +671,7 @@
       nav { padding: 0 12px; height: 54px; }
       .nav-hf { font-size: 1.1rem; }
       .btn-logout { padding: 6px 10px; font-size: 0.75rem; }
-      .nav-pre { font-size: 0.75rem; }
+      .nav-pre, body:not(.fj-app) .nav-greeting { font-size: 0.75rem; }
       #nav-admin-link { padding: 6px 9px; }
       .container { padding: 18px 12px calc(var(--fjbar-clear) + 12px); }
       .timer-card { padding: 20px 16px; }
@@ -1254,7 +1263,7 @@
 
   <!-- ↩ חזרה ממסך משנה (צ'ק-אין, קהילה, סייקל...) למסך שממנו נכנסו. מוצג לפי setNav.
        הדבר הראשון בכל תת-מסך, מעל כרטיסי הראש (גם בליווי ובתשלומים) -->
-  <div id="sub-back" style="display:none;"><button type="button" onclick="navBack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>חזרה</button></div>
+  <div id="sub-back" style="display:none;"><button type="button" onclick="navBack()" aria-describedby="sub-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>חזרה</button><h2 id="sub-title" class="fj-sr"></h2></div>
 
   <!-- 🧭 כרטיסי הראש. setNav שם class אחד (dv-none / dv-root / dv-coaching / dv-pay) שמסתיר את מה שלא שייך למסך.
        בלי class (ממתין לאישור, תקלת טעינה) הכל מוצג: ההודעה נכתבת לתוך #timer-card -->
@@ -1332,10 +1341,10 @@
 
   <!-- 📈 בורר "התקדמות": ארבעה מקטעים בלשונית אחת -->
   <div id="progress-seg" class="fj-seg" style="display:none;">
-    <button type="button" data-seg="measurements" onclick="goDetail('measurements')">מדידות</button>
-    <button type="button" data-seg="records" onclick="goDetail('records')">שיאים</button>
-    <button type="button" data-seg="history" onclick="goDetail('history')">היסטוריה</button>
-    <button type="button" data-seg="photos" onclick="goPhotos()">תמונות</button>
+    <button type="button" data-seg="measurements" aria-pressed="false" onclick="goDetail('measurements')">מדידות</button>
+    <button type="button" data-seg="records" aria-pressed="false" onclick="goDetail('records')">שיאים</button>
+    <button type="button" data-seg="history" aria-pressed="false" onclick="goDetail('history')">היסטוריה</button>
+    <button type="button" data-seg="photos" aria-pressed="false" onclick="goPhotos()">תמונות</button>
   </div>
 
   <!-- TAB: אימונים -->
@@ -5068,6 +5077,8 @@
     if (document.visibilityState === 'hidden') flushWorkout();
     if (document.visibilityState === 'visible') refreshChatMessages();
     if (document.visibilityState === 'visible' && _cardio) renderCardio();
+    /* נפתח בבוקר וחזרו אליו בערב: הברכה בכותרת לפי השעה עכשיו */
+    if (document.visibilityState === 'visible' && _nav === 'home' && document.body.classList.contains('fj-app')) renderScreenTitle();
     /* חזרה לאפליקציה ביום חדש — מה שעל המסך שייך לאתמול (ראו rolloverDay).
        גם ההרגלים: לחיצה עליהם הייתה שומרת את הסימונים של אתמול להיום. */
     if (document.visibilityState === 'visible' && clientData && rolloverDay()) {
@@ -5448,6 +5459,9 @@
   let _progSeg = 'measurements';
   const NAV_SCREENS = { home: 'home-launcher', detail: 'detail-view', profile: 'profile-screen' };
   const DV_HEADS = ['dv-none', 'dv-root', 'dv-coaching', 'dv-pay'];
+  /* שמות מסכי המשנה, לקוראי מסך בלבד. בלי מאמן "קהילה" היא רק ההרגלים, כמו השורה בפרופיל */
+  const SUB_TITLES = { plan: 'תוכנית האימונים', community: 'קהילה והרגלים', checkin: "צ'ק-אין שבועי", cycle: 'הסייקל שלי',
+    blood: 'בדיקות דם', pay: 'תשלומים', coaching: 'הליווי שלי' };
 
   function setNav(tab, sub) {
     const s = AppNav.step({ nav: _nav, sub: _navSub, back: _navBack }, tab, sub);
@@ -5468,23 +5482,35 @@
     const seg = document.getElementById('progress-seg');
     if (seg) {
       seg.style.display = v.seg ? '' : 'none';
-      seg.querySelectorAll('[data-seg]').forEach(b => b.classList.toggle('on', v.seg && b.dataset.seg === v.segOn));
+      seg.querySelectorAll('[data-seg]').forEach(b => {
+        const on = v.seg && b.dataset.seg === v.segOn;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
     }
     if (v.seg) _progSeg = v.segOn;
     const back = document.getElementById('sub-back'); if (back) back.style.display = v.back ? '' : 'none';
+    /* שם מסך המשנה לקוראי מסך בלבד (#sub-title, aria-describedby של "חזרה"). הכותרת הגלויה נשארת שם הלשונית */
+    const subTitle = document.getElementById('sub-title');
+    if (subTitle) subTitle.textContent = !v.back ? ''
+      : _navSub === 'community' && !clientData?.coach_email ? 'הרגלים' : (SUB_TITLES[_navSub] || '');
     if (v.wkRoot) scopeWorkoutsExcept(AppNav.MOVED_OUT);
     /* באנר "מאגר תרגילים" (ישיר תחת #tab-workouts, לא מקטע) רק בשורש האימונים ובתוכנית */
     document.getElementById('tab-workouts')?.classList.toggle('wk-sub', !!_navSub && _navSub !== 'plan');
-    /* כותרת המסך בסרגל העליון. בבית: הברכה והשם הפרטי. אחרת: שם הלשונית כפי שהוא כתוב בסרגל,
-       גם במסך משנה. textContent בלבד, כי השם הוא מה שהמתאמן הקליד */
+    renderScreenTitle();
+  }
+
+  /* כותרת המסך בסרגל העליון. בבית: הברכה והשם הפרטי. אחרת: שם הלשונית כפי שהוא כתוב בסרגל,
+     גם במסך משנה. textContent בלבד, כי השם הוא מה שהמתאמן הקליד. נקראת מ-setNav, ובבית גם
+     מ-renderLauncher ובחזרה לאפליקציה, כדי שהברכה תתאים לשעה */
+  function renderScreenTitle() {
     const title = document.getElementById('screen-title');
-    if (title) {
-      const home = _nav === 'home', g = home ? homeGreeting() : null;
-      const lbl = document.querySelector(`#tabbar .tab-btn[data-nav="${_nav}"] span`);
-      title.classList.toggle('is-home', home);
-      title.querySelector('.nav-title-hi').textContent = home && g.name ? g.greet + ',' : '';
-      title.querySelector('.nav-title-main').textContent = home ? (g.name || g.greet) : (lbl ? lbl.textContent : '');
-    }
+    if (!title) return;
+    const home = _nav === 'home', g = home ? homeGreeting() : null;
+    const lbl = document.querySelector(`#tabbar .tab-btn[data-nav="${_nav}"] span`);
+    title.classList.toggle('is-home', home);
+    title.querySelector('.nav-title-hi').textContent = home && g.name ? g.greet + ',' : '';
+    title.querySelector('.nav-title-main').textContent = home ? (g.name || g.greet) : (lbl ? lbl.textContent : '');
   }
 
   /* לחיצה על הסרגל. על הלשונית הפעילה, כשלא נמצאים במסך משנה: רק גלילה
@@ -5576,7 +5602,7 @@
       const n = flDaysLeft(), bal = +c.tokens_balance || 0;
       el.innerHTML = `<div class="fjh-lbl">המנוי שלי</div>` + (n >= 0
         ? fjpDays(n, ' · ' + fjhCount(bal, 'טוקן אחד', 'טוקנים'))
-        : `<div class="fjp-days"><span class="fjp-unit">🔒 הגישה הסתיימה · ${bal} טוקנים שמורים</span></div>`);
+        : `<div class="fjp-days"><span class="fjp-unit">🔒 הגישה הסתיימה · ${fjhCount(bal, 'טוקן אחד', 'טוקנים שמורים')}</span></div>`);
       return;
     }
     const days = c.coaching_end ? coachingDaysLeft(c.coaching_end) : null;
@@ -5647,6 +5673,8 @@
     });
   }
 
+  /* מה שלא ב-keepIds מקבל גם fj-out (כמו בשורש, scopeWorkoutsExcept): renderer שמסתיים מאוחר
+     וכותב display (צ'ק-אין, קהילה...) לא מחזיר אותו למסך משנה. clearWorkoutScope מסיר */
   function scopeWorkouts(keepIds) {
     clearWorkoutScope();
     _workoutScope = keepIds;
@@ -5654,7 +5682,7 @@
       const el = document.getElementById(id);
       if (!el) return;
       if (el.dataset.prevDisplay === undefined) el.dataset.prevDisplay = el.style.display || '';
-      if (!keepIds.includes(id)) el.style.display = 'none';
+      if (!keepIds.includes(id)) { el.style.display = 'none'; el.classList.add('fj-out'); }
       else if (el.style.display === 'none' && el.dataset.prevDisplay === 'none') el.style.display = '';
     });
   }
@@ -6078,7 +6106,8 @@
     const renew = document.getElementById('hl-renew');
     if (renew) {
       const frozen = !!(clientData?.frozen_until && clientData.frozen_until >= todayStr());
-      const days = clientData?.coaching_end ? Math.max(0, coachingDaysLeft(clientData.coaching_end)) : null;
+      const left = clientData?.coaching_end ? coachingDaysLeft(clientData.coaching_end) : null;
+      const days = left === null ? null : Math.max(0, left);
       const mode = AppNav.renewMode({ days, frozen, coachFrozen: _coachSubFrozen, freelancer: isFreelancer() });
       const host = document.getElementById(mode === 'card' ? 'hl-renew-top' : 'hl-renew-bottom');
       if (host && renew.parentNode !== host) host.appendChild(renew);
@@ -6117,7 +6146,10 @@
           renew.style.boxShadow   = '0 4px 18px rgba(0,0,0,0.3)';
           renew.innerHTML =
             `<div><div style="font-size:0.72rem;color:var(--muted);">⏳ נותרו לסיום הליווי</div>` +
-            `<div style="margin-top:2px;"><span style="font-size:1.5rem;font-weight:900;color:${days !== null && days <= 7 ? '#f87171' : 'var(--orange)'};">${days === 1 ? 'יום אחד' : days !== null ? days : '—'}</span>${days === 1 ? '' : ' <span style="color:var(--orange);font-weight:800;">ימים</span>'}</div></div>` +
+            /* היום האחרון: במילים, כמו בכרטיס "הליווי שלי" בפרופיל, ולא "0 ימים" */
+            (left === 0
+              ? `<div style="margin-top:2px;font-size:1.05rem;font-weight:900;color:#f87171;">היום האחרון של הליווי</div></div>`
+              : `<div style="margin-top:2px;"><span style="font-size:1.5rem;font-weight:900;color:${days !== null && days <= 7 ? '#f87171' : 'var(--orange)'};">${days === 1 ? 'יום אחד' : days !== null ? days : '—'}</span>${days === 1 ? '' : ' <span style="color:var(--orange);font-weight:800;">ימים</span>'}</div></div>`) +
             `<button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(var(--orange-rgb,255,107,0),0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>`;
         }
       }
@@ -6134,6 +6166,8 @@
     }
     renderWeighStrip();
     syncProfileDot();
+    /* הברכה בכותרת לפי השעה עכשיו. רק אחרי טעינה מוצלחת: בממתין לאישור ובתקלת טעינה הכותרת ריקה */
+    if (_nav === 'home' && document.body.classList.contains('fj-app')) renderScreenTitle();
   }
 
   /* 🏋️ "האימון הבא" (AppNav.nextWorkout): היום הבא בתוכנית, אימון שמור במכשיר, אימון
@@ -10111,8 +10145,8 @@ ${foodList || 'אין פריטים'}
         }).join('');
         root.style.setProperty('--orange-light', light);
         /* טקסט ואייקונים בצבע המותג על הרקע הכהה (הלשונית הפעילה, המקטע הפעיל, הכותרות הקטנות):
-           צבע כהה מאוד, כמו נייבי, כמעט לא נראה, ולכן הגוון הבהיר. 0.1 הוא הסף של הקבלות (32d27fd) */
-        if (AppNav.luminance(b.brand_color) < 0.1) root.style.setProperty('--fj-ink', light);
+           צבע כהה, כמו נייבי או אדום עמוק, כמעט לא נראה, ולכן הגוון הבהיר. הסף ב-AppNav.needsInk */
+        if (AppNav.needsInk(b.brand_color)) root.style.setProperty('--fj-ink', light);
         else root.style.removeProperty('--fj-ink');
       }
     }
