@@ -47,3 +47,13 @@ test('אין כתום קשיח חדש (#FF6B00, #FF8C00, 255,140,0)', () => {
   /* ב-e166b65 יש 58, ועוד 1: ברירת המחדל של --orange ב-:root (תיקון ההגדרה שהפנתה לעצמה). רכיבים חדשים משתמשים רק ב-var(--orange) וב-rgba(var(--orange-rgb),α) */
   assert.ok((html.match(/#FF6B00|#FF8C00|255,140,0/gi) || []).length <= 59);
 });
+
+test('חלונות שנפתחים כשהסרגל מוצג יושבים מחוץ ל-#main, כדי שיכסו אותו', () => {
+  /* #main הוא שכבה משלו (z-index:1): חלון בתוכו מצויר מתחת לסרגל (120) גם עם z-index:9999 */
+  const mainEnd = html.indexOf('</div><!-- /detail-view -->\n</div>');
+  assert.ok(mainEnd > 0);
+  for (const id of ['del-acct-modal', 'paid-modal', 'guide-modal', 'meal-opt-host']) {
+    assert.equal(count(`id="${id}"`), 1, id);
+    assert.ok(html.indexOf(`id="${id}"`) > mainEnd, `${id} is inside #main`);
+  }
+});

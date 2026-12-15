@@ -939,7 +939,6 @@
     <div id="hl-meetings" style="display:none;margin-bottom:10px;"></div>
     <!-- ⚖️ שקילה יומית — מעל האירובי, כי היא הדבר הראשון בבוקר -->
     <div id="hl-weigh" style="margin-bottom:10px;"></div>
-    <div id="guide-modal" style="display:none;"></div>
     <div id="hl-cardio" style="display:none;margin-bottom:16px;"></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px;">
       <button class="hl-tile" onclick="goDetail('nutrition','nutri-body')"><span class="hl-ic">🥗</span><span class="hl-lbl">תפריט</span></button>
@@ -970,27 +969,6 @@
       <button onclick="openBlockedList()" style="background:none;border:none;padding:0;font-family:'Heebo',sans-serif;font-size:0.75rem;color:#777;text-decoration:underline;cursor:pointer;">משתמשים חסומים</button>
       <div style="margin-top:8px;">
         <button onclick="openDeleteAccount()" style="background:none;border:none;padding:0;font-family:'Heebo',sans-serif;font-size:0.75rem;color:#a05252;text-decoration:underline;cursor:pointer;">מחיקת החשבון שלי</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- מודל מחיקת חשבון -->
-  <div id="del-acct-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.86);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:22px;">
-    <div style="background:#141414;border:1px solid rgba(248,113,113,0.35);border-radius:18px;padding:24px;max-width:380px;width:100%;">
-      <div style="font-size:1.05rem;font-weight:900;color:#f87171;margin-bottom:12px;">🗑 מחיקת החשבון שלך</div>
-      <div style="font-size:0.86rem;color:#bbb;line-height:1.75;margin-bottom:14px;">
-        הפעולה תמחק <strong style="color:#fff;">לצמיתות</strong> את החשבון שלך ואת כל מה שנשמר בו —
-        תוכניות אימון ותזונה, יומני אימון, מדידות, תמונות התקדמות, הודעות עם המאמן והיסטוריית התשלומים.
-        <br><strong style="color:#f87171;">לא ניתן לשחזר.</strong>
-      </div>
-      <div style="font-size:0.78rem;color:#888;margin-bottom:8px;">להמשך, הקלד <strong style="color:#fff;">מחק</strong> בשדה:</div>
-      <input id="del-acct-confirm" type="text" autocomplete="off" placeholder="מחק"
-        oninput="document.getElementById('del-acct-go').disabled = this.value.trim() !== 'מחק';"
-        style="width:100%;box-sizing:border-box;padding:10px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);border-radius:9px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.95rem;outline:none;margin-bottom:16px;"/>
-      <div id="del-acct-err" style="display:none;font-size:0.8rem;color:#f87171;margin-bottom:12px;"></div>
-      <div style="display:flex;gap:9px;">
-        <button onclick="closeDeleteAccount()" style="flex:1;padding:11px;background:rgba(255,255,255,0.07);border:none;border-radius:10px;color:#ddd;font-family:'Heebo',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;">ביטול</button>
-        <button id="del-acct-go" disabled onclick="confirmDeleteAccount()" style="flex:1;padding:11px;background:#b91c1c;border:none;border-radius:10px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;">מחק לצמיתות</button>
       </div>
     </div>
   </div>
@@ -1064,34 +1042,6 @@
     </div>
     <div id="debt-pending-note" style="display:none;font-size:0.72rem;color:#FFD700;text-align:center;margin-bottom:10px;"></div>
     <button style="width:100%;padding:10px;background:linear-gradient(135deg,#4ade80,#22c55e);border:none;border-radius:10px;color:#06281a;font-family:'Heebo',sans-serif;font-weight:900;font-size:0.88rem;cursor:pointer;" onclick="openPaidModal()">💰 שילמתי</button>
-  </div>
-
-  <!-- מודל דיווח תשלום -->
-  <div id="paid-modal" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.82);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closePaidModal()">
-    <div style="background:#161616;border:1px solid rgba(74,222,128,0.35);border-radius:16px;padding:26px;width:100%;max-width:340px;box-shadow:0 0 60px rgba(74,222,128,0.12);">
-      <div style="font-size:1rem;font-weight:900;color:#fff;margin-bottom:14px;">💰 דיווח <span style="color:#4ade80;">תשלום</span></div>
-      <div style="font-size:0.76rem;color:#999;margin-bottom:14px;">הדיווח יישלח למאמן לאישור, ויירד מהחוב רק לאחר שהמאמן יאשר אותו.</div>
-      <div style="margin-bottom:12px;">
-        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">סכום ששולם (₪)</label>
-        <input id="paid-amount" type="number" min="0" placeholder="0" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;direction:ltr;text-align:right;"/>
-      </div>
-      <div style="margin-bottom:12px;">
-        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">אופן תשלום</label>
-        <select id="paid-method" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;">
-          <option value="ביט">ביט</option>
-          <option value="מזומן">מזומן</option>
-          <option value="העברה בנקאית">העברה בנקאית</option>
-        </select>
-      </div>
-      <div style="margin-bottom:16px;">
-        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">הערה (אופציונלי)</label>
-        <input id="paid-note" placeholder="לדוגמה: תשלום עבור חודש יוני" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;"/>
-      </div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;">
-        <button onclick="closePaidModal()" style="padding:9px 16px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:8px;color:#ccc;font-family:'Heebo',sans-serif;font-weight:700;cursor:pointer;">ביטול</button>
-        <button id="paid-submit-btn" onclick="submitPaidClaim()" style="padding:9px 16px;background:linear-gradient(135deg,#4ade80,#22c55e);border:none;border-radius:8px;color:#06281a;font-family:'Heebo',sans-serif;font-weight:900;cursor:pointer;">שלח לאישור</button>
-      </div>
-    </div>
   </div>
 
   <!-- NOTIFICATION PERMISSION BANNER -->
@@ -1336,6 +1286,62 @@
 
   </div><!-- /detail-view -->
 </div>
+
+<!-- חלונות שנפתחים מתוך המסכים יושבים כאן, ברמת ה-body ולא בתוך #main:
+     #main יוצר שכבה משלו (z-index:1), ובתוכו גם z-index:9999 מצויר מתחת לסרגל הצף (120) -->
+  <!-- מודל מחיקת חשבון -->
+  <div id="del-acct-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.86);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:22px;">
+    <div style="background:#141414;border:1px solid rgba(248,113,113,0.35);border-radius:18px;padding:24px;max-width:380px;width:100%;">
+      <div style="font-size:1.05rem;font-weight:900;color:#f87171;margin-bottom:12px;">🗑 מחיקת החשבון שלך</div>
+      <div style="font-size:0.86rem;color:#bbb;line-height:1.75;margin-bottom:14px;">
+        הפעולה תמחק <strong style="color:#fff;">לצמיתות</strong> את החשבון שלך ואת כל מה שנשמר בו —
+        תוכניות אימון ותזונה, יומני אימון, מדידות, תמונות התקדמות, הודעות עם המאמן והיסטוריית התשלומים.
+        <br><strong style="color:#f87171;">לא ניתן לשחזר.</strong>
+      </div>
+      <div style="font-size:0.78rem;color:#888;margin-bottom:8px;">להמשך, הקלד <strong style="color:#fff;">מחק</strong> בשדה:</div>
+      <input id="del-acct-confirm" type="text" autocomplete="off" placeholder="מחק"
+        oninput="document.getElementById('del-acct-go').disabled = this.value.trim() !== 'מחק';"
+        style="width:100%;box-sizing:border-box;padding:10px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);border-radius:9px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.95rem;outline:none;margin-bottom:16px;"/>
+      <div id="del-acct-err" style="display:none;font-size:0.8rem;color:#f87171;margin-bottom:12px;"></div>
+      <div style="display:flex;gap:9px;">
+        <button onclick="closeDeleteAccount()" style="flex:1;padding:11px;background:rgba(255,255,255,0.07);border:none;border-radius:10px;color:#ddd;font-family:'Heebo',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;">ביטול</button>
+        <button id="del-acct-go" disabled onclick="confirmDeleteAccount()" style="flex:1;padding:11px;background:#b91c1c;border:none;border-radius:10px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;">מחק לצמיתות</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודל דיווח תשלום -->
+  <div id="paid-modal" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.82);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closePaidModal()">
+    <div style="background:#161616;border:1px solid rgba(74,222,128,0.35);border-radius:16px;padding:26px;width:100%;max-width:340px;box-shadow:0 0 60px rgba(74,222,128,0.12);">
+      <div style="font-size:1rem;font-weight:900;color:#fff;margin-bottom:14px;">💰 דיווח <span style="color:#4ade80;">תשלום</span></div>
+      <div style="font-size:0.76rem;color:#999;margin-bottom:14px;">הדיווח יישלח למאמן לאישור, ויירד מהחוב רק לאחר שהמאמן יאשר אותו.</div>
+      <div style="margin-bottom:12px;">
+        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">סכום ששולם (₪)</label>
+        <input id="paid-amount" type="number" min="0" placeholder="0" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;direction:ltr;text-align:right;"/>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">אופן תשלום</label>
+        <select id="paid-method" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;">
+          <option value="ביט">ביט</option>
+          <option value="מזומן">מזומן</option>
+          <option value="העברה בנקאית">העברה בנקאית</option>
+        </select>
+      </div>
+      <div style="margin-bottom:16px;">
+        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">הערה (אופציונלי)</label>
+        <input id="paid-note" placeholder="לדוגמה: תשלום עבור חודש יוני" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;"/>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button onclick="closePaidModal()" style="padding:9px 16px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:8px;color:#ccc;font-family:'Heebo',sans-serif;font-weight:700;cursor:pointer;">ביטול</button>
+        <button id="paid-submit-btn" onclick="submitPaidClaim()" style="padding:9px 16px;background:linear-gradient(135deg,#4ade80,#22c55e);border:none;border-radius:8px;color:#06281a;font-family:'Heebo',sans-serif;font-weight:900;cursor:pointer;">שלח לאישור</button>
+      </div>
+    </div>
+  </div>
+
+<!-- 📖 "איך זה עובד" (openGuide) -->
+<div id="guide-modal" style="display:none;"></div>
+<!-- 🍽️ החלון של ארוחה בתפריט המוצע (renderNutriBody) -->
+<div id="meal-opt-host"></div>
 
 <!-- BOTTOM TAB BAR: סרגל צף אחד, תמיד על המסך. div ולא nav: באפליקציית iOS
      כל nav מקבל ריפוד עליון של שורת הסטטוס, ובדף nav הוא הסרגל העליון הדביק -->
@@ -4775,10 +4781,25 @@
   const KB_SEL = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]), textarea, [contenteditable="true"]';
   document.addEventListener('focusin',  e => { if (e.target.closest && e.target.closest(KB_SEL)) document.body.classList.add('kb-open'); });
   document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.closest?.(KB_SEL)) document.body.classList.remove('kb-open'); }, 120));
-  // אנדרואיד: סגירת המקלדת בכפתור "חזרה" לא מוציאה את הפוקוס
-  window.visualViewport?.addEventListener('resize', () => {
-    if (window.visualViewport.height > window.innerHeight - 80 && !document.activeElement?.closest?.(KB_SEL)) document.body.classList.remove('kb-open');
-  });
+  /* אנדרואיד: "חזרה" סוגר את המקלדת והפוקוס נשאר בשדה, ונגיעה באותו שדה פותחת
+     אותה שוב בלי focusin. לכן גובה המסך הגלוי מחליט בשני הכיוונים. משווים לגובה
+     הגדול ביותר שנראה ברוחב הנוכחי ולא ל-innerHeight: באפליקציה (adjustResize)
+     innerHeight מתכווץ יחד עם המקלדת. מסירים רק כשהגובה חוזר וגדל, כדי שהסרגל
+     לא יהבהב בפריימים הראשונים של מקלדת שנפתחת. רוחב חדש (סיבוב) מתחיל מדידה
+     מחדש בלי לשנות את המצב */
+  (function watchKeyboardViewport() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let baseW = innerWidth, baseH = vv.height, lastH = vv.height;
+    vv.addEventListener('resize', () => {
+      const h = vv.height, grew = h > lastH;
+      lastH = h;
+      if (innerWidth !== baseW) { baseW = innerWidth; baseH = h; return; }
+      baseH = Math.max(baseH, h);
+      if (grew && h >= baseH - 80) document.body.classList.remove('kb-open');
+      else if (h < baseH - 120 && document.activeElement?.closest?.(KB_SEL)) document.body.classList.add('kb-open');
+    });
+  })();
 
   function updateRestBanner() {
     const s = workoutSession.restRemaining;
@@ -6397,6 +6418,10 @@ ${foodList || 'אין פריטים'}
 
   function renderNutriBody() {
     const body = document.getElementById('nutri-body');
+    /* החלון של ארוחה פתוחה מצויר ב-#meal-opt-host, מחוץ ל-#main, כדי שיכסה
+       גם את הסרגל הצף. כל ציור מתחיל ממנו ריק; רק התפריט המוצע ממלא אותו */
+    const mealHost = document.getElementById('meal-opt-host');
+    if (mealHost) mealHost.innerHTML = '';
     /* עבר יום מאז שהיומן נטען — טוענים את של היום ומציירים משם */
     if (rolloverDay()) { openNutrition(); return; }
 
@@ -6708,8 +6733,8 @@ ${foodList || 'אין פריטים'}
       body.innerHTML = (planHtml.trim() ? summary : '') + tabs + daySelector +
         (planHtml.trim()
           ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' + planHtml + shareTileHtml() + '</div>'
-          : '<div class="empty">אין ארוחות מוגדרות ליום זה 🥗</div>') +
-        mealOptionsModal();
+          : '<div class="empty">אין ארוחות מוגדרות ליום זה 🥗</div>');
+      if (mealHost) mealHost.innerHTML = mealOptionsModal();
       return;
     }
 
