@@ -187,3 +187,16 @@ test('באנר מאגר התרגילים: רק בשורש האימונים וב�
   assert.ok(sn.includes("classList.toggle('wk-sub', !!_navSub && _navSub !== 'plan')"));
   assert.equal(count('#tab-workouts.wk-sub > .lib-banner{display:none;}'), 1);
 });
+
+test('הודעות שלא נקראו: הסימון נשמר במכשיר לכל משתמש, נכתב בפתיחת הצ\'אט ולא בטעינה', () => {
+  assert.equal(count("'fj_chat_seen_' + currentEmail"), 1);
+  const lm = html.slice(html.indexOf('async function loadMessages('), html.indexOf('async function loadGroupMessages('));
+  assert.ok(lm.length > 0);
+  assert.ok(!/_last(Private|Group)Seen\s*=\s*Date\.now\(\)/.test(lm), 'loadMessages marks everything as read again');
+  assert.ok(lm.includes('localStorage.getItem(_chatSeenKey())'));
+  const sw = html.slice(html.indexOf('function switchChatTab('), html.indexOf('function renderOverlayMsgs('));
+  assert.ok(sw.includes('saveChatSeen();'));
+  /* מה שנספר כ"לא נקרא" לא השתנה */
+  assert.ok(html.includes('const unreadPrv = chatMessages.filter(m => m.sender_email !== currentEmail && new Date(m.created_at).getTime() > _lastPrivateSeen).length;'));
+  assert.ok(html.includes('const unreadGrp = groupMessages.filter(m => m.sender_email !== currentEmail && new Date(m.created_at).getTime() > _lastGroupSeen).length;'));
+});

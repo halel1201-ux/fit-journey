@@ -9223,6 +9223,13 @@ ${foodList || 'אין פריטים'}
   let checkinData       = null;
   let _lastPrivateSeen  = 0;
   let _lastGroupSeen    = 0;
+  /* סימוני ה"נקרא" נשמרים במכשיר, לכל משתמש: בלי זה כל טעינה סימנה הכל כנקרא, והמספר על כפתור
+     הצ'אט ספר רק הודעות שהגיעו בזמן שהדף פתוח. נכתבים כשהצ'אט נפתח (switchChatTab), לא בטעינה */
+  const _chatSeenKey = () => currentEmail ? 'fj_chat_seen_' + currentEmail : null;
+  function saveChatSeen() {
+    const k = _chatSeenKey();
+    if (k) try { localStorage.setItem(k, JSON.stringify({ prv: _lastPrivateSeen, grp: _lastGroupSeen })); } catch (e) {}
+  }
 
   const AVATAR_COLORS = ['var(--orange)','#3B82F6','#10B981','#8B5CF6','#F59E0B','#EF4444','#06B6D4','#EC4899','#84CC16','#F97316'];
   function avatarColor(email) {
@@ -9266,9 +9273,14 @@ ${foodList || 'אין פריטים'}
     } catch(e) { chatMessages = []; }
     // Load group messages too
     await loadGroupMessages();
-    // סמן את כל ההודעות ההיסטוריות כ"נקראו" — רק הודעות שיגיעו LIVE יקפיצו badge
-    _lastPrivateSeen = Date.now();
-    _lastGroupSeen   = Date.now();
+    /* מה שנקרא בביקור הקודם (saveChatSeen). ערוץ בלי סימון (הפעם הראשונה): עכשיו, כדי שההיסטוריה
+       לא תיספר כחדשה. סימון שנכתב כבר בדף הזה (הצ'אט נפתח לפני שהטעינה הסתיימה) לא חוזר אחורה */
+    let seen = null;
+    try { seen = JSON.parse(localStorage.getItem(_chatSeenKey()) || 'null'); } catch (e) { }
+    const now = Date.now(), prv = +(seen && seen.prv) || 0, grp = +(seen && seen.grp) || 0;
+    _lastPrivateSeen = Math.max(_lastPrivateSeen, prv || now);
+    _lastGroupSeen   = Math.max(_lastGroupSeen, grp || now);
+    if (!prv || !grp) saveChatSeen();
     // Subscribe realtime
     if (chatRealtimeSub) chatRealtimeSub.unsubscribe();
     chatRealtimeSub = sb.channel('prv-' + currentEmail)
@@ -9385,6 +9397,7 @@ ${foodList || 'אין פריטים'}
       document.getElementById('chat-ov-avatar').style.background = 'linear-gradient(135deg,#3B82F6,#8B5CF6)';
       document.getElementById('chat-ov-inp').placeholder = 'הודעה לקבוצה...';
     }
+    saveChatSeen();
     if (doRender !== false) renderOverlayMsgs();
     else setTimeout(renderOverlayMsgs, 50);
     updateFabBadge();
