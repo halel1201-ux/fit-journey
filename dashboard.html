@@ -198,6 +198,8 @@
     #dv-head.dv-pay #timer-card, #dv-head.dv-pay #pkg-card, #dv-head.dv-pay #peak-week-client-card{display:none!important;}
     /* לשונית האימונים בלי המקטעים שעברו לפרופיל ולהתקדמות (scopeWorkoutsExcept). renderer שכותב display לא מחזיר אותם */
     #tab-workouts .fj-out{display:none!important;}
+    /* מסך משנה שאינו התוכנית (תשלומים, תמונות, ליווי, סייקל, בדיקות דם, קהילה): בלי באנר מאגר התרגילים (setNav) */
+    #tab-workouts.wk-sub > .lib-banner{display:none;}
     /* ↩ חזרה ממסך משנה. החץ של chev הפוך: ב-RTL "אחורה" מצביע ימינה */
     #sub-back{margin:0 0 14px;}
     #sub-back button{display:inline-flex; align-items:center; gap:4px; min-height:40px; padding:0 10px 0 16px; border-radius:20px; cursor:pointer;
@@ -5471,6 +5473,8 @@
     if (v.seg) _progSeg = v.segOn;
     const back = document.getElementById('sub-back'); if (back) back.style.display = v.back ? '' : 'none';
     if (v.wkRoot) scopeWorkoutsExcept(AppNav.MOVED_OUT);
+    /* באנר "מאגר תרגילים" (ישיר תחת #tab-workouts, לא מקטע) רק בשורש האימונים ובתוכנית */
+    document.getElementById('tab-workouts')?.classList.toggle('wk-sub', !!_navSub && _navSub !== 'plan');
     /* כותרת המסך בסרגל העליון. בבית: הברכה והשם הפרטי. אחרת: שם הלשונית כפי שהוא כתוב בסרגל,
        גם במסך משנה. textContent בלבד, כי השם הוא מה שהמתאמן הקליד */
     const title = document.getElementById('screen-title');

@@ -181,3 +181,9 @@ test('צבע המותג: --on-brand ו---fj-ink נקבעים ב-applyBranding, �
   assert.ok(/\.fjbar \.tab-btn\.on\{[^}]*color:var\(--fj-ink, var\(--orange\)\)/.test(html));
   assert.ok(/\.fj-seg \.on\{[^}]*color:var\(--fj-ink, var\(--orange\)\)/.test(html));
 });
+
+test('באנר מאגר התרגילים: רק בשורש האימונים ובתוכנית (class מ-setNav)', () => {
+  const sn = html.slice(html.indexOf('function setNav('), html.indexOf('function navTo('));
+  assert.ok(sn.includes("classList.toggle('wk-sub', !!_navSub && _navSub !== 'plan')"));
+  assert.equal(count('#tab-workouts.wk-sub > .lib-banner{display:none;}'), 1);
+});
