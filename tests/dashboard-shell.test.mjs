@@ -107,6 +107,33 @@ test('הבית החדש: בלי הכפתורים והאריחים הישנים, 
   assert.ok(!/WORKOUT_SECTIONS = \[[^\]]*health-decl-banner/.test(html));
 });
 
+test('מסך הפרופיל: השורות, הכפתורים שירדו מהסרגל העליון, ויציאה עליונה רק לפני שהאפליקציה נטענה', () => {
+  const at = s => html.indexOf(s);
+  /* מ-#profile-screen עד detail-view, האח הבא שלו */
+  const prof = html.slice(at('id="profile-screen"'), at('<div id="detail-view"'));
+  assert.ok(prof.length > 0);
+  for (const id of ['acct-email', 'btn-admin-link', 'btn-coach-link', 'coach-switch', 'prof-row-blood', 'prof-row-pay', 'prof-notif-toggle']) {
+    assert.ok(prof.includes(`id="${id}"`), id + ' not in #profile-screen');
+    assert.equal(count(`id="${id}"`), 1, id);
+  }
+  for (const s of ['openProfile()', 'goCheckin()', 'goCommunity()', 'goBlood()', 'goCycle()', 'goPayments()', 'openGuide()', 'forceAppUpdate()',
+    'logout()', 'openDeleteAccount()', 'openBlockedList()', 'privacy.html', 'terms.html', 'support.html']) assert.ok(prof.includes(s), s);
+  assert.ok(prof.includes('id="prof-notif-toggle" onchange="onNotifToggle(this)"'));
+  /* הסרגל העליון: בלי הכפתורים שעברו, עם יציאה שמוסתרת אחרי טעינה מוצלחת */
+  const nav = html.slice(at('<nav style="z-index:51;">'), at('</nav>'));
+  for (const s of ['btn-admin-link', 'btn-coach-link', 'forceAppUpdate()', 'coach-sw']) assert.ok(!nav.includes(s), s + ' still in the top nav');
+  assert.ok(nav.includes('<button class="btn-logout" id="nav-logout" onclick="logout()">יציאה</button>'));
+  assert.equal(count('id="nav-logout"'), 1);
+  assert.equal(count('body.fj-app #nav-logout{display:none;}'), 1);
+  assert.equal(count("document.body.classList.add('fj-app')"), 1);
+  assert.equal(count('id="nav-dot-profile"'), 1);
+  /* הקוד של ממתין לאישור, תקלת טעינה והטעינה הרגילה עדיין כותב אליו */
+  assert.equal(count('id="client-name"'), 1);
+  assert.ok(nav.includes('id="client-name"'));
+  assert.equal(matches(/function renderProfile\(\)/), 1);
+  assert.equal(matches(/function syncProfileDot\(\)/), 1);
+});
+
 test('צבע המותג: --on-brand ו---fj-ink נקבעים ב-applyBranding, והטקסט הפעיל בסרגל ובבורר לפי --fj-ink', () => {
   assert.equal(count("root.style.setProperty('--on-brand', AppNav.onBrand(b.brand_color))"), 1);
   assert.equal(count("root.style.setProperty('--fj-ink'"), 1);

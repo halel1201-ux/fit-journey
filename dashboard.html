@@ -67,6 +67,8 @@
       font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: background 0.2s;
     }
     .btn-logout:hover { background: rgba(var(--orange-rgb,255,107,0),0.1); }
+    /* אחרי טעינה מוצלחת היציאה בפרופיל (renderProfile) */
+    body.fj-app #nav-logout{display:none;}
 
     /* LAYOUT */
     .container { max-width: 900px; margin: 0 auto; padding: 36px 20px calc(var(--fjbar-clear) + 12px); }
@@ -166,8 +168,9 @@
     .fjbar .tab-btn.on{background:rgba(var(--orange-rgb,255,107,0),.17); color:var(--fj-ink, var(--orange)); font-weight:800;}
     .fjbar .tab-btn.on svg{stroke-width:2;}
     .fjbar .tab-btn.locked{color:#55585e;}
-    .fjbar .tab-btn.locked::after{content:'🔒';position:absolute;top:7px;inset-inline-start:calc(50% + 7px);font-size:10px;}
-    .fjbar .tab-btn .dot{position:absolute; top:9px; inset-inline-start:calc(50% + 8px); width:9px; height:9px; border-radius:50%; background:#ef4444; border:2px solid #1b1b1e; display:none;}
+    /* המנעול והנקודה מימין לאייקון, כמו בהדמיה a. בדף RTL הצד inline-end הוא שמאל: הקצה השמאלי שלהם 7-8px מימין למרכז הכפתור */
+    .fjbar .tab-btn.locked::after{content:'🔒';position:absolute;top:7px;inset-inline-end:calc(50% + 7px);font-size:10px;}
+    .fjbar .tab-btn .dot{position:absolute; top:9px; inset-inline-end:calc(50% + 8px); width:9px; height:9px; border-radius:50%; background:#ef4444; border:2px solid #1b1b1e; display:none;}
     body.kb-open .fjbar{transform:translateX(-50%) translateY(160%); opacity:0; pointer-events:none;}
     body.kb-open #resume-workout-banner{display:none!important;}
     @media (prefers-reduced-motion:reduce){ .fjbar, .fjbar .tab-btn{transition:none;} }
@@ -643,7 +646,6 @@
       .nav-hf { font-size: 1.1rem; }
       .nav-greeting { font-size: 0.75rem; }
       .btn-logout { padding: 6px 10px; font-size: 0.75rem; }
-      #btn-admin-link, #btn-coach-link { padding: 6px 9px; font-size: 0.75rem; }
       .container { padding: 18px 12px calc(var(--fjbar-clear) + 12px); }
       .timer-card { padding: 20px 16px; }
       .sec-title { font-size: 1.05rem; }
@@ -914,21 +916,9 @@
     <div class="nav-greeting">שלום, <span id="client-name">—</span></div>
   </div>
   <div style="display:flex;gap:8px;align-items:center;">
-    <a id="btn-admin-link" href="admin.html" style="display:none;padding:7px 18px;background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:700;text-decoration:none;">פאנל ניהול</a>
-    <style>
-      .coach-sw{position:relative;display:inline-block;width:42px;height:24px;flex:none;}
-      .coach-sw input{opacity:0;width:0;height:0;position:absolute;}
-      .coach-sw .coach-sl{position:absolute;inset:0;background:rgba(255,255,255,0.18);border:1px solid rgba(var(--orange-rgb,255,107,0),0.45);border-radius:24px;transition:.2s;}
-      .coach-sw .coach-sl::before{content:"";position:absolute;height:16px;width:16px;right:4px;top:3px;background:#fff;border-radius:50%;transition:.2s;}
-      .coach-sw input:checked + .coach-sl{background:var(--orange);border-color:var(--orange);}
-      .coach-sw input:checked + .coach-sl::before{transform:translateX(-18px);}
-    </style>
-    <label id="btn-coach-link" style="display:none;align-items:center;gap:8px;cursor:pointer;color:var(--orange);font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:700;user-select:none;">
-      <span>מצב מאמן</span>
-      <span class="coach-sw"><input type="checkbox" id="coach-switch" onchange="if(this.checked){window.location.href='coach.html';}"><span class="coach-sl"></span></span>
-    </label>
-    <button class="btn-logout" onclick="forceAppUpdate()" title="עדכון האפליקציה">🔄</button>
-    <button class="btn-logout" onclick="logout()">יציאה</button>
+    <!-- יציאה למעלה רק עד שהאפליקציה נטענה: בממתין לאישור ובתקלת טעינה אין סרגל ואין פרופיל.
+         אחרי טעינה מוצלחת (body.fj-app) היציאה בפרופיל, עם מצב מאמן, פאנל ניהול ועדכון -->
+    <button class="btn-logout" id="nav-logout" onclick="logout()">יציאה</button>
   </div>
 </nav>
 
@@ -1047,21 +1037,179 @@
     <div id="hl-renew-bottom"><div id="hl-renew" style="display:none;"></div></div>
   </div>
 
-  <!-- 👤 מסך הפרופיל: אח של הבית ושל detail-view. בכל רגע מוצג אחד מהשלושה (setNav) -->
+  <!-- 👤 מסך הפרופיל: אח של הבית ושל detail-view. בכל רגע מוצג אחד מהשלושה (setNav).
+       מלמעלה: ראש (ראשי תיבות, שם, מייל), מצב מאמן ופאנל ניהול כשרלוונטי, כרטיס הליווי,
+       "הדברים שלי", "האפליקציה", ובסוף יציאה ומחיקת החשבון (App Store 5.1.1(v)).
+       השורות כאן קבועות; renderProfile ממלא את מה שמשתנה ומסתיר שורות לפי התנאים -->
   <div id="profile-screen" style="display:none;">
-    <!-- ⚙️ החשבון שלי — מחיקת חשבון נדרשת ע"י App Store 5.1.1(v) -->
-    <div style="margin-top:26px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.07);text-align:center;">
-      <div style="font-size:0.72rem;color:#666;margin-bottom:8px;" id="acct-email">—</div>
-      <a href="privacy.html" style="font-size:0.75rem;color:#777;text-decoration:underline;">מדיניות פרטיות</a>
-      <span style="color:#444;margin:0 8px;">·</span>
-      <a href="terms.html" style="font-size:0.75rem;color:#777;text-decoration:underline;">תנאי שימוש</a>
-      <span style="color:#444;margin:0 8px;">·</span>
-      <a href="support.html" style="font-size:0.75rem;color:#777;text-decoration:underline;">תמיכה</a>
-      <span style="color:#444;margin:0 8px;">·</span>
-      <button onclick="openBlockedList()" style="background:none;border:none;padding:0;font-family:'Heebo',sans-serif;font-size:0.75rem;color:#777;text-decoration:underline;cursor:pointer;">משתמשים חסומים</button>
-      <div style="margin-top:8px;">
-        <button onclick="openDeleteAccount()" style="background:none;border:none;padding:0;font-family:'Heebo',sans-serif;font-size:0.75rem;color:#a05252;text-decoration:underline;cursor:pointer;">מחיקת החשבון שלי</button>
+    <style>
+      #profile-screen{padding-top:4px;}
+      .fjp-head{display:flex; align-items:center; gap:14px; margin-bottom:14px;}
+      .fjp-av{width:64px; height:64px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center;
+        background:linear-gradient(140deg,rgba(var(--orange-rgb,255,107,0),.35),rgba(var(--orange-rgb,255,107,0),.12));
+        border:1.5px solid rgba(var(--orange-rgb,255,107,0),.55); font-size:23px; font-weight:900; color:var(--fj-ink, var(--orange));}
+      .fjp-who{min-width:0;}
+      .fjp-name{font-size:20px; font-weight:900; line-height:1.2; color:#fff; overflow-wrap:anywhere;}
+      .fjp-mail{font-size:12.5px; color:#9a9ea6; direction:ltr; text-align:right; overflow-wrap:anywhere;}
+      .fjp-solo{margin-bottom:12px;}
+      .fjp-hero{padding:16px 18px; margin-bottom:0;}
+      .fjp-top{display:flex; justify-content:space-between; align-items:center; gap:10px;}
+      .fjp-sbtn{flex:none; min-height:36px; padding:7px 13px; border-radius:13px; cursor:pointer; color:#fff;
+        background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.085); font:800 12.5px/1 'Heebo',sans-serif;}
+      .fjp-days{display:flex; align-items:baseline; flex-wrap:wrap; gap:7px; margin-top:6px;}
+      .fjp-num{font-size:30px; font-weight:900; line-height:1; color:#fff;}
+      .fjp-num.warn{color:#f87171;}
+      .fjp-unit{font-size:14px; font-weight:700; color:#d6d7db;}
+      .fjp-unit.one{font-size:20px; font-weight:900; color:#fff;}
+      .fjp-state{margin-top:6px; font-size:12.5px; color:#7dd3fc; line-height:1.5;}
+      .fjp-state b{display:block; font-size:15px; font-weight:900; color:#bae6fd;}
+      .fjp-hero .fjh-bar{margin-top:10px;}
+      .fjp-dates{display:flex; justify-content:space-between; gap:10px; margin-top:6px; font-size:11.5px; color:#9a9ea6;}
+      .fjp-sec{font-size:13px; font-weight:800; color:#9a9ea6; margin:18px 4px 9px;}
+      .fjp-list{overflow:hidden;}
+      .fjp-last{margin-top:12px;}
+      /* קו בין שורות גלויות בלבד: שורה מוסתרת בראש הכרטיס לא משאירה קו */
+      .fjp-list > .fjp-row:not([hidden]) ~ .fjp-row:not([hidden]){border-top:1px solid rgba(255,255,255,.06);}
+      .fjp-row{display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:13px 15px; margin:0;
+        background:none; border:0; border-radius:0; color:#fff; font-family:'Heebo',sans-serif; text-align:start; text-decoration:none;
+        cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; transition:background-color .15s;}
+      .fjp-row.fjh-card{background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.085); border-radius:22px;}
+      .fjp-row[hidden]{display:none;}
+      .fjp-row:active{background-color:rgba(255,255,255,.04);}
+      .fjp-ic{width:38px; height:38px; border-radius:12px; flex:none; display:flex; align-items:center; justify-content:center;
+        background:rgba(255,255,255,.06); color:#d9dade;}
+      .fjp-ic.b{background:rgba(var(--orange-rgb,255,107,0),.15); color:var(--fj-ink, var(--orange));}
+      .fjp-ic.blank{background:none;}
+      .fjp-ic svg{width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;}
+      .fjp-tx{flex:1; min-width:0;}
+      .fjp-tx b{display:block; font-size:15px; font-weight:800; line-height:1.25;}
+      .fjp-tx span{display:block; margin-top:1px; font-size:12px; color:#9a9ea6;}
+      .fjp-end{flex:none; display:flex; align-items:center; gap:8px; color:#6b7078;}
+      .fjp-end > svg{width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round;}
+      .fjp-pill{font-size:11.5px; font-weight:800; border-radius:20px; padding:4px 10px; white-space:nowrap;
+        background:rgba(var(--orange-rgb,255,107,0),.16); color:var(--fj-ink, var(--orange));}
+      .fjp-pill.rd{background:rgba(248,113,113,.15); color:#f87171;}
+      .fjp-row.danger b{color:#f87171;}
+      label.fjp-row.sw{cursor:default;}
+      .fjp-info{background:none; border:0; padding:6px; cursor:pointer; font-size:0.95rem; line-height:1;}
+      /* מצב מאמן: המתג שהיה בסרגל העליון */
+      .coach-sw{position:relative;display:inline-block;width:42px;height:24px;flex:none;}
+      .coach-sw input{opacity:0;width:0;height:0;position:absolute;}
+      .coach-sw .coach-sl{position:absolute;inset:0;background:rgba(255,255,255,0.18);border:1px solid rgba(var(--orange-rgb,255,107,0),0.45);border-radius:24px;transition:.2s;}
+      .coach-sw .coach-sl::before{content:"";position:absolute;height:16px;width:16px;right:4px;top:3px;background:#fff;border-radius:50%;transition:.2s;}
+      .coach-sw input:checked + .coach-sl{background:var(--orange);border-color:var(--orange);}
+      .coach-sw input:checked + .coach-sl::before{transform:translateX(-18px);}
+      @media (prefers-reduced-motion:reduce){ .fjp-row{transition:none;} }
+    </style>
+    <div class="fjp-head">
+      <div class="fjp-av" id="prof-initials" aria-hidden="true"></div>
+      <div class="fjp-who">
+        <div class="fjp-name" id="prof-name"></div>
+        <div class="fjp-mail" id="acct-email">—</div>
       </div>
+    </div>
+    <!-- מצב מאמן (מי שיש לו שורת מאמן) ופאנל ניהול: init מציג אותם -->
+    <label id="btn-coach-link" class="fjh-card fjp-row fjp-solo" style="display:none;">
+      <span class="fjp-tx"><b>מצב מאמן</b></span>
+      <span class="fjp-end"><span class="coach-sw"><input type="checkbox" id="coach-switch" onchange="if(this.checked){window.location.href='coach.html';}"><span class="coach-sl"></span></span></span>
+    </label>
+    <a id="btn-admin-link" href="admin.html" class="fjh-card fjp-row fjp-solo" style="display:none;">
+      <span class="fjp-tx"><b>פאנל ניהול</b></span>
+      <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+    </a>
+    <!-- 🔄 הליווי שלי / המנוי שלי (renderProfile) -->
+    <div id="prof-coaching" class="fjh-hero fjp-hero" hidden></div>
+
+    <div class="fjp-sec">הדברים שלי</div>
+    <div class="fjh-card fjp-list">
+      <button type="button" class="fjp-row" onclick="openProfile()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2.200"/><path d="M5.800 16c.5-1.500 1.700-2.200 3.200-2.200s2.700.7 3.200 2.200M15 10h3.500M15 13.500h3.500"/></svg></span>
+        <span class="fjp-tx"><b>הפרטים שלי</b><span>גיל, גובה, מטרה ופציעות</span></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-checkin" onclick="goCheckin()">
+        <span class="fjp-ic" id="prof-checkin-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.500V3h6v1.500M8.500 11l2 2 4-4.500M8.500 17h7"/></svg></span>
+        <span class="fjp-tx"><b>צ'ק-אין שבועי</b><span>עדכון קצר למאמן</span></span>
+        <span class="fjp-end"><span class="fjp-pill" id="prof-checkin-tag" hidden>מחכה לך</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-community" onclick="goCommunity()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.500" r="3.200"/><path d="M2.500 20c0-3.300 2.900-5.300 6.500-5.300s6.500 2 6.500 5.300"/><path d="M16 5.600a3.200 3.200 0 0 1 0 5.800M18.500 15.300c1.900.7 3 2.200 3 4.700"/></svg></span>
+        <span class="fjp-tx"><b id="prof-com-t">קהילה והרגלים</b><span id="prof-com-s">הפיד וההרגלים היומיים</span></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-blood" onclick="goBlood()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4 6 7 6 10.500a6 6 0 0 1-12 0C6 10 9 7 12 3z"/></svg></span>
+        <span class="fjp-tx"><b>בדיקות דם</b><span id="prof-blood-s">העלאת תוצאות ורשימת הבדיקות</span></span>
+        <span class="fjp-end"><span class="fjp-pill rd" id="prof-blood-tag" hidden></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-cycle" onclick="goCycle()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.700 5.600M4 12a8 8 0 0 1 13.700-5.600"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></span>
+        <span class="fjp-tx"><b>הסייקל שלי</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-pay" onclick="goPayments()" hidden>
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.500" width="18" height="13" rx="3"/><path d="M3 10h18M7 14.500h4"/></svg></span>
+        <span class="fjp-tx"><b>תשלומים</b><span>מצב כספי ודיווח תשלום</span></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+    </div>
+
+    <div class="fjp-sec">האפליקציה</div>
+    <div class="fjh-card fjp-list">
+      <!-- 🔔 אותו מתג כמו בבאנר שבבית (updateNotifToggleUI מעדכן את שניהם). הבאנר יורד כשההתראות פועלות, ולכן הכיבוי וה-ℹ️ כאן -->
+      <label class="fjp-row sw" id="prof-row-notif" for="prof-notif-toggle" hidden>
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15z"/><path d="M10 20.500a2 2 0 0 0 4 0"/></svg></span>
+        <span class="fjp-tx"><b>התראות</b></span>
+        <span class="fjp-end">
+          <button type="button" class="fjp-info" onclick="runNotifDiagnostics()" title="בדיקת מצב התראות" aria-label="בדיקת מצב התראות">ℹ️</button>
+          <span class="notif-switch"><input type="checkbox" id="prof-notif-toggle" onchange="onNotifToggle(this)" aria-label="התראות"><span class="notif-switch-slider"></span></span>
+        </span>
+      </label>
+      <button type="button" class="fjp-row" onclick="openGuide()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.500-4.500-2-8-2v14c3.500 0 6 .5 8 2 2-1.500 4.500-2 8-2V4c-3.500 0-6 .5-8 2zM12 6v14"/></svg></span>
+        <span class="fjp-tx"><b>איך זה עובד</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <!-- עדכון בלחיצה של המשתמש בלבד, כמו בכפתור שהיה בסרגל העליון -->
+      <button type="button" class="fjp-row" onclick="forceAppUpdate()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.600-5.900"/><path d="M20 4v5h-5"/></svg></span>
+        <span class="fjp-tx"><b>עדכון האפליקציה</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <a class="fjp-row" href="support.html">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3.500"/><path d="M6 6l3.500 3.500M18 6l-3.500 3.500M6 18l3.500-3.500M18 18l-3.500-3.500"/></svg></span>
+        <span class="fjp-tx"><b>תמיכה</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </a>
+      <a class="fjp-row" href="privacy.html">
+        <span class="fjp-ic blank"></span>
+        <span class="fjp-tx"><b>מדיניות פרטיות</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </a>
+      <a class="fjp-row" href="terms.html">
+        <span class="fjp-ic blank"></span>
+        <span class="fjp-tx"><b>תנאי שימוש</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </a>
+      <button type="button" class="fjp-row" onclick="openBlockedList()">
+        <span class="fjp-ic blank"></span>
+        <span class="fjp-tx"><b>משתמשים חסומים</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+    </div>
+
+    <div class="fjh-card fjp-list fjp-last">
+      <button type="button" class="fjp-row" onclick="logout()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4M18 12H9"/></svg></span>
+        <span class="fjp-tx"><b>יציאה</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <!-- מחיקת חשבון נדרשת ע"י App Store 5.1.1(v): השורה האחרונה, תמיד נגישה -->
+      <button type="button" class="fjp-row danger" id="prof-row-delete" onclick="openDeleteAccount()">
+        <span class="fjp-ic blank"></span>
+        <span class="fjp-tx"><b>מחיקת החשבון שלי</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
     </div>
   </div>
 
@@ -1581,10 +1729,14 @@
       saveNotifState(isOn); // שומרים את המצב האמיתי לריענון הבא
     } else {
       // OneSignal עוד לא נטען — משתמשים ב-cache, ואם אין, לפי הרשאת הדפדפן
+      // (באפליקציה אין Notification: השורה בפרופיל מוצגת גם שם)
       const cached = localStorage.getItem('notif_state');
-      isOn = cached !== null ? cached === '1' : (Notification.permission === 'granted');
+      isOn = cached !== null ? cached === '1' : (typeof Notification !== 'undefined' && Notification.permission === 'granted');
     }
     toggle.checked = isOn;
+    /* המתג בשורת "התראות" בפרופיל: תמיד באותו מצב כמו זה שבבית */
+    const profToggle = document.getElementById('prof-notif-toggle');
+    if (profToggle) profToggle.checked = isOn;
     if (label) { label.textContent = isOn ? 'ON' : 'OFF'; label.classList.toggle('on', isOn); }
     if (text) text.textContent = isOn ? '🔔 התראות פעילות' : '🔔 הפעל התראות כדי לקבל עדכונים והודעות מהמאמן';
     /* הבאנר בבית: רק כשההתראות כבויות, ורק בדפדפן שיש בו התראות (כמו checkNotifBanner) */
@@ -2005,7 +2157,7 @@
     if (acctEl) acctEl.textContent = email;
 
     if (email === 'halel1201@gmail.com') {
-      document.getElementById('btn-admin-link').style.display = 'block';
+      document.getElementById('btn-admin-link').style.display = 'flex';   // שורה בפרופיל
     }
 
     /* These two do not depend on each other — running them in sequence cost a
@@ -2049,7 +2201,7 @@
     /* המתג מופיע לכל מי שיש לו שורת מאמן — כולל סגן. בלעדיו סגן
        שהוא גם מתאמן היה תקוע במסך האישי בלי דרך להגיע לפאנל. */
     if (coachRow) {
-      document.getElementById('btn-coach-link').style.display = 'inline-flex';
+      document.getElementById('btn-coach-link').style.display = 'flex';   // שורה בפרופיל
     }
     clientData = client;
     /* 🎥 הדף "איך לצלם" לוקח מכאן את שם התרגיל ואת המין. המין מגיע
@@ -2148,6 +2300,9 @@
     }
 
     document.getElementById('client-name').textContent = client.name;
+    /* מכאן הסרגל נשאר מוצג, והיציאה בפרופיל: היציאה העליונה (#nav-logout) יורדת.
+       לא ליד showFab בסוף: עד אליו יש עוד טעינות, והכפתור היה מהבהב בכל כניסה */
+    document.body.classList.add('fj-app');
 
     // Timer
     /* תאריכי הליווי הם תאריך בלי שעה — נקראים כתאריך מקומי (ראו coachingDaysLeft) */
@@ -2371,6 +2526,7 @@
     } else {
       noteEl.style.display = 'none';
     }
+    syncProfileDot();   // בלי רישומים היציאה המוקדמת עוברת דרך renderLauncher, שמסתיים בזה
   }
 
   function openPaidModal() {
@@ -5303,8 +5459,99 @@
     const hl = document.getElementById('home-launcher'); if (hl) hl.style.display = 'none';
     const dv = document.getElementById('detail-view'); if (dv) dv.style.display = 'none';
     const ps = document.getElementById('profile-screen'); if (ps) ps.style.display = 'block';
+    renderProfile();
     window.scrollTo({ top: 0, behavior: 'instant' });
     setNav('profile');
+  }
+
+  /* ── 👤 הפרופיל: מה שמשתנה בו ──
+     השורות קבועות ב-#profile-screen. כאן: הראש, כרטיס הליווי, התגים, ומה מוסתר.
+     נקרא מ-goProfile, ומ-syncProfileDot כשהפרופיל הוא המסך שמוצג. לא מחליף מסך */
+  const fjpText = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
+  const fjpShow = (id, on) => { const e = document.getElementById(id); if (e) e.hidden = !on; };
+
+  function renderProfile() {
+    const c = clientData || {};
+    const name = String(c.name || '').trim();
+    /* ראשי תיבות: האות הראשונה בשתי המילים הראשונות */
+    const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => Array.from(w)[0]).join('');
+    const av = document.getElementById('prof-initials'); if (av) av.innerHTML = esc(ini);
+    const nm = document.getElementById('prof-name'); if (nm) nm.innerHTML = esc(name);
+    renderProfileCard();
+    /* צ'ק-אין: התג באותו תנאי של התזכורת בבית */
+    const due = checkinIsDue();
+    fjpShow('prof-checkin-tag', due);
+    document.getElementById('prof-checkin-ic')?.classList.toggle('b', due);
+    /* בלי מאמן אין פיד (renderCommunity), רק ההרגלים */
+    const coached = !!c.coach_email;
+    fjpText('prof-com-t', coached ? 'קהילה והרגלים' : 'הרגלים');
+    fjpText('prof-com-s', !coached ? 'ההרגלים היומיים'
+      : _coachReferralEnabled ? 'הפיד, ההרגלים היומיים וחבר מביא חבר' : 'הפיד וההרגלים היומיים');
+    /* בדיקות דם: עד שהטבלה קיימת במסד השורה מוסתרת, ואחר כך מופיעה לבד */
+    fjpShow('prof-row-blood', !_blood.missing);
+    const req = openBloodRequests()[0];
+    fjpText('prof-blood-s', req ? 'המאמן ביקש תוצאות' : 'העלאת תוצאות ורשימת הבדיקות');
+    const when = req && req.due_date && window.BloodTests ? BloodTests.dateTxt(req.due_date) : '';
+    fjpText('prof-blood-tag', when ? 'עד ' + when : '');
+    fjpShow('prof-blood-tag', !!when);
+    /* תשלומים: רק כשיש רישומים במצב הכספי (renderDebtCardClient) */
+    fjpShow('prof-row-pay', (clientDebtTxnsLocal || []).length > 0);
+    /* התראות: בדפדפן שיש בו התראות, ובאפליקציה */
+    fjpShow('prof-row-notif', 'Notification' in window || flInNativeApp());
+  }
+
+  /* "42 ימים נותרו": המספר גדול והמילים לידו. ביחיד, "יום אחד נותר", בלי מספר (fjhCount) */
+  function fjpDays(n, tail) {
+    const words = fjhCount(n, 'יום אחד נותר', 'ימים נותרו').replace(/^\d+ /, '') + (tail || '');
+    return `<div class="fjp-days">${n === 1 ? '' : `<span class="fjp-num${n <= 7 ? ' warn' : ''}">${n}</span> `}` +
+      `<span class="fjp-unit${n === 1 ? ' one' : ''}">${words}</span></div>`;
+  }
+
+  /* כרטיס "הליווי שלי": ימים, פס ותאריכים כמו בכרטיס הטיימר, ובהקפאה המצב של #hl-renew במקום הימים.
+     עצמאי: "המנוי שלי" עם ימים וטוקנים, בלי כפתור (הרכישה בכרטיס שבבית) */
+  function renderProfileCard() {
+    const el = document.getElementById('prof-coaching');
+    if (!el) return;
+    const c = clientData;
+    if (!c) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    if (isFreelancer()) {
+      const n = flDaysLeft(), bal = +c.tokens_balance || 0;
+      el.innerHTML = `<div class="fjh-lbl">המנוי שלי</div>` + (n >= 0
+        ? fjpDays(n, ' · ' + fjhCount(bal, 'טוקן אחד', 'טוקנים'))
+        : `<div class="fjp-days"><span class="fjp-unit">🔒 הגישה הסתיימה · ${bal} טוקנים שמורים</span></div>`);
+      return;
+    }
+    const days = c.coaching_end ? coachingDaysLeft(c.coaching_end) : null;
+    const frozen = !!(c.frozen_until && c.frozen_until >= todayStr());
+    const start = new Date(String(c.coaching_start) + 'T12:00:00'), end = new Date(String(c.coaching_end) + 'T12:00:00');
+    const hasDates = !isNaN(start) && !isNaN(end);
+    let body = '';
+    if (_coachSubFrozen) {
+      body = `<div class="fjp-state">❄️ הליווי מוקפא עד להודעה חדשה<b>${esc(_coachSubReason)}</b>ההקפאה תוסר אוטומטית כשהמאמן יחדש</div>`;
+    } else if (frozen) {
+      body = `<div class="fjp-state">❄️ הליווי שלך מוקפא<b>עד ${new Date(c.frozen_until + 'T12:00:00').toLocaleDateString('he-IL')}</b></div>`;
+    } else if (days !== null) {
+      body = days > 0 ? fjpDays(days)
+        : `<div class="fjp-days"><span class="fjp-unit one">${days === 0 ? 'היום האחרון של הליווי' : 'הליווי הסתיים'}</span></div>`;
+      /* אותו יחס כמו הטבעת בכרטיס הטיימר: הימים שנותרו מתוך כל הליווי */
+      if (hasDates) {
+        const total = Math.max(1, Math.round((end - start) / 86400000));
+        body += `<div class="fjh-bar"><i style="width:${Math.min(100, Math.max(0, Math.max(0, days) / total * 100))}%"></i></div>`;
+      }
+    }
+    el.innerHTML = `<div class="fjp-top"><div class="fjh-lbl">הליווי שלי · ${esc(c.plan_type || 'ליווי אישי')}</div>` +
+      `<button type="button" class="fjp-sbtn" onclick="renewFromHome()">חידוש ליווי</button></div>` + body +
+      (hasDates ? `<div class="fjp-dates"><span>${fmt(start)}</span><span>${fmt(end)}</span></div>` : '');
+  }
+
+  /* 🔴 הנקודה על "פרופיל": צ'ק-אין שמחכה, בקשת בדיקות דם פתוחה או חוב (AppNav.profileDot).
+     נקרא בסוף renderLauncher, renderCheckinDue, loadBloodTests ו-renderDebtCardClient,
+     וגם לפני שהנתונים נטענו (אז הנקודה כבויה). כשהפרופיל מוצג, הוא מצויר מחדש */
+  function syncProfileDot() {
+    const on = AppNav.profileDot({ checkinDue: checkinIsDue(), bloodOpen: openBloodRequests().length > 0, debt: clientDebtBalance });
+    const dot = document.getElementById('nav-dot-profile'); if (dot) dot.style.display = on ? 'block' : 'none';
+    if (_nav === 'profile' && !_navSub) renderProfile();
   }
 
   /* ── 🏠 HOME LAUNCHER (עיצוב 7) — נחיתה נקייה, ניווט לתצוגות הקיימות ──
@@ -5439,10 +5686,9 @@
       res = await sb.from('blood_tests').select('*').eq('client_email', currentEmail).order('created_at', { ascending: false });
     } catch (e) { res = { error: e }; }
     _blood = { rows: res.data || [], loaded: true, missing: !!res.error };
-    /* עד שהטבלה קיימת במסד השורה בפרופיל מוסתרת, ואחר כך מופיעה לבד */
-    const row = document.getElementById('prof-row-blood'); if (row) row.style.display = _blood.missing ? 'none' : '';
     renderBloodSection();
     renderHomeBlood();
+    syncProfileDot();   // הנקודה, והשורה בפרופיל (מוסתרת כשהטבלה עוד לא קיימת: renderProfile)
   }
 
   function goBlood() {
@@ -5833,6 +6079,7 @@
       } else { debtEl.style.display = 'none'; debtEl.innerHTML = ''; }
     }
     renderWeighStrip();
+    syncProfileDot();
   }
 
   /* 🏋️ "האימון הבא" (AppNav.nextWorkout): היום הבא בתוכנית, אימון שמור במכשיר, אימון
@@ -9599,7 +9846,7 @@ ${foodList || 'אין פריטים'}
   function renderCheckinDue() {
     const el = document.getElementById('hl-checkin-due');
     if (!el) return;
-    if (!checkinIsDue()) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    if (!checkinIsDue()) { el.style.display = 'none'; el.innerHTML = ''; syncProfileDot(); return; }
     el.style.display = 'block';
     el.innerHTML = `<button onclick="goCheckin()" style="width:100%;display:flex;align-items:center;gap:11px;text-align:right;
       background:linear-gradient(135deg,rgba(255,215,0,0.16),rgba(var(--orange-rgb,255,107,0),0.08));border:1px solid rgba(255,215,0,0.5);
@@ -9608,6 +9855,7 @@ ${foodList || 'אין פריטים'}
       <span style="flex:1;"><b style="display:block;font-size:0.92rem;">הגיע הזמן לעדכון השבועי</b>
         <span style="font-size:0.74rem;color:#ccc;">שקילה, תמונות ועדכון קצר למאמן — דקה אחת</span></span>
       <span style="color:var(--gold);font-weight:900;font-size:1.1rem;">←</span></button>`;
+    syncProfileDot();
   }
   function goCheckin() {
     goCommunity();
