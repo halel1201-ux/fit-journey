@@ -1000,6 +1000,10 @@
 
   <div id="detail-view" style="display:none;">
 
+  <!-- ↩ חזרה ממסך משנה (צ'ק-אין, קהילה, סייקל...) למסך שממנו נכנסו. מוצג לפי setNav.
+       הדבר הראשון בכל תת-מסך, מעל כרטיסי הראש (גם בליווי ובתשלומים) -->
+  <div id="sub-back" style="display:none;"><button type="button" onclick="navBack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>חזרה</button></div>
+
   <!-- 🧭 כרטיסי הראש. setNav שם class אחד (dv-none / dv-root / dv-coaching / dv-pay) שמסתיר את מה שלא שייך למסך.
        בלי class (ממתין לאישור, תקלת טעינה) הכל מוצג: ההודעה נכתבת לתוך #timer-card -->
   <div id="dv-head">
@@ -1085,9 +1089,6 @@
     </div>
   </div>
   </div><!-- /dv-head -->
-
-  <!-- ↩ חזרה ממסך משנה (צ'ק-אין, קהילה, סייקל...) למסך שממנו נכנסו. מוצג לפי setNav -->
-  <div id="sub-back" style="display:none;"><button type="button" onclick="navBack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>חזרה</button></div>
 
   <!-- 📈 בורר "התקדמות": ארבעה מקטעים בלשונית אחת -->
   <div id="progress-seg" class="fj-seg" style="display:none;">
@@ -5733,7 +5734,7 @@
         ["goDetail('history')", '📊 היסטוריה'],
         ["goPayments()", '💳 תשלומים'],
       ];
-      if (_coachReferralEnabled) shortcuts.push(["goDetail('workouts','referral-card')", '🎁 חבר מביא חבר']);
+      if (_coachReferralEnabled) shortcuts.push(["goCommunity()", '🎁 חבר מביא חבר']);
       extraEl.innerHTML = shortcuts.map(([fn, l]) =>
         `<button onclick="${fn}" style="padding:12px 8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:14px;color:#ddd;font-family:'Heebo',sans-serif;font-size:0.84rem;font-weight:800;cursor:pointer;">${l}</button>`
       ).join('');

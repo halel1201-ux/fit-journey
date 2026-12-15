@@ -57,11 +57,15 @@ test('בתוך detail-view: עטיפת כרטיסי הראש, כפתור חזר�
   const order = ['id="dv-head"', 'id="timer-card"', 'id="pkg-card"', 'id="peak-week-client-card"', 'id="debt-card-client"', 'id="tab-workouts"'].map(s => html.indexOf(s));
   assert.ok(order.every(i => i > 0), JSON.stringify(order));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  /* כפתור החזרה הוא הדבר הראשון בכל תת-מסך, גם כשכרטיסי הראש מוצגים (ליווי, תשלומים) */
+  assert.ok(html.indexOf('id="sub-back"') < html.indexOf('id="dv-head"'), 'sub-back must come before dv-head');
 });
 
 test('לשונית האימונים בלי המקטעים שעברו, ותשלומים וחידוש כמסכי משנה', () => {
   assert.equal(matches(/function scopeWorkoutsExcept\(hideIds\)/), 1);
   assert.equal(count("goDetail('workouts','debt-card-client')"), 0);
+  /* referral-card מוסתר בשורש האימונים; הקיצור פותח את הקהילה, שם הוא מוצג */
+  assert.equal(count("goDetail('workouts','referral-card')"), 0);
   /* נשאר רק הכפתור בכרטיס הטיימר; השאר עוברים ל-renewFromHome */
   assert.equal(count("getElementById('renewal-section')?.scrollIntoView"), 1);
 });
