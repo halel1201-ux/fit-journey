@@ -87,6 +87,17 @@ test('onBrand: טקסט כהה רק על צבע בהיר', () => {
   assert.equal(A.onBrand('zzz'), '#fff');
 });
 
+test('needsInk: גוון בהיר לטקסט בצבע המותג רק מתחת ל-0.18', () => {
+  assert.ok(A.luminance('#D32F2F') > 0.1 && A.luminance('#D32F2F') < 0.18);   // אדום עמוק בטווח שהסף הישן פספס
+  assert.equal(A.needsInk('#D32F2F'), true);
+  assert.equal(A.needsInk('#B00020'), true);
+  assert.equal(A.needsInk('#0b1f4d'), true);
+  assert.equal(A.needsInk('#FF6B00'), false);
+  assert.equal(A.needsInk('#52B4D9'), false);
+  assert.equal(A.needsInk(''), false);
+  assert.equal(A.needsInk('zzz'), false);
+});
+
 // תוכנית: A (שני תרגילים, סטים כמערך), B (סטים כמספר), C (המפתח day במקום name)
 const plan = [
   { name: 'A', exercises: [{ name: 'x', sets: [{}, {}, {}] }, { name: 'y', sets: [{}, {}] }] },
@@ -105,6 +116,18 @@ test('nextWorkout: היום הבא בתוכנית', () => {
   assert.equal(A.nextWorkout(plan, [log('C', -1)], T, null).di, 0);           // אחרי האחרון חוזרים לראשון
   assert.equal(A.nextWorkout(plan, [log('X', -2)], T, null).di, 0);           // שם לא מוכר
   assert.equal(A.nextWorkout(plan, [log('A', -9), log('B', -2)], T, null).di, 2); // לא ממוין: האחרון לפי תאריך
+});
+
+test('nextWorkout: רישום אחרון בשם שאינו בתוכנית (המאמן שינה שמות): לפי האחרון שכן תואם', () => {
+  const b = A.nextWorkout(plan, [log('B', -5), log('X', -2)], T, null);
+  assert.equal(b.di, 2); assert.equal(b.name, 'C');
+  assert.equal(b.daysSince, 2);                                                // הימים מאז האימון האחרון, גם בשם הישן
+  assert.equal(A.nextWorkout(plan, [log('X', -1), log('A', -3), log('B', -6)], T, null).di, 1);
+  assert.equal(A.nextWorkout(plan, [log('A', -9), log('X', -1), log('B', -4)], T, null).di, 2);
+  // אף רישום לא תואם: מהיום הראשון
+  assert.equal(A.nextWorkout(plan, [log('X', -1), log('Y', -3)], T, null).di, 0);
+  // תיקו בין רישומים תואמים: הראשון ברשימה, כמו קודם
+  assert.equal(A.nextWorkout(plan, [log('X', -1), log('B', -2), log('A', -2)], T, null).di, 2);
 });
 
 test('nextWorkout: הושלם היום, אימון פעיל, אין תוכנית', () => {

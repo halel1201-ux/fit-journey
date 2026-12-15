@@ -70,6 +70,15 @@
     return l !== null && l >= ON_BRAND_DARK_FROM ? '#06222d' : '#fff';
   }
 
+  /* טקסט ואייקונים בצבע המותג על הרקע הכהה (הלשונית הפעילה, המקטע הפעיל, הכותרות הקטנות):
+     מתחת לסף הדף משתמש בגוון בהיר של הצבע (--fj-ink). 0.18 ולא 0.1: אדום עמוק (0.1 עד 0.18)
+     נתן כ-3:1 לתווית של 11px בסרגל */
+  const INK_LIGHT_BELOW = 0.18;
+  function needsInk(hex) {
+    const l = luminance(hex);
+    return l !== null && l < INK_LIGHT_BELOW;
+  }
+
   const DAY_MS = 86400000;
   const dayNum = d => {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ''));
@@ -90,11 +99,15 @@
     if (!Number.isFinite(since)) since = null;
     if (!days.length) return { state: 'none', di: null, name: '', exCount: 0, setCount: 0, daysSince: since };
 
-    let di = 0;
-    if (latest) {
-      const i = days.findIndex(d => d && (d.name || d.day) === latest.day_name);
-      if (i >= 0) di = (i + 1) % days.length;
-    }
+    /* היום שאחרי הרישום האחרון שהשם שלו הוא יום בתוכנית. מאמן ששינה שמות של ימים משאיר
+       רישומים בשמות הישנים: מדלגים עליהם, ורק כשאף רישום לא תואם מתחילים מהיום הראשון.
+       daysSince נשאר לפי הרישום האחרון, תואם או לא */
+    let di = 0, match = null, mi = -1;
+    list.forEach(l => {
+      const i = days.findIndex(d => d && (d.name || d.day) === l.day_name);
+      if (i >= 0 && (!match || l.log_date > match.log_date)) { match = l; mi = i; }
+    });
+    if (match) di = (mi + 1) % days.length;
     const day = days[di] || {};
     const exs = Array.isArray(day.exercises) ? day.exercises : [];
     const setCount = exs.reduce((a, ex) => a + (ex && Array.isArray(ex.sets) ? ex.sets.length : (+(ex && ex.sets) || 0)), 0);
@@ -135,6 +148,6 @@
 
   window.AppNav = Object.freeze({
     TABS, NAV_OF, SEGS, MOVED_OUT,
-    step, view, luminance, onBrand, nextWorkout, renewMode, greeting, lastLabel, profileDot,
+    step, view, luminance, onBrand, needsInk, nextWorkout, renewMode, greeting, lastLabel, profileDot,
   });
 })();
