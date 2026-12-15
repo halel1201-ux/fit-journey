@@ -1729,7 +1729,7 @@
       saveNotifState(isOn); // שומרים את המצב האמיתי לריענון הבא
     } else {
       // OneSignal עוד לא נטען — משתמשים ב-cache, ואם אין, לפי הרשאת הדפדפן
-      // (באפליקציה אין Notification: השורה בפרופיל מוצגת גם שם)
+      // (באפליקציה אין Notification, ושם גם אין שורת התראות בפרופיל: ההתראות נרשמות במכשיר)
       const cached = localStorage.getItem('notif_state');
       isOn = cached !== null ? cached === '1' : (typeof Notification !== 'undefined' && Notification.permission === 'granted');
     }
@@ -5478,7 +5478,8 @@
     const av = document.getElementById('prof-initials'); if (av) av.innerHTML = esc(ini);
     const nm = document.getElementById('prof-name'); if (nm) nm.innerHTML = esc(name);
     renderProfileCard();
-    /* צ'ק-אין: התג באותו תנאי של התזכורת בבית */
+    /* צ'ק-אין: לעצמאי אין מאמן, ולכן אין שורה. התג באותו תנאי של התזכורת בבית */
+    fjpShow('prof-row-checkin', !isFreelancer());
     const due = checkinIsDue();
     fjpShow('prof-checkin-tag', due);
     document.getElementById('prof-checkin-ic')?.classList.toggle('b', due);
@@ -5496,8 +5497,9 @@
     fjpShow('prof-blood-tag', !!when);
     /* תשלומים: רק כשיש רישומים במצב הכספי (renderDebtCardClient) */
     fjpShow('prof-row-pay', (clientDebtTxnsLocal || []).length > 0);
-    /* התראות: בדפדפן שיש בו התראות, ובאפליקציה */
-    fjpShow('prof-row-notif', 'Notification' in window || flInNativeApp());
+    /* התראות: רק בדפדפן שיש בו התראות. onNotifToggle מפעיל את OneSignal של הדפדפן,
+       ובאפליקציה ההרשמה להתראות נעשית במכשיר (initOneSignal), ולכן אין שם שורה */
+    fjpShow('prof-row-notif', 'Notification' in window);
   }
 
   /* "42 ימים נותרו": המספר גדול והמילים לידו. ביחיד, "יום אחד נותר", בלי מספר (fjhCount) */
