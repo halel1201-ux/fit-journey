@@ -1,0 +1,144 @@
+// בדיקות ל-app-nav.js: מצב הניווט (לשונית, מסך משנה, חזרה), מה כל מסך
+// מציג, צבע הטקסט על צבע המותג, האימון הבא, החידוש והברכה. טעינה ב-vm
+// עם window מדומה, בלי document.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+
+const code = readFileSync(new URL('../app-nav.js', import.meta.url), 'utf8');
+function load() {
+  const ctx = vm.createContext({ window: {}, console });
+  vm.runInContext(code, ctx, { filename: 'app-nav.js' });
+  return ctx;
+}
+const A = load().window.AppNav;
+// הקוד רץ ב-realm אחר (vm), לכן משווים אובייקטים דרך JSON
+const J = x => JSON.parse(JSON.stringify(x));
+const s = (nav, sub = null, back = null) => ({ nav, sub, back });
+
+test('נטען בלי document, קפוא, וקבועים נכונים', () => {
+  const c = load();
+  const N = c.window.AppNav;
+  assert.equal(typeof N.step, 'function');
+  assert.ok(Object.isFrozen(N));
+  for (const k of ['TABS', 'NAV_OF', 'SEGS', 'MOVED_OUT']) assert.ok(Object.isFrozen(N[k]), k);
+  assert.deepEqual(J(N.TABS), ['home', 'workouts', 'nutrition', 'progress', 'profile']);
+  assert.deepEqual(J(N.SEGS), ['measurements', 'records', 'history', 'photos']);
+  assert.deepEqual(J(N.NAV_OF), { workouts: 'workouts', nutrition: 'nutrition', measurements: 'progress', records: 'progress', history: 'progress' });
+  assert.equal(N.NAV_OF.records, 'progress');
+  assert.equal(N.MOVED_OUT.length, 9);
+  assert.deepEqual(J(N.MOVED_OUT), ['habits-card', 'community-card', 'referral-card', 'progress-photos-section', 'cycle-section', 'cycle-history-section', 'blood-section', 'checkin-section', 'renewal-section']);
+});
+
+test('step: מאיפה חוזרים', () => {
+  assert.deepEqual(J(A.step(s('home'), 'profile', 'blood')), { nav: 'profile', sub: 'blood', back: 'home' });
+  assert.equal(A.step(s('profile'), 'profile', 'cycle').back, 'profile');
+  // ממסך משנה למסך משנה: החזרה נשארת למקום שממנו נכנסו
+  assert.equal(A.step(s('profile', 'blood', 'home'), 'profile', 'cycle').back, 'home');
+  // מקטע של "התקדמות" אינו מסך משנה: חוזרים ללשונית
+  assert.equal(A.step(s('progress', 'records'), 'profile', 'blood').back, 'progress');
+  assert.equal(A.step(s('home'), 'progress', 'records').back, null);
+  assert.deepEqual(J(A.step(s('profile', 'blood', 'home'), 'workouts')), { nav: 'workouts', sub: null, back: null });
+});
+
+test('view: איזה מסך, איזו כותרת, מתג וחזרה', () => {
+  const v = st => J(A.view(st));
+  assert.deepEqual(v(s('home')), { screen: 'home', head: 'none', seg: false, segOn: 'measurements', back: false, wkRoot: false });
+  const w = v(s('workouts'));
+  assert.equal(w.screen, 'detail'); assert.equal(w.head, 'root'); assert.equal(w.wkRoot, true);
+  const n = v(s('nutrition'));
+  assert.equal(n.head, 'root'); assert.equal(n.wkRoot, false);
+  const p = v(s('progress'));
+  assert.equal(p.seg, true); assert.equal(p.segOn, 'measurements'); assert.equal(p.head, 'none'); assert.equal(p.back, false);
+  const ph = v(s('progress', 'photos'));
+  assert.equal(ph.segOn, 'photos'); assert.equal(ph.back, false);
+  assert.equal(v(s('profile')).screen, 'profile');
+  const co = v(s('profile', 'coaching', 'profile'));
+  assert.equal(co.screen, 'detail'); assert.equal(co.head, 'coaching'); assert.equal(co.back, true);
+  const pay = v(s('profile', 'pay', 'home'));
+  assert.equal(pay.head, 'pay'); assert.equal(pay.back, true);
+  const plan = v(s('workouts', 'plan', 'home'));
+  assert.equal(plan.head, 'none'); assert.equal(plan.back, true); assert.equal(plan.wkRoot, false);
+});
+
+test('luminance', () => {
+  assert.equal(A.luminance('#000'), 0);
+  assert.equal(A.luminance('#fff'), 1);
+  assert.ok(Math.abs(A.luminance('#FF6B00') - 0.318) < 0.005);
+  assert.ok(Math.abs(A.luminance('#52B4D9') - 0.394) < 0.005);
+  assert.equal(A.luminance('zzz'), null);
+});
+
+test('onBrand: טקסט כהה רק על צבע בהיר', () => {
+  assert.equal(A.onBrand('#FF6B00'), '#fff');
+  assert.equal(A.onBrand('#52B4D9'), '#06222d');
+  assert.equal(A.onBrand('#0b1f4d'), '#fff');
+  assert.equal(A.onBrand('fff'), '#06222d');
+  assert.equal(A.onBrand(''), '#fff');
+  assert.equal(A.onBrand('zzz'), '#fff');
+});
+
+// תוכנית: A (שני תרגילים, סטים כמערך), B (סטים כמספר), C (המפתח day במקום name)
+const plan = [
+  { name: 'A', exercises: [{ name: 'x', sets: [{}, {}, {}] }, { name: 'y', sets: [{}, {}] }] },
+  { name: 'B', exercises: [{ name: 'z', sets: 4 }] },
+  { day: 'C', exercises: [{ name: 'w', sets: 3 }] },
+];
+const T = '2026-12-15';
+const shift = n => new Date(Date.UTC(2026, 11, 15 + n)).toISOString().slice(0, 10);
+const log = (day_name, n) => ({ day_name, log_date: shift(n) });
+
+test('nextWorkout: היום הבא בתוכנית', () => {
+  assert.equal(A.nextWorkout([], [], T, null).state, 'none');
+  assert.deepEqual(J(A.nextWorkout(plan, [], T, null)), { state: 'next', di: 0, name: 'A', exCount: 2, setCount: 5, daysSince: null });
+  const b = A.nextWorkout(plan, [log('A', -4)], T, null);
+  assert.equal(b.di, 1); assert.equal(b.name, 'B'); assert.equal(b.setCount, 4); assert.equal(b.daysSince, 4);
+  assert.equal(A.nextWorkout(plan, [log('C', -1)], T, null).di, 0);           // אחרי האחרון חוזרים לראשון
+  assert.equal(A.nextWorkout(plan, [log('X', -2)], T, null).di, 0);           // שם לא מוכר
+  assert.equal(A.nextWorkout(plan, [log('A', -9), log('B', -2)], T, null).di, 2); // לא ממוין: האחרון לפי תאריך
+});
+
+test('nextWorkout: הושלם היום, אימון פעיל, אין תוכנית', () => {
+  assert.equal(A.nextWorkout(plan, [log('A', 0)], T, null).state, 'done');
+  const a = A.nextWorkout(plan, [log('A', 0)], T, { dayName: 'B', exercises: [{}] });
+  assert.equal(a.state, 'active'); assert.equal(a.name, 'B');
+  assert.deepEqual(J(A.nextWorkout([], [], T, null)), { state: 'none', di: null, name: '', exCount: 0, setCount: 0, daysSince: null });
+});
+
+test('renewMode', () => {
+  assert.equal(A.renewMode({ days: 80 }), 'line');
+  assert.equal(A.renewMode({ days: 15 }), 'line');
+  assert.equal(A.renewMode({ days: 14 }), 'card');
+  assert.equal(A.renewMode({ days: 0 }), 'card');
+  assert.equal(A.renewMode({ days: null }), 'hidden');
+  assert.equal(A.renewMode({ days: NaN }), 'hidden');
+  assert.equal(A.renewMode({ days: 80, frozen: true }), 'card');
+  assert.equal(A.renewMode({ days: 80, coachFrozen: true }), 'card');
+  assert.equal(A.renewMode({ days: 5, freelancer: true }), 'hidden');
+});
+
+test('greeting: אותו כלל כמו בכרטיס היום', () => {
+  assert.equal(A.greeting(6), 'בוקר טוב');
+  assert.equal(A.greeting(2), 'בוקר טוב');
+  assert.equal(A.greeting(11), 'צהריים טובים');
+  assert.equal(A.greeting(17), 'ערב טוב');
+  assert.equal(A.greeting(22), 'לילה טוב');
+  assert.equal(A.greeting(23), 'לילה טוב');
+});
+
+test('lastLabel', () => {
+  assert.equal(A.lastLabel(null), '');
+  assert.equal(A.lastLabel(0), 'אחרון: היום');
+  assert.equal(A.lastLabel(1), 'אחרון: אתמול');
+  assert.equal(A.lastLabel(4), 'אחרון: לפני 4 ימים');
+});
+
+test('profileDot', () => {
+  assert.equal(A.profileDot({ checkinDue: false, bloodOpen: false, debt: 0 }), false);
+  assert.equal(A.profileDot({}), false);
+  assert.equal(A.profileDot({ debt: 0 }), false);
+  assert.equal(A.profileDot({ debt: 120 }), true);
+  assert.equal(A.profileDot({ bloodOpen: true }), true);
+  assert.equal(A.profileDot({ checkinDue: true }), true);
+});

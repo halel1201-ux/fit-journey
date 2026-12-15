@@ -30,6 +30,7 @@
   <script src="film-guide.js"></script>      <!-- 🎥 איך לצלם סט לבדיקה -->
   <script src="training-guide.js"></script>  <!-- ההסברים המלאים לטכניקות ולמדריך -->
   <script src="workout-ui.js"></script>      <!-- תצוגת התוכנית והאימון בעיצוב החוברת -->
+  <script src="app-nav.js"></script>         <!-- 🧭 הניווט: לשוניות, מסכי משנה וחזרה -->
   <script src="macro-choice.js"></script>    <!-- בחירת מקור לכל מאקרו בארוחה -->
 <script src="vendor/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js" defer></script>
@@ -1386,6 +1387,10 @@
   const sb   = supabase.createClient(URL_, KEY);
   // local (Israel) calendar day as YYYY-MM-DD — avoids the UTC off-by-one that toISOString() causes after midnight
   function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  /* לשון זכר או נקבה בטקסט למתאמן. זמני: אותם שמות ואותן חתימות כמו בענף
+     preview/gender. כשהענף הזה נכנס, למחוק את העותק הזה */
+  function clientIsFemale() { return FilmGuide.isFemale(clientData && clientData.gender); }
+  function byG(m, f) { return clientIsFemale() ? f : m; }
 
   const ONESIGNAL_APP_ID  = 'fe16a494-b8de-47e9-8a29-de052e048ec8';   // מזהה ציבורי לרישום המכשיר בלבד
   /* מפתח ה-REST של OneSignal הוסר מכאן: הוא ישב בקוד, בריפו ציבורי, וכל
