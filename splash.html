@@ -126,6 +126,7 @@
   }
   .shard.branded .tile.full img{width:100%;height:100%;}
 </style>
+  <script src="boot-route.js"></script>  <!-- 🚀 מחובר כבר? ישר לאפליקציה בלי מסך ההתחברות -->
 </head>
 <body>
 <div id="flash"></div>
@@ -250,7 +251,14 @@
   // The website keeps the original timing.
   var _inApp = location.protocol === 'capacitor:' || (window.Capacitor && window.Capacitor.isNativePlatform);
   setTimeout(()=>{ stage.classList.add('fadeout'); }, _inApp ? 650 : 2050);
-  setTimeout(()=>{ window.location.replace('login.html'); }, _inApp ? 900 : 2450);
+  /* מחובר במכשיר הזה, עם ניתוב שמור מהכניסה הקודמת → ישר לאפליקציה, בלי לעבור
+     במסך ההתחברות ובלי לחכות שם לשאילתות הניתוב (boot-route.js). הסימון
+     בלשונית מונע קפיצה שנייה ממסך ההתחברות אם היעד יחזיר לשם */
+  var _dest = null;
+  try { _dest = window.BootRoute && BootRoute.pick(function(k){ return localStorage.getItem(k); }); } catch(e) {}
+  if (_dest) { try { sessionStorage.setItem('fj_boot_jumped', '1'); } catch(e) {} }
+  _dest = _dest || 'login.html';
+  setTimeout(()=>{ window.location.replace(_dest); }, _inApp ? 900 : 2450);
 })();
 </script>
 </body>

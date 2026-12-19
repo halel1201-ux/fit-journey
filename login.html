@@ -20,6 +20,23 @@
   <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;900&display=swap" rel="stylesheet"/>
   <!-- self-hosted: in the native app this loads from the bundle instead of
        making a blocking round trip to jsdelivr on every page switch -->
+  <script src="boot-route.js"></script>
+  <script id="fj-boot-jump">
+  /* 🚀 מחובר במכשיר הזה, עם ניתוב שמור של אותו מייל → ישר לאפליקציה, לפני
+     שמסך ההתחברות מצויר ולפני טעינת supabase. פעם אחת בלשונית: אם היעד מחזיר
+     לכאן (התחברות שפגה) נשארים במסך ההתחברות, בלי לולאה. קישור כניסה מהמייל
+     (טוקנים בכתובת) עובר כרגיל, כדי לא לאבד אותו בקפיצה */
+  (function () {
+    try {
+      if (sessionStorage.getItem('fj_boot_jumped')) return;
+      if (/access_token|refresh_token|error_description/.test(location.hash || '') || /[?&]code=/.test(location.search || '')) return;
+      var r = window.BootRoute && BootRoute.pick(function (k) { return localStorage.getItem(k); });
+      if (!r) return;
+      sessionStorage.setItem('fj_boot_jumped', '1');
+      location.replace(r);
+    } catch (e) { }
+  })();
+  </script>
   <script src="vendor/supabase.min.js"></script>
   <script src="input-clean.js"></script>  <!-- ניקוי מייל וטלפון מודבקים (סימנים נסתרים, ‎+972) -->
   <style>
@@ -252,8 +269,17 @@
      תקועים. ניתוב שגוי מתקן את עצמו בעמוד היעד; המתנה אינסופית לא. */
   const ROUTE_TIMEOUT_MS = 4000;
 
+  /* הניתוב נשמר יחד עם המייל שלו: בפתיחה הבאה boot-route.js קופץ ישר
+     ליעד, אבל רק אם ההתחברות השמורה במכשיר היא של אותו מייל */
+  function saveRoute(dest, email) {
+    try {
+      localStorage.setItem('fj_route', dest);
+      localStorage.setItem('fj_route_for', email);
+    } catch (_) { }
+  }
+
   async function redirect(email) {
-    if (email === ADMIN) { window.location.href = 'admin.html'; return; }
+    if (email === ADMIN) { saveRoute('admin.html', email); window.location.href = 'admin.html'; return; }
     const go = p => { window.location.href = p; };
     try {
       const lookup = Promise.all([
@@ -269,7 +295,7 @@
       if (!res) { go(lastRoute()); return; }                   // עמוס מדי — לא נשארים תקועים
       const [{ data: coach }, { data: client }, { data: dep }] = res;
       const dest = coach && (!client || (dep && dep.length)) ? 'coach.html' : 'dashboard.html';
-      try { localStorage.setItem('fj_route', dest); } catch (_) { }
+      saveRoute(dest, email);
       go(dest);
     } catch (e) {
       go(lastRoute());

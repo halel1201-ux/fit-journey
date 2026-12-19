@@ -79,6 +79,26 @@
     return l !== null && l < INK_LIGHT_BELOW;
   }
 
+  /* משתני ה-CSS של צבע המאמן, במקום אחד: הדשבורד מחיל אותם גם בראש הדף
+     (מהמטמון של הכניסה הקודמת, לפני הציור הראשון) וגם כשהמיתוג מגיע מהשרת.
+     הכתום של ברירת המחדל, ריק או לא hex → null, והדף משאיר את ברירת המחדל.
+     --fj-ink: null אומר להסיר אותו */
+  const DEFAULT_BRAND = '#ff6b00';
+  function brandVars(hex) {
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex == null ? '' : hex));
+    if (!m) return null;
+    const full = m[1].length === 3 ? m[1].split('').map(c => c + c).join('') : m[1];
+    if (('#' + full).toLowerCase() === DEFAULT_BRAND) return null;
+    const ch = [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16));
+    /* הקצה הבהיר של מעברי הצבע: 45% לכיוון לבן */
+    const light = '#' + ch.map(c => Math.round(c + (255 - c) * 0.45).toString(16).padStart(2, '0')).join('');
+    return {
+      '--orange': hex, '--orange2': hex, '--orange-rgb': ch.join(','),
+      '--on-brand': onBrand(hex), '--orange-light': light,
+      '--fj-ink': needsInk(hex) ? light : null,
+    };
+  }
+
   const DAY_MS = 86400000;
   const dayNum = d => {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ''));
@@ -148,6 +168,6 @@
 
   window.AppNav = Object.freeze({
     TABS, NAV_OF, SEGS, MOVED_OUT,
-    step, view, luminance, onBrand, needsInk, nextWorkout, renewMode, greeting, lastLabel, profileDot,
+    step, view, luminance, onBrand, needsInk, brandVars, nextWorkout, renewMode, greeting, lastLabel, profileDot,
   });
 })();

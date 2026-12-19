@@ -188,3 +188,27 @@ test('profileDot', () => {
   assert.equal(A.profileDot({ bloodOpen: true }), true);
   assert.equal(A.profileDot({ checkinDue: true }), true);
 });
+
+test('brandVars: צבע ברירת המחדל, ריק או לא hex → null', () => {
+  assert.equal(A.brandVars('#FF6B00'), null);
+  assert.equal(A.brandVars('#ff6b00'), null);
+  assert.equal(A.brandVars(''), null);
+  assert.equal(A.brandVars(null), null);
+  assert.equal(A.brandVars('red'), null);
+  assert.equal(A.brandVars('#12345'), null);
+});
+
+test('brandVars: כחול — רכיבי RGB, גוון בהיר, טקסט על המותג, בלי --fj-ink', () => {
+  assert.deepEqual(J(A.brandVars('#1E90FF')), {
+    '--orange': '#1E90FF', '--orange2': '#1E90FF', '--orange-rgb': '30,144,255',
+    '--on-brand': A.onBrand('#1E90FF'), '--orange-light': '#83c2ff', '--fj-ink': null,
+  });
+});
+
+test('brandVars: אדום עמוק מקבל --fj-ink בגוון הבהיר, ו-3 ספרות נפרסות', () => {
+  const v = A.brandVars('#8B0000');
+  assert.equal(v['--orange-light'], '#bf7373');
+  assert.equal(v['--fj-ink'], '#bf7373');
+  assert.equal(A.brandVars('#0af')['--orange-rgb'], '0,170,255');
+  assert.equal(A.brandVars('#0af')['--orange'], '#0af');
+});

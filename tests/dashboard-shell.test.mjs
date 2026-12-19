@@ -3,11 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 
 // עותק עבודה בווינדוס (autocrlf) הוא CRLF, והקובץ שנשמר ב-git הוא LF
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const html = read('../dashboard.html');
 const sw = read('../sw.js');
+const navCode = read('../app-nav.js');
 const count = s => html.split(s).length - 1;
 const matches = re => (html.match(new RegExp(re.source, 'g')) || []).length;
 
@@ -18,7 +20,7 @@ test('מה שלא משתנה: קישור ביט, רענון רק בלחיצה, �
 });
 
 test('sw.js: גרסת מטמון חדשה, ו-app-nav.js נשמר במטמון לצד הדשבורד', () => {
-  assert.match(sw, /const CACHE = 'hf-v74';/);
+  assert.match(sw, /const CACHE = 'hf-v75';/);
   assert.ok(sw.includes("'./app-nav.js',"), 'app-nav.js not in STATIC');
   assert.ok(sw.includes("'./dashboard.html',"), 'dashboard.html not in STATIC');
 });
@@ -177,8 +179,9 @@ test('הסרגל העליון: כותרת המסך וכפתור הצ\'אט עם 
 });
 
 test('צבע המותג: --on-brand ו---fj-ink נקבעים ב-applyBranding, והטקסט הפעיל בסרגל ובבורר לפי --fj-ink', () => {
-  assert.equal(count("root.style.setProperty('--on-brand', AppNav.onBrand(b.brand_color))"), 1);
-  assert.equal(count("root.style.setProperty('--fj-ink'"), 1);
+  /* החישוב עבר ל-AppNav.brandVars (בדיקות ב-app-nav.test.mjs); כאן רק שהדף מחיל את שניהם */
+  assert.equal(count('const vars = AppNav.brandVars(b.brand_color);'), 1);
+  assert.equal(count("for (const k of ['--orange', '--orange2', '--orange-rgb', '--on-brand', '--orange-light', '--fj-ink'])"), 1);
   assert.ok(/\.fjbar \.tab-btn\.on\{[^}]*color:var\(--fj-ink, var\(--orange\)\)/.test(html));
   assert.ok(/\.fj-seg \.on\{[^}]*color:var\(--fj-ink, var\(--orange\)\)/.test(html));
 });
@@ -221,7 +224,7 @@ test('תיקונים קטנים: מסכי משנה, ברכה, צבע, WebView י
   /* M8: "שלום, שם" רק לפני body.fj-app */
   assert.ok(/body:not\(\.fj-app\) \.nav-greeting \{ display: block;/.test(html));
   /* M12: הסף של --fj-ink ב-AppNav */
-  assert.equal(count('if (AppNav.needsInk(b.brand_color)) root.style.setProperty'), 1);
+  assert.ok(navCode.includes("'--fj-ink': needsInk(hex) ? light : null"));
   assert.equal(count('AppNav.luminance(b.brand_color) < 0.1'), 0);
   /* M13: 12 קבוע לפני הערך המחושב, וצד פיזי לפני inset-inline-end */
   assert.ok(/\.fjbar\{\s*position:fixed; z-index:120; bottom:12px;/.test(html));
@@ -234,4 +237,55 @@ test('תיקונים קטנים: מסכי משנה, ברכה, צבע, WebView י
   assert.ok(html.includes(`b.setAttribute('aria-pressed', on ? 'true' : 'false');`));
   assert.ok(html.includes('<button type="button" onclick="navBack()" aria-describedby="sub-title">'));
   assert.equal(count('<h2 id="sub-title" class="fj-sr"></h2>'), 1);
+});
+
+test('צבע המאמן לפני הציור הראשון: סקריפט בראש הדף, אחרי app-nav.js, מהמטמון של הכניסה הקודמת', () => {
+  const head = html.slice(0, html.indexOf('</head>'));
+  const nav = head.indexOf('<script src="app-nav.js"></script>');
+  const m = head.match(/<script id="fj-early-brand">([\s\S]*?)<\/script>/);
+  assert.ok(m, 'fj-early-brand missing from head');
+  assert.ok(nav > -1 && head.indexOf('id="fj-early-brand"') > nav, 'must run after app-nav.js');
+
+  const run = (ls) => {
+    const set = {};
+    const meta = { content: '#FF6B00' };
+    const ctx = vm.createContext({
+      window: {}, localStorage: { getItem: k => (k in ls ? ls[k] : null) },
+      document: { documentElement: { style: { setProperty: (k, v) => { set[k] = v; } } },
+                  querySelector: () => meta },
+    });
+    vm.runInContext(navCode, ctx);
+    ctx.AppNav = ctx.window.AppNav;
+    vm.runInContext(m[1], ctx);
+    return { set, meta };
+  };
+  const KEY = 'sb-luwknflmhvcxgifzxgrk-auth-token';
+  const sess = JSON.stringify({ refresh_token: 'r', user: { email: 'a@b.com' } });
+  // מטמון של אותו מתאמן → הצבע מוחל, כולל theme-color
+  let r = run({ fj_brand_cache: JSON.stringify({ color: '#1E90FF', for: 'a@b.com' }), [KEY]: sess });
+  assert.equal(r.set['--orange'], '#1E90FF');
+  assert.equal(r.set['--orange-rgb'], '30,144,255');
+  assert.equal(r.meta.content, '#1E90FF');
+  // מטמון ישן בלי "for" → מוחל (עד הטעינה הבאה)
+  r = run({ fj_brand_cache: JSON.stringify({ color: '#1E90FF' }) });
+  assert.equal(r.set['--orange'], '#1E90FF');
+  // מטמון של משתמש אחר במכשיר → לא מוחל
+  r = run({ fj_brand_cache: JSON.stringify({ color: '#1E90FF', for: 'other@b.com' }), [KEY]: sess });
+  assert.deepEqual(r.set, {});
+  // בלי מטמון, או צבע ברירת מחדל → כלום
+  assert.deepEqual(run({}).set, {});
+  assert.deepEqual(run({ fj_brand_cache: JSON.stringify({ color: '#FF6B00' }) }).set, {});
+});
+
+test('המיתוג נטען מיד אחרי שורת המתאמן, לא בסוף כל הטעינות', () => {
+  assert.equal(count('() => loadCoachBranding(client.coach_email),'), 0);
+  const call = html.indexOf('loadCoachBranding(client.coach_email)');
+  assert.ok(call > -1);
+  assert.ok(call < html.indexOf('renderTraining(trainingPlanLocal);'), 'branding must start before the plan renders');
+});
+
+test('applyBranding דרך AppNav.brandVars, מאפס כשאין צבע, והמטמון יודע של מי הוא', () => {
+  assert.ok(html.includes('AppNav.brandVars(b.brand_color)'));
+  assert.ok(html.includes('root.style.removeProperty(k)'));
+  assert.match(html, /localStorage\.setItem\('fj_brand_cache', JSON\.stringify\(\{\n\s+for:/);
 });

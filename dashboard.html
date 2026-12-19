@@ -31,6 +31,28 @@
   <script src="training-guide.js"></script>  <!-- ההסברים המלאים לטכניקות ולמדריך -->
   <script src="workout-ui.js"></script>      <!-- תצוגת התוכנית והאימון בעיצוב החוברת -->
   <script src="app-nav.js"></script>         <!-- 🧭 הניווט: לשוניות, מסכי משנה וחזרה -->
+  <script id="fj-early-brand">
+  /* 🎨 צבע המאמן לפני הציור הראשון, מהמטמון של הכניסה הקודמת. קודם הצבע הוחל
+     רק כשהמיתוג חזר מהשרת, בסוף כל הטעינות, והמתאמן ראה כמה שניות את הכתום
+     הבסיסי. המיתוג מהשרת עדיין מגיע ומעדכן (applyBranding). מטמון של משתמש
+     אחר במכשיר (for) לא מוחל */
+  (function () {
+    try {
+      var b = JSON.parse(localStorage.getItem('fj_brand_cache') || 'null');
+      if (!b || !b.color) return;
+      if (b.for) {
+        var s = JSON.parse(localStorage.getItem('sb-luwknflmhvcxgifzxgrk-auth-token') || 'null');
+        if (!s || !s.user || String(s.user.email).toLowerCase() !== String(b.for).toLowerCase()) return;
+      }
+      var v = window.AppNav && AppNav.brandVars(b.color);
+      if (!v) return;
+      var st = document.documentElement.style;
+      for (var k in v) if (v[k] !== null) st.setProperty(k, v[k]);
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = b.color;
+    } catch (e) { }
+  })();
+  </script>
   <script src="macro-choice.js"></script>    <!-- בחירת מקור לכל מאקרו בארוחה -->
 <script src="vendor/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js" defer></script>
@@ -2253,6 +2275,9 @@
       document.getElementById('nav-coach-link').style.display = 'inline-flex';
     }
     clientData = client;
+    /* 🎨 המיתוג יוצא לדרך מיד: שאילתה אחת, בלי להמתין לה. קודם הוא חיכה בתור
+       אחרי התוכנית, הרישומים והמים, והצבע של המאמן הגיע אחרי כמה שניות */
+    if (client && client.coach_email) loadCoachBranding(client.coach_email);
     /* 🎥 הדף "איך לצלם" לוקח מכאן את שם התרגיל ואת המין. המין מגיע
        מ-clientIsFemale, העטיפה הזמנית שליד todayStr */
     if (window.FilmGuide) FilmGuide.ctx = {
@@ -2426,7 +2451,6 @@
     await loadWaterData();
     queueLoad(loadBloodTests);   // 🩸 בקשת בדיקות דם פתוחה → תזכורת במסך הבית
     await Promise.all([loadCycle, loadCycleHistory, loadProgressEntries,
-                       () => loadCoachBranding(client.coach_email),
                        loadMessages, loadCheckin].map(queueLoad));
     queueLoad(loadCardio);     // ❤️ שעון אירובי — מוצג רק אם המאמן הגדיר יעד
     initPeriodCard(); // כרטיס מחזור לנשים
@@ -10104,6 +10128,7 @@ ${foodList || 'אין פריטים'}
       // logo fallback still needs a frame drawn behind it.
       const composed = b.app_icon_url || null;
       localStorage.setItem('fj_brand_cache', JSON.stringify({
+        for:   currentEmail || null,   // הצבע מוחל בראש הדף רק לאותו משתמש
         icon:  composed || b.logo_url || null,
         frame: b.icon_frame_color || b.brand_color || null,
         full:  !!composed,
@@ -10124,31 +10149,15 @@ ${foodList || 'אין פריטים'}
     const root = document.documentElement;
 
     // 1. Brand color → override --orange everywhere
-    if (b.brand_color && b.brand_color !== '#FF6B00') {
-      root.style.setProperty('--orange', b.brand_color);
-      // Derive slightly lighter shade for gradients
-      root.style.setProperty('--orange2', b.brand_color);
-      /* גם כרכיבי RGB: גוונים שקופים (רקע של בחירה, מסגרות בתצוגת החוברת)
-         נבנים מהם, וכך גם הם צובעים בצבע של המאמן ולא בכתום */
-      const hx = String(b.brand_color).replace('#', '');
-      const full = hx.length === 3 ? hx.split('').map(c => c + c).join('') : hx;
-      if (/^[0-9a-f]{6}$/i.test(full))
-        root.style.setProperty('--orange-rgb', [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16)).join(','));
-      /* טקסט על מילוי בצבע המותג (כפתור "התחל אימון"): כהה על צבע בהיר כמו תכלת, לבן על השאר */
-      root.style.setProperty('--on-brand', AppNav.onBrand(b.brand_color));
-      /* הקצה הבהיר של מעברי הצבע (מספר האימון, פס ההתקדמות) היה זהב קבוע,
-         ואצל מאמן בכחול יצא כחול-זהב. גוון בהיר של צבע המאמן במקום */
-      if (/^[0-9a-f]{6}$/i.test(full)) {
-        const light = '#' + [0, 2, 4].map(i => {
-          const c = parseInt(full.slice(i, i + 2), 16);
-          return Math.round(c + (255 - c) * 0.45).toString(16).padStart(2, '0');
-        }).join('');
-        root.style.setProperty('--orange-light', light);
-        /* טקסט ואייקונים בצבע המותג על הרקע הכהה (הלשונית הפעילה, המקטע הפעיל, הכותרות הקטנות):
-           צבע כהה, כמו נייבי או אדום עמוק, כמעט לא נראה, ולכן הגוון הבהיר. הסף ב-AppNav.needsInk */
-        if (AppNav.needsInk(b.brand_color)) root.style.setProperty('--fj-ink', light);
-        else root.style.removeProperty('--fj-ink');
-      }
+    /* המשתנים מחושבים ב-AppNav.brandVars (אותו חישוב שמוחל בראש הדף מהמטמון):
+       --orange ו---orange2, רכיבי RGB לגוונים השקופים, צבע הטקסט על מילוי
+       המותג, הגוון הבהיר למעברי הצבע, ו---fj-ink לצבע כהה על הרקע הכהה.
+       בלי צבע מותג (או הכתום של ברירת המחדל) מסירים אותם: הצבע שהוחל מהמטמון
+       היה אולי של מאמן קודם או של משתמש אחר במכשיר */
+    const vars = AppNav.brandVars(b.brand_color);
+    for (const k of ['--orange', '--orange2', '--orange-rgb', '--on-brand', '--orange-light', '--fj-ink']) {
+      if (vars && vars[k] !== null) root.style.setProperty(k, vars[k]);
+      else root.style.removeProperty(k);
     }
 
     // 2. Logo → replace "FJ" in navbar
