@@ -27,15 +27,39 @@
   <script src="img-viewer.js"></script>      <!-- 🖼️ תמונה נפתחת בתוך האפליקציה ולא בספארי -->
   <script src="doc-image.js"></script>       <!-- 🖨️ מסמך כתמונה ו-PDF לשיתוף ולשמירה -->
   <script src="blood-panel.js"></script>     <!-- 📋 רשימת בדיקות הדם של המאמן -->
+  <script src="film-guide.js"></script>      <!-- 🎥 איך לצלם סט לבדיקה -->
   <script src="training-guide.js"></script>  <!-- ההסברים המלאים לטכניקות ולמדריך -->
   <script src="workout-ui.js"></script>      <!-- תצוגת התוכנית והאימון בעיצוב החוברת -->
+  <script src="app-nav.js"></script>         <!-- 🧭 הניווט: לשוניות, מסכי משנה וחזרה -->
+  <script id="fj-early-brand">
+  /* 🎨 צבע המאמן לפני הציור הראשון, מהמטמון של הכניסה הקודמת. קודם הצבע הוחל
+     רק כשהמיתוג חזר מהשרת, בסוף כל הטעינות, והמתאמן ראה כמה שניות את הכתום
+     הבסיסי. המיתוג מהשרת עדיין מגיע ומעדכן (applyBranding). מטמון של משתמש
+     אחר במכשיר (for) לא מוחל */
+  (function () {
+    try {
+      var b = JSON.parse(localStorage.getItem('fj_brand_cache') || 'null');
+      if (!b || !b.color) return;
+      if (b.for) {
+        var s = JSON.parse(localStorage.getItem('sb-luwknflmhvcxgifzxgrk-auth-token') || 'null');
+        if (!s || !s.user || String(s.user.email).toLowerCase() !== String(b.for).toLowerCase()) return;
+      }
+      var v = window.AppNav && AppNav.brandVars(b.color);
+      if (!v) return;
+      var st = document.documentElement.style;
+      for (var k in v) if (v[k] !== null) st.setProperty(k, v[k]);
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = b.color;
+    } catch (e) { }
+  })();
+  </script>
   <script src="macro-choice.js"></script>    <!-- בחירת מקור לכל מאקרו בארוחה -->
 <script src="vendor/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root { --orange:var(--orange); --gold:#FFD700; --black:#090909; --graphite:#111; --white:#fff; --muted:#aaa; --card:rgba(255,255,255,0.04); --border:rgba(var(--orange-rgb,255,107,0),0.25); }
+    :root { --orange:#FF6B00; --gold:#FFD700; --black:#090909; --graphite:#111; --white:#fff; --muted:#aaa; --card:rgba(255,255,255,0.04); --border:rgba(var(--orange-rgb,255,107,0),0.25); }
 
     /* 🎨 תפריטי בחירה (select): רקע כהה + כיתוב לבן — אחרת האופציות לא נראות */
     select { color-scheme: dark; }
@@ -53,21 +77,41 @@
       background: rgba(9,9,9,0.92); backdrop-filter: blur(14px);
       border-bottom: 1px solid rgba(var(--orange-rgb,255,107,0),0.15);
       padding: 0 24px; height: 62px;
-      display: flex; align-items: center; justify-content: space-between;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
     }
-    .nav-brand { display: flex; align-items: center; gap: 10px; }
-    .nav-hf { font-size: 1.4rem; font-weight: 900; background: linear-gradient(135deg, var(--orange),var(--orange-light,var(--gold))); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-    .nav-greeting { font-size: 0.9rem; color: var(--muted); }
-    .nav-greeting span { color: var(--white); font-weight: 700; }
+    .nav-brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+    .nav-hf { font-size: 1.4rem; font-weight: 900; background: linear-gradient(135deg, var(--orange),var(--orange-light,var(--gold))); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; flex: none; }
+    /* "שלום, שם" ירד: כותרת המסך במקומו. #client-name נשאר, כי הקוד של ממתין לאישור ותקלת טעינה כותב אליו */
+    .nav-greeting { display: none; }
+    /* לפני שהאפליקציה נטענה (ממתין לאישור, תקלת טעינה) אין כותרת מסך: "שלום, שם" כמו שהיה */
+    body:not(.fj-app) .nav-greeting { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.9rem; color: var(--muted); }
+    body:not(.fj-app) .nav-greeting span { color: var(--white); font-weight: 700; }
+    /* כותרת המסך (setNav): בבית שורת ברכה קטנה והשם הפרטי, בשאר הלשוניות שם הלשונית.
+       שורה אחת עם שלוש נקודות, כדי ששם ארוך לא ידחוף את כפתור הצ'אט מחוץ למסך.
+       בממתין לאישור ובתקלת טעינה אין setNav, והכותרת נשארת ריקה */
+    .nav-title { margin: 0; min-width: 0; flex: 0 1 auto; font: inherit; color: var(--white); }
+    .nav-title span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .nav-title-hi { font-size: 13px; font-weight: 500; line-height: 1.1; color: var(--muted); }
+    .nav-title-hi:empty { display: none; }
+    .nav-title-main { font-size: 30px; font-weight: 900; line-height: 1.1; }
+    .nav-title.is-home .nav-title-main { font-size: 24px; line-height: 1.15; }
+    .nav-end { display: flex; gap: 8px; align-items: center; flex: none; }
     .btn-logout {
       padding: 7px 18px; background: transparent; border: 1px solid rgba(var(--orange-rgb,255,107,0),0.4);
       border-radius: 6px; color: var(--orange); font-family: 'Heebo', sans-serif;
       font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: background 0.2s;
     }
     .btn-logout:hover { background: rgba(var(--orange-rgb,255,107,0),0.1); }
+    /* אחרי טעינה מוצלחת היציאה בפרופיל (renderProfile) */
+    body.fj-app #nav-logout{display:none;}
+    /* מצב מאמן ופאנל ניהול בסרגל העליון, רק לפני שהאפליקציה נטענה. init נותן להם display; אחר כך הם שורות בפרופיל */
+    .nav-pre{display:none; align-items:center; gap:8px; white-space:nowrap; text-decoration:none; cursor:pointer; user-select:none; font:700 0.85rem 'Heebo',sans-serif;}
+    #nav-coach-link{color:var(--orange);}
+    #nav-admin-link{padding:7px 14px; border-radius:6px; background:var(--orange); color:var(--on-brand);}
+    body.fj-app .nav-pre{display:none!important;}
 
     /* LAYOUT */
-    .container { max-width: 900px; margin: 0 auto; padding: 36px 20px 100px; }
+    .container { max-width: 900px; margin: 0 auto; padding: 36px 20px calc(var(--fjbar-clear) + 12px); }
 
     /* HERO — ימים לליווי */
     .timer-card {
@@ -135,22 +179,73 @@
     /* TAB PAGES + BOTTOM TAB BAR */
     .tab-page { display: none; }
     .tab-page.active { display: block; }
-    .tabbar {
-      position: fixed; bottom: 0; left: 0; right: 0; z-index: 120;
-      display: flex; background: rgba(17,17,17,0.95); backdrop-filter: blur(12px);
-      border-top: 1px solid rgba(255,255,255,0.08);
-      padding: 8px 4px calc(8px + var(--sab,0px));
+    :root{
+      --fj-sab: var(--sab, env(safe-area-inset-bottom, 0px));   /* אפליקציה: --sab. אתר ו-PWA: env() */
+      --fjbar-h: 66px;
+      --fjbar-gap: max(12px, calc(var(--fj-sab) - 12px));       /* אייפון: 34-12=22. אחרת 12 */
+      --fjbar-clear: calc(var(--fjbar-h) + var(--fjbar-gap) + 16px);
+      --on-brand: #fff;                                          /* ראו 3.8 */
     }
-    .tab-btn {
-      flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
-      padding: 4px 0; color: #666; font-size: 0.65rem; font-weight: 700;
-      background: none; border: none; font-family: 'Heebo', sans-serif; cursor: pointer;
-      transition: color 0.2s;
+    .fjbar{
+      position:fixed; z-index:120; bottom:12px;   /* WebView ישן בלי max(): 12 קבוע. הערך המחושב ב-@supports למטה */
+      left:50%; transform:translateX(-50%); width:min(460px, calc(100% - 28px));
+      height:var(--fjbar-h); padding:5px; display:flex; gap:2px; border-radius:33px;   /* 5 + מסגרת 1 = 6 מהקצה: לשונית של 54 ורדיוס 27 */
+      background:rgba(24,24,27,.80);
+      -webkit-backdrop-filter:blur(22px) saturate(160%); backdrop-filter:blur(22px) saturate(160%);
+      border:1px solid rgba(255,255,255,.11);
+      box-shadow:0 14px 36px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+      transition:transform .25s ease, opacity .2s ease;
     }
-    .tab-btn .tab-ic { font-size: 1.3rem; }
-    .tab-btn.active { color: var(--orange); }
-    .tab-btn.active .tab-ic { filter: drop-shadow(0 0 6px rgba(var(--orange-rgb,255,107,0),0.6)); }
-    .tab-btn.locked { color: #444; }
+    /* var() נבדק רק בזמן החישוב: הצהרה עם max() שהדפדפן לא מכיר הייתה מבטלת גם את ה-12 שלפניה
+       (bottom:auto, והסרגל לא נצמד לתחתית). לכן הערך המחושב רק בדפדפן שמכיר max() */
+    @supports (bottom:max(0px, 1px)){ .fjbar{bottom:var(--fjbar-gap);} }
+    @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){ .fjbar{background:rgba(24,24,27,.97);} }
+    .fjbar .tab-btn{
+      flex:1; min-width:0; border:0; background:none; border-radius:27px; cursor:pointer; position:relative;
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+      color:#8f939b; font:700 11px/1 'Heebo',sans-serif;
+      transition:background-color .22s, color .22s, transform .12s; -webkit-tap-highlight-color:transparent;
+    }
+    .fjbar .tab-btn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+    .fjbar .tab-btn:active{transform:scale(.94);}
+    .fjbar .tab-btn.on{background:rgba(var(--orange-rgb,255,107,0),.17); color:var(--fj-ink, var(--orange)); font-weight:800;}
+    .fjbar .tab-btn.on svg{stroke-width:2;}
+    .fjbar .tab-btn.locked{color:#55585e;}
+    /* המנעול והנקודה מימין לאייקון, כמו בהדמיה a. בדף RTL הצד inline-end הוא שמאל: הקצה השמאלי שלהם 7-8px מימין למרכז הכפתור */
+    /* left לפני inset-inline-end: WebView ישן שלא מכיר את הלוגי מדלג עליו ונשאר עם הצד הפיזי (בדף RTL זה אותו צד) */
+    .fjbar .tab-btn.locked::after{content:'🔒';position:absolute;top:7px;left:calc(50% + 7px);inset-inline-end:calc(50% + 7px);font-size:10px;}
+    .fjbar .tab-btn .dot{position:absolute; top:9px; left:calc(50% + 8px); inset-inline-end:calc(50% + 8px); width:9px; height:9px; border-radius:50%; background:#ef4444; border:2px solid #1b1b1e; display:none;}
+    body.kb-open .fjbar{transform:translateX(-50%) translateY(160%); opacity:0; pointer-events:none;}
+    body.kb-open #resume-workout-banner{display:none!important;}
+    @media (prefers-reduced-motion:reduce){ .fjbar, .fjbar .tab-btn{transition:none;} }
+
+    /* 🧭 detail-view: כרטיסי הראש לפי המסך (class מ-setNav). הסתרה בלבד: כרטיס שהמצב משאיר
+       מוצג או מוסתר כמו שה-renderer שלו קבע. בלי class לא מוסתר כלום */
+    #dv-head.dv-none #timer-card, #dv-head.dv-none #pkg-card, #dv-head.dv-none #peak-week-client-card, #dv-head.dv-none #debt-card-client,
+    #dv-head.dv-root #timer-card, #dv-head.dv-root #pkg-card, #dv-head.dv-root #debt-card-client,
+    #dv-head.dv-coaching #peak-week-client-card, #dv-head.dv-coaching #debt-card-client,
+    #dv-head.dv-pay #timer-card, #dv-head.dv-pay #pkg-card, #dv-head.dv-pay #peak-week-client-card{display:none!important;}
+    /* לשונית האימונים בלי המקטעים שעברו לפרופיל ולהתקדמות (scopeWorkoutsExcept). renderer שכותב display לא מחזיר אותם */
+    #tab-workouts .fj-out{display:none!important;}
+    /* מסך משנה שאינו התוכנית (תשלומים, תמונות, ליווי, סייקל, בדיקות דם, קהילה): בלי באנר מאגר התרגילים (setNav) */
+    #tab-workouts.wk-sub > .lib-banner{display:none;}
+    /* ↩ חזרה ממסך משנה. החץ של chev הפוך: ב-RTL "אחורה" מצביע ימינה */
+    #sub-back{margin:0 0 14px;}
+    /* לקוראי מסך בלבד: שם מסך המשנה (#sub-title), בלי טקסט גלוי חדש */
+    .fj-sr{position:absolute!important; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap;}
+    #sub-back button{display:inline-flex; align-items:center; gap:4px; min-height:40px; padding:0 10px 0 16px; border-radius:20px; cursor:pointer;
+      border:1px solid rgba(255,255,255,.085); background:rgba(255,255,255,.06); color:#e8e8ea; font:700 14px/1 'Heebo',sans-serif; -webkit-tap-highlight-color:transparent;}
+    #sub-back svg{width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transform:scaleX(-1);}
+    /* 📈 בורר "התקדמות": דביק מתחת לסרגל העליון (62, ו-54 עד 600px; באפליקציית iOS נוסף לו --sat).
+       הרקע אטום באותו גוון, כדי שתוכן שגולל מתחתיו לא ייראה דרכו */
+    :root{--fjnav-h:62px;}
+    @media (max-width:600px){ :root{--fjnav-h:54px;} }
+    .fj-seg{position:sticky; top:calc(var(--fjnav-h) + var(--sat,0px)); z-index:40; display:flex; gap:4px; height:40px; padding:4px; margin:0 0 16px; border-radius:20px;
+      background-color:var(--black); background-image:linear-gradient(rgba(255,255,255,.06),rgba(255,255,255,.06));}
+    .fj-seg button{flex:1; min-width:0; border:0; border-radius:16px; background:none; cursor:pointer; color:#8f939b; font:700 13px/1 'Heebo',sans-serif;
+      transition:background-color .2s, color .2s; -webkit-tap-highlight-color:transparent;}
+    .fj-seg .on{background:rgba(var(--orange-rgb,255,107,0),.17); color:var(--fj-ink, var(--orange)); font-weight:800;}
+    @media (prefers-reduced-motion:reduce){ .fj-seg button{transition:none;} }
 
     /* SECTION */
     .section { margin-bottom: 36px; }
@@ -597,10 +692,10 @@
     @media (max-width: 600px) {
       nav { padding: 0 12px; height: 54px; }
       .nav-hf { font-size: 1.1rem; }
-      .nav-greeting { font-size: 0.75rem; }
       .btn-logout { padding: 6px 10px; font-size: 0.75rem; }
-      #btn-admin-link, #btn-coach-link { padding: 6px 9px; font-size: 0.75rem; }
-      .container { padding: 18px 12px 60px; }
+      .nav-pre, body:not(.fj-app) .nav-greeting { font-size: 0.75rem; }
+      #nav-admin-link { padding: 6px 9px; }
+      .container { padding: 18px 12px calc(var(--fjbar-clear) + 12px); }
       .timer-card { padding: 20px 16px; }
       .sec-title { font-size: 1.05rem; }
       .nutri-table { font-size: 0.78rem; }
@@ -793,16 +888,19 @@
   .chat-msg.me   .chat-bubble { background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00)); color:#fff; border-radius:12px 12px 4px 12px; }
   .chat-msg.them .chat-bubble { background:#1e1e1e; border:1px solid rgba(255,255,255,0.08); border-radius:12px 12px 12px 4px; }
   .chat-meta { font-size:0.62rem; color:#555; margin-top:3px; }
-  /* ── CHAT FAB ── */
+  /* ── CHAT FAB ──
+     כפתור קבוע בסרגל העליון (לא בועה צפה). מוסתר עד ש-showFab מציג אותו,
+     ולכן אינו מופיע בממתין לאישור ובתקלת טעינה. המספר: updateFabBadge */
   .chat-fab {
-    position:fixed; bottom:calc(84px + var(--sab,0px)); left:20px; z-index:200;
-    width:54px; height:54px; border-radius:50%; border:none; cursor:pointer;
-    background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));
-    display:none; align-items:center; justify-content:center; font-size:1.3rem;
-    box-shadow:0 4px 24px rgba(var(--orange-rgb,255,107,0),0.5);
-    transition:transform 0.2s,box-shadow 0.2s;
+    position:relative; flex:none; padding:0;
+    width:44px; height:44px; border-radius:50%; cursor:pointer;
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); color:#fff;
+    display:none; align-items:center; justify-content:center;
+    transition:transform .12s, background-color .2s; -webkit-tap-highlight-color:transparent;
   }
-  .chat-fab:hover { transform:scale(1.08); box-shadow:0 6px 32px rgba(var(--orange-rgb,255,107,0),0.6); }
+  .chat-fab svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  @media (hover:hover) { .chat-fab:hover { background:rgba(255,255,255,.1); } }
+  .chat-fab:active { transform:scale(.94); }
   .chat-fab-badge {
     position:absolute; top:-3px; right:-3px;
     min-width:19px; height:19px; padding:0 4px;
@@ -814,7 +912,10 @@
   @keyframes cardioBeat { 0%,100% { transform:scale(1); } 14% { transform:scale(1.07); } 28% { transform:scale(1); } 42% { transform:scale(1.05); } }
   .cardio-beat { animation:cardioBeat 1.1s ease-in-out infinite; transform-origin:center; }
   @media (prefers-reduced-motion: reduce) { .cardio-beat { animation:none; } }
-  .chat-overlay { position:fixed; inset:0; z-index:310; background-color:var(--black); background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 80'%3E%3Ctext x='65' y='65' text-anchor='middle' font-family='Arial Black%2Csans-serif' font-weight='900' font-size='68' fill='%23FF6B00' opacity='0.08'%3EFJ%3C/text%3E%3C/svg%3E"); background-attachment:fixed; background-position:center center; background-repeat:no-repeat; background-size:140px; display:none; flex-direction:column; }
+  /* z 3300: מעל החלונות שיושבים מחוץ ל-#main (פרטים 900, דיווח תשלום 3000, "איך זה עובד" 3200, אפשרויות ארוחה 320),
+     כדי שלחיצה על התראת הודעה תפתח את הצ'אט מעליהם, והחלון מחכה מתחתיו כשסוגרים. מתחת למה שנפתח מתוך הצ'אט
+     (ליגה 9997) ולהודעות הקופצות (9999). מחיקת החשבון (9999) נשארת מעליו: אישור הרסני נסגר רק בידי המתאמן */
+  .chat-overlay { position:fixed; inset:0; z-index:3300; background-color:var(--black); background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 80'%3E%3Ctext x='65' y='65' text-anchor='middle' font-family='Arial Black%2Csans-serif' font-weight='900' font-size='68' fill='%23FF6B00' opacity='0.08'%3EFJ%3C/text%3E%3C/svg%3E"); background-attachment:fixed; background-position:center center; background-repeat:no-repeat; background-size:140px; display:none; flex-direction:column; }
   .chat-overlay.open { display:flex; }
   .chat-ov-hdr {
     flex-shrink:0; height:calc(58px + var(--sat,0px)); padding:var(--sat,0px) 14px 0; box-sizing:border-box;
@@ -868,113 +969,327 @@
   <div class="nav-brand">
     <div class="nav-hf" id="nav-logo">FJ</div>
     <div class="nav-greeting">שלום, <span id="client-name">—</span></div>
+    <h1 class="nav-title" id="screen-title"><span class="nav-title-hi"></span><span class="nav-title-main"></span></h1>
   </div>
-  <div style="display:flex;gap:8px;align-items:center;">
-    <a id="btn-admin-link" href="admin.html" style="display:none;padding:7px 18px;background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));border-radius:6px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:700;text-decoration:none;">פאנל ניהול</a>
+  <div class="nav-end">
+    <!-- יציאה למעלה רק עד שהאפליקציה נטענה: בממתין לאישור ובתקלת טעינה אין סרגל ואין פרופיל.
+         אחרי טעינה מוצלחת (body.fj-app) היציאה בפרופיל, עם מצב מאמן, פאנל ניהול ועדכון -->
+    <!-- מצב מאמן ופאנל ניהול באותו מצב: בממתין לאישור ובתקלת טעינה הם כאן, כמו שהיו, כדי שמאמן בלי שורת מתאמן
+         לא ייתקע. init מציג אותם באותם תנאים כמו את השורות בפרופיל, ואחרי טעינה מוצלחת הם יורדים (.nav-pre) -->
+    <a id="nav-admin-link" class="nav-pre" href="admin.html">פאנל ניהול</a>
+    <label id="nav-coach-link" class="nav-pre">
+      <span>מצב מאמן</span>
+      <span class="coach-sw"><input type="checkbox" onchange="if(this.checked){window.location.href='coach.html';}"><span class="coach-sl"></span></span>
+    </label>
+    <button class="btn-logout" id="nav-logout" onclick="logout()">יציאה</button>
+    <!-- הצ'אט: אותם ids כמו הבועה הצפה שהייתה כאן, כך ש-showFab ו-updateFabBadge לא השתנו -->
+    <button type="button" class="chat-fab" id="chat-fab" onclick="openChat('private')" aria-label="צ'אט עם המאמן">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+      <span class="chat-fab-badge" id="chat-fab-badge"></span>
+    </button>
+  </div>
+</nav>
+
+<div class="container" id="main" style="display:none;position:relative;z-index:1;">
+
+  <!-- 🏠 הבית: מה יש היום. מלמעלה: "מחכה לך" (רק כשיש סיבה), ההתראות, האימון הבא, תזונה וצעדים,
+       שקילה ואירובי, רצף וקהילה, ושורת החידוש. renderLauncher מצייר, ולעולם לא מחליף מסך.
+       הסדר והמזהים נבדקים ב-tests/dashboard-shell.test.mjs -->
+  <style>
+    .fjh-card{background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.085); border-radius:22px;}
+    .fjh-hero{border-radius:26px; padding:18px; margin-bottom:12px; box-shadow:0 14px 34px rgba(0,0,0,.35);
+      background:linear-gradient(150deg,rgba(var(--orange-rgb,255,107,0),.24),rgba(var(--orange-rgb,255,107,0),.05) 62%),#131315;
+      border:1px solid rgba(var(--orange-rgb,255,107,0),.36);}
+    .fjh-lbl{font-size:12px; font-weight:800; color:var(--fj-ink, var(--orange)); letter-spacing:.2px;}
+    .fjh-hero h2{font-size:23px; font-weight:900; line-height:1.2; margin:4px 0 10px; color:#fff; overflow-wrap:anywhere;}
+    .fjh-chips{display:flex; gap:7px; flex-wrap:wrap; margin-bottom:14px;}
+    .fjh-chip{font-size:12px; font-weight:700; color:#d6d7db; background:rgba(255,255,255,.07); border-radius:20px; padding:5px 11px;}
+    .fjh-btn{width:100%; height:52px; border:0; border-radius:17px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:9px;
+      background:var(--orange); color:var(--on-brand); font:900 16.5px/1 'Heebo',sans-serif;
+      box-shadow:0 8px 22px rgba(var(--orange-rgb,255,107,0),.32); -webkit-tap-highlight-color:transparent; transition:transform .12s;}
+    .fjh-btn.sec{height:46px; background:rgba(255,255,255,.08); color:#fff; border:1px solid rgba(255,255,255,.085); box-shadow:none; font-size:15px; font-weight:800;}
+    .fjh-g2{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;}
+    .fjh-tile{display:block; width:100%; min-width:0; padding:15px 15px 14px; text-align:start; color:#fff; font-family:'Heebo',sans-serif;
+      -webkit-tap-highlight-color:transparent; transition:transform .12s;}
+    /* כפתור ממרכז את התוכן לגובה: כשהאריח נמתח לגובה השכן שלו, התוכן נשאר למעלה כמו ב-div */
+    button.fjh-tile{cursor:pointer; display:flex; flex-direction:column; justify-content:flex-start;}
+    .fjh-btn:active, button.fjh-tile:active{transform:scale(.98);}
+    .fjh-tile > span{display:block;}
+    .fjh-tile > .fjh-top{display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:8px;}
+    .fjh-t{font-size:12.5px; color:#9a9ea6; font-weight:600; min-width:0;}
+    .fjh-ic{display:flex; flex:none; color:var(--fj-ink, var(--orange));}
+    .fjh-ic svg{width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;}
+    .fjh-big{font-size:27px; font-weight:900; line-height:1.05; letter-spacing:-.3px;}
+    .fjh-big.sm{font-size:22px;}
+    .fjh-sub{font-size:11.5px; color:#6b7078; margin-top:3px; font-weight:500;}
+    .fjh-bar{height:6px; border-radius:4px; background:rgba(255,255,255,.08); margin-top:11px; overflow:hidden;}
+    .fjh-bar i{display:block; height:100%; border-radius:4px; background:var(--orange); transition:width .4s;}
+    .fjh-bar.g i{background:#4ade80;}
+    /* שורת החידוש: רוב הליווי היא דקה, בתחתית */
+    .fjh-line{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 16px; border-radius:16px;
+      background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.085); font-size:13px; font-weight:600; color:#9a9ea6;}
+    .fjh-line button{flex:none; border:0; background:none; padding:6px 2px; cursor:pointer; color:var(--fj-ink, var(--orange)); font:800 13px/1 'Heebo',sans-serif;}
+    #hl-renew-top #hl-renew{margin-bottom:12px;}
+    #home-launcher .notif-banner{margin-bottom:12px;}
+    @media (prefers-reduced-motion:reduce){ .fjh-btn, .fjh-tile, .fjh-bar i{transition:none;} }
+  </style>
+  <div id="home-launcher" style="padding-top:4px;">
+    <!-- ⚡ עצמאי: הכרטיס "בנה לעצמך" (flRenderCard) -->
+    <div id="hl-fl-slot"></div>
+    <!-- 🔔 "מחכה לך": כל תזכורת מופיעה רק כשיש לה סיבה -->
+    <div id="hl-alerts">
+      <!-- הצהרת בריאות — באנר אם טרם נחתמה -->
+      <div id="health-decl-banner" style="display:none;margin-bottom:12px;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.12),rgba(255,215,0,0.06));border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:14px;padding:14px 16px;">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div style="font-size:1.6rem;">📝</div>
+          <div style="flex:1;min-width:180px;">
+            <div style="font-weight:900;font-size:0.95rem;color:#fff;">נדרשת חתימה על הצהרת בריאות</div>
+            <div style="font-size:0.78rem;color:#aaa;margin-top:2px;">כדי להתחיל להתאמן יש למלא ולחתום — לוקח דקה</div>
+          </div>
+          <button onclick="openHealthDecl()" style="padding:10px 20px;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:10px;font-family:'Heebo';font-weight:700;font-size:0.88rem;cursor:pointer;">✍️ לחתימה</button>
+        </div>
+      </div>
+      <!-- ⚖️ תזכורת עדכון שבועי — מופיעה רק ביום שהמאמן קבע ועד שנשלח -->
+      <div id="hl-checkin-due" style="display:none;margin-bottom:12px;"></div>
+      <div id="hl-blood" style="display:none;margin-bottom:12px;"></div>
+      <div id="hl-debt" style="display:none;margin-bottom:12px;"></div>
+      <!-- 📅 פגישות עם המאמן + סנכרון ליומן (meetings.js) -->
+      <div id="hl-meetings" style="display:none;margin-bottom:12px;"></div>
+      <!-- ⏳ כרטיס החידוש ב-14 הימים האחרונים ובהקפאה (#hl-renew עובר לכאן) -->
+      <div id="hl-renew-top"></div>
+    </div>
+    <!-- NOTIFICATION PERMISSION BANNER — בבית, ורק כשההתראות כבויות (updateNotifToggleUI) -->
+    <div class="notif-banner" id="notif-banner">
+      <div id="notif-banner-text">🔔 הפעל התראות כדי לקבל עדכונים והודעות מהמאמן</div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="notif-switch-label" id="notif-switch-label">OFF</span>
+        <label class="notif-switch">
+          <input type="checkbox" id="notif-toggle" onchange="onNotifToggle(this)">
+          <span class="notif-switch-slider"></span>
+        </label>
+        <button onclick="runNotifDiagnostics()" style="background:none;border:none;color:#777;font-size:0.95rem;cursor:pointer;padding:0 2px;" title="בדיקת מצב התראות">ℹ️</button>
+      </div>
+    </div>
+    <!-- 🏋️ האימון הבא -->
+    <div id="hl-next" class="fjh-hero" style="display:none;"></div>
+    <div class="fjh-g2">
+      <button type="button" id="hl-kcal" class="fjh-card fjh-tile" onclick="navTo('nutrition')">
+        <span class="fjh-top"><span class="fjh-t">תזונה · נותרו היום</span><span class="fjh-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v6a2.5 2.5 0 0 0 5 0V3M7.5 3v18"/><path d="M17.5 21V3c-2.2 1.6-3.5 4.6-3.5 8 0 1.6 1 2.6 3.5 2.6"/></svg></span></span>
+        <span class="fjh-big" data-v>—</span>
+        <span class="fjh-sub" data-s></span>
+        <span class="fjh-bar"><i data-b style="width:0%;"></i></span>
+      </button>
+      <button type="button" id="hl-steps" class="fjh-card fjh-tile" onclick="navTo('workouts')">
+        <span class="fjh-top"><span class="fjh-t">צעדים</span><span class="fjh-ic" style="color:#4ade80;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4c1.7 0 2.5 1.8 2.5 4s-.4 3.5-.4 5H6.4c0-1.500-.9-2.8-.9-5S6.300 4 8 4zM6.500 16h3.500v1.500a1.750 1.750 0 0 1-3.500 0z"/><path d="M16 7c1.700 0 2.500 1.800 2.500 4s-.9 3.500-.9 5h-3.700c0-1.500-.4-2.800-.4-5S14.300 7 16 7zM14 19h3.500v.5a1.750 1.750 0 0 1-3.500 0z"/></svg></span></span>
+        <span class="fjh-big" id="hl-steps-num">0</span>
+        <span class="fjh-sub">יעד: 10,000</span>
+        <span class="fjh-bar g"><i id="hl-steps-fill" style="width:0%;"></i></span>
+      </button>
+    </div>
+    <!-- ⚖️ שקילה יומית — מעל האירובי, כי היא הדבר הראשון בבוקר -->
+    <div id="hl-weigh" style="margin-bottom:12px;"></div>
+    <div id="hl-cardio" style="display:none;margin-bottom:12px;"></div>
+    <div class="fjh-g2">
+      <button type="button" id="hl-streak" class="fjh-card fjh-tile" onclick="goDetail('history')">
+        <span class="fjh-top"><span class="fjh-t">רצף אימונים</span><span class="fjh-ic" style="color:#FFD700;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c3.600 0 6-2.500 6-6 0-3.500-2.500-5-3.500-8-2 1-3 3-3 5-1.200-.6-1.800-1.700-2-3-1.600 1.500-3.500 3.600-3.500 6 0 3.500 2.400 6 6 6z"/></svg></span></span>
+        <span class="fjh-big sm" data-v>—</span>
+        <span class="fjh-sub" data-s></span>
+      </button>
+      <button type="button" id="hl-community" class="fjh-card fjh-tile" onclick="goCommunity()">
+        <span class="fjh-top"><span class="fjh-t" data-t>קהילה</span><span class="fjh-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.500" r="3.200"/><path d="M2.500 20c0-3.300 2.900-5.300 6.500-5.300s6.500 2 6.500 5.300"/><path d="M16 5.600a3.200 3.200 0 0 1 0 5.800M18.500 15.300c1.900.7 3 2.200 3 4.700"/></svg></span></span>
+        <span class="fjh-big sm" data-v>הפיד שלנו</span>
+        <span class="fjh-sub" data-s>פוסטים, הרגלים וצ'ק-אין</span>
+      </button>
+    </div>
+    <!-- ⏳ החידוש כשורה דקה, כשנותרו יותר מ-14 ימים (AppNav.renewMode) -->
+    <div id="hl-renew-bottom"><div id="hl-renew" style="display:none;"></div></div>
+  </div>
+
+  <!-- 👤 מסך הפרופיל: אח של הבית ושל detail-view. בכל רגע מוצג אחד מהשלושה (setNav).
+       מלמעלה: ראש (ראשי תיבות, שם, מייל), מצב מאמן ופאנל ניהול כשרלוונטי, כרטיס הליווי,
+       "הדברים שלי", "האפליקציה", ובסוף יציאה ומחיקת החשבון (App Store 5.1.1(v)).
+       השורות כאן קבועות; renderProfile ממלא את מה שמשתנה ומסתיר שורות לפי התנאים -->
+  <div id="profile-screen" style="display:none;">
     <style>
+      #profile-screen{padding-top:4px;}
+      .fjp-head{display:flex; align-items:center; gap:14px; margin-bottom:14px;}
+      .fjp-av{width:64px; height:64px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center;
+        background:linear-gradient(140deg,rgba(var(--orange-rgb,255,107,0),.35),rgba(var(--orange-rgb,255,107,0),.12));
+        border:1.5px solid rgba(var(--orange-rgb,255,107,0),.55); font-size:23px; font-weight:900; color:var(--fj-ink, var(--orange));}
+      .fjp-who{min-width:0;}
+      .fjp-name{font-size:20px; font-weight:900; line-height:1.2; color:#fff; overflow-wrap:anywhere;}
+      .fjp-mail{font-size:12.5px; color:#9a9ea6; direction:ltr; text-align:right; overflow-wrap:anywhere;}
+      .fjp-solo{margin-bottom:12px;}
+      .fjp-hero{padding:16px 18px; margin-bottom:0;}
+      .fjp-top{display:flex; justify-content:space-between; align-items:center; gap:10px;}
+      .fjp-sbtn{flex:none; min-height:36px; padding:7px 13px; border-radius:13px; cursor:pointer; color:#fff;
+        background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.085); font:800 12.5px/1 'Heebo',sans-serif;}
+      .fjp-days{display:flex; align-items:baseline; flex-wrap:wrap; gap:7px; margin-top:6px;}
+      .fjp-num{font-size:30px; font-weight:900; line-height:1; color:#fff;}
+      .fjp-num.warn{color:#f87171;}
+      .fjp-unit{font-size:14px; font-weight:700; color:#d6d7db;}
+      .fjp-unit.one{font-size:20px; font-weight:900; color:#fff;}
+      .fjp-state{margin-top:6px; font-size:12.5px; color:#7dd3fc; line-height:1.5;}
+      .fjp-state b{display:block; font-size:15px; font-weight:900; color:#bae6fd;}
+      .fjp-hero .fjh-bar{margin-top:10px;}
+      .fjp-dates{display:flex; justify-content:space-between; gap:10px; margin-top:6px; font-size:11.5px; color:#9a9ea6;}
+      .fjp-sec{font-size:13px; font-weight:800; color:#9a9ea6; margin:18px 4px 9px;}
+      .fjp-list{overflow:hidden;}
+      .fjp-last{margin-top:12px;}
+      /* קו בין שורות גלויות בלבד: שורה מוסתרת בראש הכרטיס לא משאירה קו */
+      .fjp-list > .fjp-row:not([hidden]) ~ .fjp-row:not([hidden]){border-top:1px solid rgba(255,255,255,.06);}
+      .fjp-row{display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:13px 15px; margin:0;
+        background:none; border:0; border-radius:0; color:#fff; font-family:'Heebo',sans-serif; text-align:start; text-decoration:none;
+        cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; transition:background-color .15s;}
+      .fjp-row.fjh-card{background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.085); border-radius:22px;}
+      .fjp-row[hidden]{display:none;}
+      .fjp-row:active{background-color:rgba(255,255,255,.04);}
+      .fjp-ic{width:38px; height:38px; border-radius:12px; flex:none; display:flex; align-items:center; justify-content:center;
+        background:rgba(255,255,255,.06); color:#d9dade;}
+      .fjp-ic.b{background:rgba(var(--orange-rgb,255,107,0),.15); color:var(--fj-ink, var(--orange));}
+      .fjp-ic.blank{background:none;}
+      .fjp-ic svg{width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;}
+      .fjp-tx{flex:1; min-width:0;}
+      .fjp-tx b{display:block; font-size:15px; font-weight:800; line-height:1.25;}
+      .fjp-tx span{display:block; margin-top:1px; font-size:12px; color:#9a9ea6;}
+      .fjp-end{flex:none; display:flex; align-items:center; gap:8px; color:#6b7078;}
+      .fjp-end > svg{width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round;}
+      .fjp-pill{font-size:11.5px; font-weight:800; border-radius:20px; padding:4px 10px; white-space:nowrap;
+        background:rgba(var(--orange-rgb,255,107,0),.16); color:var(--fj-ink, var(--orange));}
+      .fjp-pill.rd{background:rgba(248,113,113,.15); color:#f87171;}
+      .fjp-row.danger b{color:#f87171;}
+      label.fjp-row.sw{cursor:default;}
+      .fjp-info{background:none; border:0; padding:6px; cursor:pointer; font-size:0.95rem; line-height:1;}
+      /* מצב מאמן: המתג שהיה בסרגל העליון */
       .coach-sw{position:relative;display:inline-block;width:42px;height:24px;flex:none;}
       .coach-sw input{opacity:0;width:0;height:0;position:absolute;}
       .coach-sw .coach-sl{position:absolute;inset:0;background:rgba(255,255,255,0.18);border:1px solid rgba(var(--orange-rgb,255,107,0),0.45);border-radius:24px;transition:.2s;}
       .coach-sw .coach-sl::before{content:"";position:absolute;height:16px;width:16px;right:4px;top:3px;background:#fff;border-radius:50%;transition:.2s;}
       .coach-sw input:checked + .coach-sl{background:var(--orange);border-color:var(--orange);}
       .coach-sw input:checked + .coach-sl::before{transform:translateX(-18px);}
+      @media (prefers-reduced-motion:reduce){ .fjp-row{transition:none;} }
     </style>
-    <label id="btn-coach-link" style="display:none;align-items:center;gap:8px;cursor:pointer;color:var(--orange);font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:700;user-select:none;">
-      <span>מצב מאמן</span>
-      <span class="coach-sw"><input type="checkbox" id="coach-switch" onchange="if(this.checked){window.location.href='coach.html';}"><span class="coach-sl"></span></span>
+    <div class="fjp-head">
+      <div class="fjp-av" id="prof-initials" aria-hidden="true"></div>
+      <div class="fjp-who">
+        <div class="fjp-name" id="prof-name"></div>
+        <div class="fjp-mail" id="acct-email">—</div>
+      </div>
+    </div>
+    <!-- מצב מאמן (מי שיש לו שורת מאמן) ופאנל ניהול: init מציג אותם -->
+    <label id="btn-coach-link" class="fjh-card fjp-row fjp-solo" style="display:none;">
+      <span class="fjp-tx"><b>מצב מאמן</b></span>
+      <span class="fjp-end"><span class="coach-sw"><input type="checkbox" id="coach-switch" onchange="if(this.checked){window.location.href='coach.html';}"><span class="coach-sl"></span></span></span>
     </label>
-    <button class="btn-logout" onclick="goHome()" title="דף הבית">🏠</button>
-    <button class="btn-logout" onclick="forceAppUpdate()" title="עדכון האפליקציה">🔄</button>
-    <button class="btn-logout" onclick="logout()">יציאה</button>
-  </div>
-</nav>
+    <a id="btn-admin-link" href="admin.html" class="fjh-card fjp-row fjp-solo" style="display:none;">
+      <span class="fjp-tx"><b>פאנל ניהול</b></span>
+      <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+    </a>
+    <!-- 🔄 הליווי שלי / המנוי שלי (renderProfile) -->
+    <div id="prof-coaching" class="fjh-hero fjp-hero" hidden></div>
 
-<div class="container" id="main" style="display:none;position:relative;z-index:1;">
+    <div class="fjp-sec">הדברים שלי</div>
+    <div class="fjh-card fjp-list">
+      <button type="button" class="fjp-row" onclick="openProfile()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2.200"/><path d="M5.800 16c.5-1.500 1.700-2.200 3.200-2.200s2.700.7 3.200 2.200M15 10h3.500M15 13.500h3.500"/></svg></span>
+        <span class="fjp-tx"><b>הפרטים שלי</b><span>גיל, גובה, מטרה ופציעות</span></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-checkin" onclick="goCheckin()">
+        <span class="fjp-ic" id="prof-checkin-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.500V3h6v1.500M8.500 11l2 2 4-4.500M8.500 17h7"/></svg></span>
+        <span class="fjp-tx"><b>צ'ק-אין שבועי</b><span>עדכון קצר למאמן</span></span>
+        <span class="fjp-end"><span class="fjp-pill" id="prof-checkin-tag" hidden>מחכה לך</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-community" onclick="goCommunity()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.500" r="3.200"/><path d="M2.500 20c0-3.300 2.900-5.300 6.500-5.300s6.500 2 6.500 5.300"/><path d="M16 5.600a3.200 3.200 0 0 1 0 5.800M18.500 15.300c1.900.7 3 2.200 3 4.700"/></svg></span>
+        <span class="fjp-tx"><b id="prof-com-t">קהילה והרגלים</b><span id="prof-com-s">הפיד וההרגלים היומיים</span></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-blood" onclick="goBlood()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4 6 7 6 10.500a6 6 0 0 1-12 0C6 10 9 7 12 3z"/></svg></span>
+        <span class="fjp-tx"><b>בדיקות דם</b><span id="prof-blood-s">העלאת תוצאות ורשימת הבדיקות</span></span>
+        <span class="fjp-end"><span class="fjp-pill rd" id="prof-blood-tag" hidden></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-cycle" onclick="goCycle()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.700 5.600M4 12a8 8 0 0 1 13.700-5.600"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></span>
+        <span class="fjp-tx"><b>הסייקל שלי</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-pay" onclick="goPayments()" hidden>
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.500" width="18" height="13" rx="3"/><path d="M3 10h18M7 14.500h4"/></svg></span>
+        <span class="fjp-tx"><b>תשלומים</b><span>מצב כספי ודיווח תשלום</span></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+    </div>
 
-  <!-- 🏠 HOME LAUNCHER (עיצוב 7) -->
-  <style>
-    .hl-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;height:112px;background:rgba(255,255,255,0.055);border:1px solid rgba(255,255,255,0.13);border-radius:22px;color:#fff;font-family:'Heebo',sans-serif;cursor:pointer;transition:transform .15s,border-color .15s,background .15s;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);}
-    .hl-tile:hover{transform:translateY(-2px);border-color:rgba(255,140,0,0.5);background:rgba(255,255,255,0.08);}
-    .hl-tile .hl-ic{font-size:31px;line-height:1;} .hl-tile .hl-lbl{font-size:0.92rem;font-weight:900;}
-    .hl-book{background:rgba(255,255,255,0.06);color:#cbd;border:1px solid rgba(255,255,255,0.1);border-radius:10px;font-family:'Heebo',sans-serif;font-weight:700;font-size:0.8rem;padding:7px 14px;cursor:pointer;white-space:nowrap;}
-    .hl-book.act{background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border-color:transparent;}
-  </style>
-  <div id="home-launcher" style="padding-top:4px;">
-    <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;">
-      <button class="hl-book act" onclick="goHomeScreen()">בית</button>
-      <button class="hl-book" onclick="goDetail('workouts')">אימון</button>
-      <button class="hl-book" onclick="goDetail('nutrition')">תזונה</button>
-      <button class="hl-book" onclick="goCommunity()">קהילה</button>
+    <div class="fjp-sec">האפליקציה</div>
+    <div class="fjh-card fjp-list">
+      <!-- 🔔 אותו מתג כמו בבאנר שבבית (updateNotifToggleUI מעדכן את שניהם). הבאנר יורד כשההתראות פועלות, ולכן הכיבוי וה-ℹ️ כאן -->
+      <label class="fjp-row sw" id="prof-row-notif" for="prof-notif-toggle" hidden>
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15z"/><path d="M10 20.500a2 2 0 0 0 4 0"/></svg></span>
+        <span class="fjp-tx"><b>התראות</b></span>
+        <span class="fjp-end">
+          <button type="button" class="fjp-info" onclick="runNotifDiagnostics()" title="בדיקת מצב התראות" aria-label="בדיקת מצב התראות">ℹ️</button>
+          <span class="notif-switch"><input type="checkbox" id="prof-notif-toggle" onchange="onNotifToggle(this)" aria-label="התראות"><span class="notif-switch-slider"></span></span>
+        </span>
+      </label>
+      <button type="button" class="fjp-row" onclick="openGuide()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.500-4.500-2-8-2v14c3.500 0 6 .5 8 2 2-1.500 4.500-2 8-2V4c-3.500 0-6 .5-8 2zM12 6v14"/></svg></span>
+        <span class="fjp-tx"><b>איך זה עובד</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <!-- עדכון בלחיצה של המשתמש בלבד, כמו בכפתור שהיה בסרגל העליון -->
+      <button type="button" class="fjp-row" onclick="forceAppUpdate()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.600-5.900"/><path d="M20 4v5h-5"/></svg></span>
+        <span class="fjp-tx"><b>עדכון האפליקציה</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <a class="fjp-row" href="support.html">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3.500"/><path d="M6 6l3.500 3.500M18 6l-3.500 3.500M6 18l3.500-3.500M18 18l-3.500-3.500"/></svg></span>
+        <span class="fjp-tx"><b>תמיכה</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </a>
+      <a class="fjp-row" href="privacy.html">
+        <span class="fjp-ic blank"></span>
+        <span class="fjp-tx"><b>מדיניות פרטיות</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </a>
+      <a class="fjp-row" href="terms.html">
+        <span class="fjp-ic blank"></span>
+        <span class="fjp-tx"><b>תנאי שימוש</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </a>
+      <button type="button" class="fjp-row" onclick="openBlockedList()">
+        <span class="fjp-ic blank"></span>
+        <span class="fjp-tx"><b>משתמשים חסומים</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
     </div>
-    <div onclick="goDetail('workouts')" style="display:flex;align-items:center;gap:9px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px 14px;margin-bottom:16px;cursor:pointer;">
-      <span style="font-size:1.1rem;">🚶</span>
-      <div style="flex:1;height:8px;background:rgba(255,255,255,0.08);border-radius:5px;overflow:hidden;"><div id="hl-steps-fill" style="width:0%;height:100%;background:linear-gradient(90deg,#4ade80,#22c55e);border-radius:5px;transition:width .4s;"></div></div>
-      <span style="white-space:nowrap;color:#4ade80;">
-        <span id="hl-steps-num" style="font-weight:900;font-size:0.9rem;">0</span>
-        <span style="font-size:0.7rem;font-weight:600;opacity:0.75;">צעדים</span>
-      </span>
-    </div>
-    <!-- ⚖️ תזכורת עדכון שבועי — מופיעה רק ביום שהמאמן קבע ועד שנשלח -->
-    <div id="hl-checkin-due" style="display:none;margin-bottom:10px;"></div>
-    <!-- 📅 פגישות עם המאמן + סנכרון ליומן (meetings.js) -->
-    <div id="hl-meetings" style="display:none;margin-bottom:10px;"></div>
-    <!-- ⚖️ שקילה יומית — מעל האירובי, כי היא הדבר הראשון בבוקר -->
-    <div id="hl-weigh" style="margin-bottom:10px;"></div>
-    <div id="guide-modal" style="display:none;"></div>
-    <div id="hl-cardio" style="display:none;margin-bottom:16px;"></div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px;">
-      <button class="hl-tile" onclick="goDetail('nutrition','nutri-body')"><span class="hl-ic">🥗</span><span class="hl-lbl">תפריט</span></button>
-      <button class="hl-tile" onclick="goTrainingPlan()"><span class="hl-ic">🏋️</span><span class="hl-lbl">תוכנית האימונים שלי</span></button>
-      <button class="hl-tile" onclick="goDetail('records','rec-body')"><span class="hl-ic">🏆</span><span class="hl-lbl">טבלת שיאים</span></button>
-      <button class="hl-tile" onclick="goCommunity()"><span class="hl-ic">🌐</span><span class="hl-lbl">קהילה</span></button>
-    </div>
-    <div id="hl-renew" style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.16),rgba(255,215,0,0.06));border:1px solid rgba(255,140,0,0.5);border-radius:16px;padding:14px 16px;box-shadow:0 4px 18px rgba(0,0,0,0.3);">
-      <div><div style="font-size:0.72rem;color:var(--muted);">⏳ נותרו לסיום הליווי</div><div style="margin-top:2px;"><span id="hl-cd-num" style="font-size:1.5rem;font-weight:900;color:var(--orange);">—</span> <span style="color:var(--orange);font-weight:800;">ימים</span></div></div>
-      <button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(var(--orange-rgb,255,107,0),0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>
-    </div>
-    <div id="hl-debt" style="display:none;margin-top:14px;"></div>
-    <div id="hl-blood" style="display:none;margin-top:14px;"></div>
-    <div id="hl-extra" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;"></div>
 
-    <!-- ⚙️ החשבון שלי — מחיקת חשבון נדרשת ע"י App Store 5.1.1(v) -->
-    <div style="margin-top:26px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.07);text-align:center;">
-      <div style="font-size:0.72rem;color:#666;margin-bottom:8px;" id="acct-email">—</div>
-      <a href="privacy.html" style="font-size:0.75rem;color:#777;text-decoration:underline;">מדיניות פרטיות</a>
-      <span style="color:#444;margin:0 8px;">·</span>
-      <a href="terms.html" style="font-size:0.75rem;color:#777;text-decoration:underline;">תנאי שימוש</a>
-      <span style="color:#444;margin:0 8px;">·</span>
-      <a href="support.html" style="font-size:0.75rem;color:#777;text-decoration:underline;">תמיכה</a>
-      <span style="color:#444;margin:0 8px;">·</span>
-      <button onclick="openBlockedList()" style="background:none;border:none;padding:0;font-family:'Heebo',sans-serif;font-size:0.75rem;color:#777;text-decoration:underline;cursor:pointer;">משתמשים חסומים</button>
-      <div style="margin-top:8px;">
-        <button onclick="openDeleteAccount()" style="background:none;border:none;padding:0;font-family:'Heebo',sans-serif;font-size:0.75rem;color:#a05252;text-decoration:underline;cursor:pointer;">מחיקת החשבון שלי</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- מודל מחיקת חשבון -->
-  <div id="del-acct-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.86);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:22px;">
-    <div style="background:#141414;border:1px solid rgba(248,113,113,0.35);border-radius:18px;padding:24px;max-width:380px;width:100%;">
-      <div style="font-size:1.05rem;font-weight:900;color:#f87171;margin-bottom:12px;">🗑 מחיקת החשבון שלך</div>
-      <div style="font-size:0.86rem;color:#bbb;line-height:1.75;margin-bottom:14px;">
-        הפעולה תמחק <strong style="color:#fff;">לצמיתות</strong> את החשבון שלך ואת כל מה שנשמר בו —
-        תוכניות אימון ותזונה, יומני אימון, מדידות, תמונות התקדמות, הודעות עם המאמן והיסטוריית התשלומים.
-        <br><strong style="color:#f87171;">לא ניתן לשחזר.</strong>
-      </div>
-      <div style="font-size:0.78rem;color:#888;margin-bottom:8px;">להמשך, הקלד <strong style="color:#fff;">מחק</strong> בשדה:</div>
-      <input id="del-acct-confirm" type="text" autocomplete="off" placeholder="מחק"
-        oninput="document.getElementById('del-acct-go').disabled = this.value.trim() !== 'מחק';"
-        style="width:100%;box-sizing:border-box;padding:10px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);border-radius:9px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.95rem;outline:none;margin-bottom:16px;"/>
-      <div id="del-acct-err" style="display:none;font-size:0.8rem;color:#f87171;margin-bottom:12px;"></div>
-      <div style="display:flex;gap:9px;">
-        <button onclick="closeDeleteAccount()" style="flex:1;padding:11px;background:rgba(255,255,255,0.07);border:none;border-radius:10px;color:#ddd;font-family:'Heebo',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;">ביטול</button>
-        <button id="del-acct-go" disabled onclick="confirmDeleteAccount()" style="flex:1;padding:11px;background:#b91c1c;border:none;border-radius:10px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;">מחק לצמיתות</button>
-      </div>
+    <div class="fjh-card fjp-list fjp-last">
+      <button type="button" class="fjp-row" onclick="logout()">
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4M18 12H9"/></svg></span>
+        <span class="fjp-tx"><b>יציאה</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <!-- מחיקת חשבון נדרשת ע"י App Store 5.1.1(v): השורה האחרונה, תמיד נגישה -->
+      <button type="button" class="fjp-row danger" id="prof-row-delete" onclick="openDeleteAccount()">
+        <span class="fjp-ic blank"></span>
+        <span class="fjp-tx"><b>מחיקת החשבון שלי</b></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
     </div>
   </div>
 
   <div id="detail-view" style="display:none;">
 
+  <!-- ↩ חזרה ממסך משנה (צ'ק-אין, קהילה, סייקל...) למסך שממנו נכנסו. מוצג לפי setNav.
+       הדבר הראשון בכל תת-מסך, מעל כרטיסי הראש (גם בליווי ובתשלומים) -->
+  <div id="sub-back" style="display:none;"><button type="button" onclick="navBack()" aria-describedby="sub-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>חזרה</button><h2 id="sub-title" class="fj-sr"></h2></div>
+
+  <!-- 🧭 כרטיסי הראש. setNav שם class אחד (dv-none / dv-root / dv-coaching / dv-pay) שמסתיר את מה שלא שייך למסך.
+       בלי class (ממתין לאישור, תקלת טעינה) הכל מוצג: ההודעה נכתבת לתוך #timer-card -->
+  <div id="dv-head">
   <!-- HERO: ימים לליווי -->
   <div class="timer-card" id="timer-card">
     <div class="hero-ring" id="hero-ring">
@@ -1044,45 +1359,14 @@
     <button style="width:100%;padding:10px;background:linear-gradient(135deg,#4ade80,#22c55e);border:none;border-radius:10px;color:#06281a;font-family:'Heebo',sans-serif;font-weight:900;font-size:0.88rem;cursor:pointer;" onclick="openPaidModal()">💰 שילמתי</button>
   </div>
 
-  <!-- מודל דיווח תשלום -->
-  <div id="paid-modal" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.82);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closePaidModal()">
-    <div style="background:#161616;border:1px solid rgba(74,222,128,0.35);border-radius:16px;padding:26px;width:100%;max-width:340px;box-shadow:0 0 60px rgba(74,222,128,0.12);">
-      <div style="font-size:1rem;font-weight:900;color:#fff;margin-bottom:14px;">💰 דיווח <span style="color:#4ade80;">תשלום</span></div>
-      <div style="font-size:0.76rem;color:#999;margin-bottom:14px;">הדיווח יישלח למאמן לאישור, ויירד מהחוב רק לאחר שהמאמן יאשר אותו.</div>
-      <div style="margin-bottom:12px;">
-        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">סכום ששולם (₪)</label>
-        <input id="paid-amount" type="number" min="0" placeholder="0" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;direction:ltr;text-align:right;"/>
-      </div>
-      <div style="margin-bottom:12px;">
-        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">אופן תשלום</label>
-        <select id="paid-method" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;">
-          <option value="ביט">ביט</option>
-          <option value="מזומן">מזומן</option>
-          <option value="העברה בנקאית">העברה בנקאית</option>
-        </select>
-      </div>
-      <div style="margin-bottom:16px;">
-        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">הערה (אופציונלי)</label>
-        <input id="paid-note" placeholder="לדוגמה: תשלום עבור חודש יוני" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;"/>
-      </div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;">
-        <button onclick="closePaidModal()" style="padding:9px 16px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:8px;color:#ccc;font-family:'Heebo',sans-serif;font-weight:700;cursor:pointer;">ביטול</button>
-        <button id="paid-submit-btn" onclick="submitPaidClaim()" style="padding:9px 16px;background:linear-gradient(135deg,#4ade80,#22c55e);border:none;border-radius:8px;color:#06281a;font-family:'Heebo',sans-serif;font-weight:900;cursor:pointer;">שלח לאישור</button>
-      </div>
-    </div>
-  </div>
+  </div><!-- /dv-head -->
 
-  <!-- NOTIFICATION PERMISSION BANNER -->
-  <div class="notif-banner" id="notif-banner">
-    <div id="notif-banner-text">🔔 הפעל התראות כדי לקבל עדכונים והודעות מהמאמן</div>
-    <div style="display:flex;gap:8px;align-items:center;">
-      <span class="notif-switch-label" id="notif-switch-label">OFF</span>
-      <label class="notif-switch">
-        <input type="checkbox" id="notif-toggle" onchange="onNotifToggle(this)">
-        <span class="notif-switch-slider"></span>
-      </label>
-      <button onclick="runNotifDiagnostics()" style="background:none;border:none;color:#777;font-size:0.95rem;cursor:pointer;padding:0 2px;" title="בדיקת מצב התראות">ℹ️</button>
-    </div>
+  <!-- 📈 בורר "התקדמות": ארבעה מקטעים בלשונית אחת -->
+  <div id="progress-seg" class="fj-seg" style="display:none;">
+    <button type="button" data-seg="measurements" aria-pressed="false" onclick="goDetail('measurements')">מדידות</button>
+    <button type="button" data-seg="records" aria-pressed="false" onclick="goDetail('records')">שיאים</button>
+    <button type="button" data-seg="history" aria-pressed="false" onclick="goDetail('history')">היסטוריה</button>
+    <button type="button" data-seg="photos" aria-pressed="false" onclick="goPhotos()">תמונות</button>
   </div>
 
   <!-- TAB: אימונים -->
@@ -1102,18 +1386,6 @@
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" id="today-tiles"></div>
       <div id="today-cta" style="margin-top:12px;"></div>
-    </div>
-
-    <!-- הצהרת בריאות — באנר אם טרם נחתמה -->
-    <div id="health-decl-banner" style="display:none;margin-bottom:16px;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.12),rgba(255,215,0,0.06));border:1px solid rgba(var(--orange-rgb,255,107,0),0.4);border-radius:14px;padding:14px 16px;">
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-        <div style="font-size:1.6rem;">📝</div>
-        <div style="flex:1;min-width:180px;">
-          <div style="font-weight:900;font-size:0.95rem;color:#fff;">נדרשת חתימה על הצהרת בריאות</div>
-          <div style="font-size:0.78rem;color:#aaa;margin-top:2px;">כדי להתחיל להתאמן יש למלא ולחתום — לוקח דקה</div>
-        </div>
-        <button onclick="openHealthDecl()" style="padding:10px 20px;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:10px;font-family:'Heebo';font-weight:700;font-size:0.88rem;cursor:pointer;">✍️ לחתימה</button>
-      </div>
     </div>
 
     <!-- STEPS CARD — מד צעדים -->
@@ -1315,32 +1587,70 @@
   </div><!-- /detail-view -->
 </div>
 
-<!-- BOTTOM TAB BAR -->
-<div class="tabbar" id="tabbar" style="display:none;">
-  <button class="tab-btn" onclick="goHomeScreen()">
-    <span class="tab-ic">🏠</span><span>בית</span>
-  </button>
-  <button class="tab-btn active" data-tab="workouts" onclick="switchTab('workouts')">
-    <span class="tab-ic">🏋️</span><span>אימונים</span>
-  </button>
-  <button class="tab-btn" data-tab="records" onclick="switchTab('records')">
-    <span class="tab-ic">🏆</span><span>שיאים</span>
-  </button>
-  <button class="tab-btn" data-tab="nutrition" id="tab-btn-nutrition" onclick="switchTab('nutrition')">
-    <span class="tab-ic">🥗</span><span>תזונה</span>
-  </button>
-  <button class="tab-btn" data-tab="measurements" onclick="switchTab('measurements')">
-    <span class="tab-ic">📏</span><span>מדידות</span>
-  </button>
-  <button class="tab-btn" data-tab="history" onclick="switchTab('history')">
-    <span class="tab-ic">📊</span><span>היסטוריה</span>
-  </button>
-  <button class="tab-btn" onclick="goCycle()">
-    <span class="tab-ic">🔄</span><span>הסייקל שלי</span>
-  </button>
-  <button class="tab-btn" id="tab-btn-blood" onclick="goBlood()" style="display:none">
-    <span class="tab-ic">🩸</span><span>בדיקות דם</span>
-  </button>
+<!-- חלונות שנפתחים מתוך המסכים יושבים כאן, ברמת ה-body ולא בתוך #main:
+     #main יוצר שכבה משלו (z-index:1), ובתוכו גם z-index:9999 מצויר מתחת לסרגל הצף (120) -->
+  <!-- מודל מחיקת חשבון -->
+  <div id="del-acct-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.86);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:22px;">
+    <div style="background:#141414;border:1px solid rgba(248,113,113,0.35);border-radius:18px;padding:24px;max-width:380px;width:100%;">
+      <div style="font-size:1.05rem;font-weight:900;color:#f87171;margin-bottom:12px;">🗑 מחיקת החשבון שלך</div>
+      <div style="font-size:0.86rem;color:#bbb;line-height:1.75;margin-bottom:14px;">
+        הפעולה תמחק <strong style="color:#fff;">לצמיתות</strong> את החשבון שלך ואת כל מה שנשמר בו —
+        תוכניות אימון ותזונה, יומני אימון, מדידות, תמונות התקדמות, הודעות עם המאמן והיסטוריית התשלומים.
+        <br><strong style="color:#f87171;">לא ניתן לשחזר.</strong>
+      </div>
+      <div style="font-size:0.78rem;color:#888;margin-bottom:8px;">להמשך, הקלד <strong style="color:#fff;">מחק</strong> בשדה:</div>
+      <input id="del-acct-confirm" type="text" autocomplete="off" placeholder="מחק"
+        oninput="document.getElementById('del-acct-go').disabled = this.value.trim() !== 'מחק';"
+        style="width:100%;box-sizing:border-box;padding:10px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);border-radius:9px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.95rem;outline:none;margin-bottom:16px;"/>
+      <div id="del-acct-err" style="display:none;font-size:0.8rem;color:#f87171;margin-bottom:12px;"></div>
+      <div style="display:flex;gap:9px;">
+        <button onclick="closeDeleteAccount()" style="flex:1;padding:11px;background:rgba(255,255,255,0.07);border:none;border-radius:10px;color:#ddd;font-family:'Heebo',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;">ביטול</button>
+        <button id="del-acct-go" disabled onclick="confirmDeleteAccount()" style="flex:1;padding:11px;background:#b91c1c;border:none;border-radius:10px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.88rem;font-weight:700;cursor:pointer;">מחק לצמיתות</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודל דיווח תשלום -->
+  <div id="paid-modal" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.82);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closePaidModal()">
+    <div style="background:#161616;border:1px solid rgba(74,222,128,0.35);border-radius:16px;padding:26px;width:100%;max-width:340px;box-shadow:0 0 60px rgba(74,222,128,0.12);">
+      <div style="font-size:1rem;font-weight:900;color:#fff;margin-bottom:14px;">💰 דיווח <span style="color:#4ade80;">תשלום</span></div>
+      <div style="font-size:0.76rem;color:#999;margin-bottom:14px;">הדיווח יישלח למאמן לאישור, ויירד מהחוב רק לאחר שהמאמן יאשר אותו.</div>
+      <div style="margin-bottom:12px;">
+        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">סכום ששולם (₪)</label>
+        <input id="paid-amount" type="number" min="0" placeholder="0" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;direction:ltr;text-align:right;"/>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">אופן תשלום</label>
+        <select id="paid-method" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;">
+          <option value="ביט">ביט</option>
+          <option value="מזומן">מזומן</option>
+          <option value="העברה בנקאית">העברה בנקאית</option>
+        </select>
+      </div>
+      <div style="margin-bottom:16px;">
+        <label style="display:block;font-size:0.78rem;color:#999;margin-bottom:5px;">הערה (אופציונלי)</label>
+        <input id="paid-note" placeholder="לדוגמה: תשלום עבור חודש יוני" style="width:100%;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;"/>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button onclick="closePaidModal()" style="padding:9px 16px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:8px;color:#ccc;font-family:'Heebo',sans-serif;font-weight:700;cursor:pointer;">ביטול</button>
+        <button id="paid-submit-btn" onclick="submitPaidClaim()" style="padding:9px 16px;background:linear-gradient(135deg,#4ade80,#22c55e);border:none;border-radius:8px;color:#06281a;font-family:'Heebo',sans-serif;font-weight:900;cursor:pointer;">שלח לאישור</button>
+      </div>
+    </div>
+  </div>
+
+<!-- 📖 "איך זה עובד" (openGuide) -->
+<div id="guide-modal" style="display:none;"></div>
+<!-- 🍽️ החלון של ארוחה בתפריט המוצע (renderNutriBody) -->
+<div id="meal-opt-host"></div>
+
+<!-- BOTTOM TAB BAR: סרגל צף אחד, תמיד על המסך. div ולא nav: באפליקציית iOS
+     כל nav מקבל ריפוד עליון של שורת הסטטוס, ובדף nav הוא הסרגל העליון הדביק -->
+<div class="fjbar tabbar" id="tabbar" role="navigation" aria-label="ניווט ראשי" style="display:none;">
+  <button class="tab-btn on" data-nav="home" onclick="navTo('home')" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg><span>בית</span></button>
+  <button class="tab-btn" data-nav="workouts" onclick="navTo('workouts')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg><span>אימונים</span></button>
+  <button class="tab-btn" data-nav="nutrition" onclick="navTo('nutrition')" id="tab-btn-nutrition"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v6a2.5 2.5 0 0 0 5 0V3M7.5 3v18"/><path d="M17.5 21V3c-2.2 1.6-3.5 4.6-3.5 8 0 1.6 1 2.6 3.5 2.6"/></svg><span>תזונה</span></button>
+  <button class="tab-btn" data-nav="progress" onclick="navTo('progress')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5.5-5.5 4 4L21 7"/><path d="M15 7h6v6"/></svg><span>התקדמות</span></button>
+  <button class="tab-btn" data-nav="profile" onclick="navTo('profile')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><span>פרופיל</span><i class="dot" id="nav-dot-profile"></i></button>
 </div>
 
 
@@ -1385,6 +1695,10 @@
   const sb   = supabase.createClient(URL_, KEY);
   // local (Israel) calendar day as YYYY-MM-DD — avoids the UTC off-by-one that toISOString() causes after midnight
   function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  /* לשון זכר או נקבה בטקסט למתאמן. זמני: אותם שמות ואותן חתימות כמו בענף
+     preview/gender. כשהענף הזה נכנס, למחוק את העותק הזה */
+  function clientIsFemale() { return FilmGuide.isFemale(clientData && clientData.gender); }
+  function byG(m, f) { return clientIsFemale() ? f : m; }
 
   const ONESIGNAL_APP_ID  = 'fe16a494-b8de-47e9-8a29-de052e048ec8';   // מזהה ציבורי לרישום המכשיר בלבד
   /* מפתח ה-REST של OneSignal הוסר מכאן: הוא ישב בקוד, בריפו ציבורי, וכל
@@ -1483,12 +1797,19 @@
       saveNotifState(isOn); // שומרים את המצב האמיתי לריענון הבא
     } else {
       // OneSignal עוד לא נטען — משתמשים ב-cache, ואם אין, לפי הרשאת הדפדפן
+      // (באפליקציה אין Notification, ושם גם אין שורת התראות בפרופיל: ההתראות נרשמות במכשיר)
       const cached = localStorage.getItem('notif_state');
-      isOn = cached !== null ? cached === '1' : (Notification.permission === 'granted');
+      isOn = cached !== null ? cached === '1' : (typeof Notification !== 'undefined' && Notification.permission === 'granted');
     }
     toggle.checked = isOn;
+    /* המתג בשורת "התראות" בפרופיל: תמיד באותו מצב כמו זה שבבית */
+    const profToggle = document.getElementById('prof-notif-toggle');
+    if (profToggle) profToggle.checked = isOn;
     if (label) { label.textContent = isOn ? 'ON' : 'OFF'; label.classList.toggle('on', isOn); }
     if (text) text.textContent = isOn ? '🔔 התראות פעילות' : '🔔 הפעל התראות כדי לקבל עדכונים והודעות מהמאמן';
+    /* הבאנר בבית: רק כשההתראות כבויות, ורק בדפדפן שיש בו התראות (כמו checkNotifBanner) */
+    const banner = document.getElementById('notif-banner');
+    if (banner && 'Notification' in window) banner.classList.toggle('show', !isOn);
   }
 
   // קליק על הסוויטץ' — הופך בין הפעלה לכיבוי התראות
@@ -1904,7 +2225,8 @@
     if (acctEl) acctEl.textContent = email;
 
     if (email === 'halel1201@gmail.com') {
-      document.getElementById('btn-admin-link').style.display = 'block';
+      document.getElementById('btn-admin-link').style.display = 'flex';   // שורה בפרופיל
+      document.getElementById('nav-admin-link').style.display = 'inline-flex';   // בסרגל העליון, עד שהאפליקציה נטענת
     }
 
     /* These two do not depend on each other — running them in sequence cost a
@@ -1948,9 +2270,20 @@
     /* המתג מופיע לכל מי שיש לו שורת מאמן — כולל סגן. בלעדיו סגן
        שהוא גם מתאמן היה תקוע במסך האישי בלי דרך להגיע לפאנל. */
     if (coachRow) {
-      document.getElementById('btn-coach-link').style.display = 'inline-flex';
+      document.getElementById('btn-coach-link').style.display = 'flex';   // שורה בפרופיל
+      /* ובסרגל העליון: מאמן בלי שורת מתאמן נוחת על "ממתין לאישור", ושם אין פרופיל */
+      document.getElementById('nav-coach-link').style.display = 'inline-flex';
     }
     clientData = client;
+    /* 🎨 המיתוג יוצא לדרך מיד: שאילתה אחת, בלי להמתין לה. קודם הוא חיכה בתור
+       אחרי התוכנית, הרישומים והמים, והצבע של המאמן הגיע אחרי כמה שניות */
+    if (client && client.coach_email) loadCoachBranding(client.coach_email);
+    /* 🎥 הדף "איך לצלם" לוקח מכאן את שם התרגיל ואת המין. המין מגיע
+       מ-clientIsFemale, העטיפה הזמנית שליד todayStr */
+    if (window.FilmGuide) FilmGuide.ctx = {
+      exName: ei => workoutSession?.exercises?.[ei]?.name || '',
+      female: () => (typeof clientIsFemale === 'function' ? clientIsFemale() : FilmGuide.isFemale(clientData && clientData.gender)),
+    };
     /* The coach's subscription check gates actions, not the first paint — let it
        resolve in the background and repaint the launcher if it turns out frozen. */
     checkCoachSubscription().then(() => { if (_coachSubFrozen) renderLauncher(); });
@@ -2041,6 +2374,12 @@
     }
 
     document.getElementById('client-name').textContent = client.name;
+    /* מכאן הסרגל נשאר מוצג, והיציאה בפרופיל: היציאה העליונה (#nav-logout) יורדת.
+       לא ליד showFab בסוף: עד אליו יש עוד טעינות, והכפתור היה מהבהב בכל כניסה */
+    document.body.classList.add('fj-app');
+    /* הבית והכותרת שלו (הברכה והשם) מהרגע שהסרגל מוצג. בין הצגת הסרגל לשורה הזו אין המתנה,
+       ולכן לשונית שהמתאמן בוחר בזמן הטעינה נבחרת רק אחריה (והנחיתה בסוף לא דורסת אותה) */
+    setNav('home');
 
     // Timer
     /* תאריכי הליווי הם תאריך בלי שעה — נקראים כתאריך מקומי (ראו coachingDaysLeft) */
@@ -2096,6 +2435,8 @@
     queueLoad(loadExNoteKeys); // 📝 which exercises already have personal notes (for the dot)
     renderResumeBanner(); // אם יש אימון פעיל שנשמר — הצג באנר המשך (שוב, אחרי התוכנית)
     workoutLogs = logs || [];
+    _homeReady = true;   // התוכנית והרישומים טעונים: הבית יכול לצייר את האימון הבא והרצף
+    renderLauncher();    // ציור ראשון של כרטיס האימון והרצף מיד, בלי לחכות לטעינת החוב
     renderDeloadBanner();
     renderHistory(logs || []);
     renderTodayCard(); // כרטיס "היום שלי" (משתמש ב-workoutLogs + trainingPlanLocal + steps + יעד תזונה)
@@ -2110,12 +2451,13 @@
     await loadWaterData();
     queueLoad(loadBloodTests);   // 🩸 בקשת בדיקות דם פתוחה → תזכורת במסך הבית
     await Promise.all([loadCycle, loadCycleHistory, loadProgressEntries,
-                       () => loadCoachBranding(client.coach_email),
                        loadMessages, loadCheckin].map(queueLoad));
     queueLoad(loadCardio);     // ❤️ שעון אירובי — מוצג רק אם המאמן הגדיר יעד
     initPeriodCard(); // כרטיס מחזור לנשים
     showFab(); // תמיד הצג כפתור צ'אט
-    goHomeScreen(); // 🏠 נחיתה במסך הבית (עיצוב 7)
+    /* 🏠 נחיתה במסך הבית, אלא אם המתאמן כבר עבר ללשונית אחרת בזמן הטעינה (הסרגל מוצג מההתחלה),
+       או שקישור עמוק (?go=checkin) פתח מסך משנה. הבית מצויר אז בפעם הראשונה שעוברים אליו */
+    if (_nav === 'home' && !_navSub) goHomeScreen();
   }
 
   function renderPackageCard(pkg) {
@@ -2260,6 +2602,7 @@
     } else {
       noteEl.style.display = 'none';
     }
+    syncProfileDot();   // בלי רישומים היציאה המוקדמת עוברת דרך renderLauncher, שמסתיים בזה
   }
 
   function openPaidModal() {
@@ -2627,11 +2970,10 @@
   }
 
   function goHome() {
-    // close any overlay/session and return to the trainee home (workouts tab, top)
+    // close any overlay/session and return to the trainee home (top)
     try { document.querySelectorAll('.overlay,.chat-overlay,.ai-chat-panel,[id$="-overlay"]').forEach(o => o.classList && o.classList.remove('open')); } catch (e) {}
     document.body.style.overflow = '';
-    if (typeof switchTab === 'function') switchTab('workouts');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navTo('home');
   }
   async function logout() {
     await sb.auth.signOut();
@@ -3154,11 +3496,11 @@
     let card = document.getElementById('fl-card');
     if (!isFreelancer()) { if (card) card.remove(); return; }
     if (!card) {
-      const host = document.getElementById('home-launcher');
+      const host = document.getElementById('hl-fl-slot');   // ראש הבית, מעל "מחכה לך"
       if (!host) return;
       card = document.createElement('div');
       card.id = 'fl-card';
-      host.insertBefore(card, host.firstChild);
+      host.appendChild(card);
     }
 
     const bal = (clientData && clientData.tokens_balance) || 0;
@@ -4128,13 +4470,38 @@
       </div>`;
   }
 
+  /* הברכה לפי השעה והשם הפרטי. כרטיס "היום שלי" עכשיו, והכותרת של הבית אחר כך */
+  function homeGreeting() {
+    return { greet: AppNav.greeting(new Date().getHours()), name: (clientData?.name || '').split(' ')[0] || '' };
+  }
+
+  /* כמה קלוריות נותרו היום: { left, target }. left הוא null כשאין יעד (או כשהשליפה נכשלה).
+     אחרי שהתזונה נפתחה foodLogs טעון ו-getRemaining מחשב. עד אז שולפים רק את הקלוריות
+     של היום, פעם אחת ביום: הבית וכרטיס "היום שלי" מצוירים מכמה מקומות, וכל ציור שלף שוב.
+     שליפה שנכשלה (בלי רשת) לא נזכרת, והציור הבא מנסה שוב */
+  let _calDay = null, _calEaten = null;
+  function todayCalLeft() {
+    const target = +(clientData?.target_calories) || 0;
+    if (!target) return Promise.resolve({ left: null, target: 0 });
+    if (foodLogs !== null) return Promise.resolve({ left: getRemaining().cal, target });
+    const day = todayStr();
+    if (_calDay !== day) {
+      _calDay = day;
+      const failed = () => { if (_calDay === day) _calDay = null; return null; };
+      _calEaten = Promise.resolve(sb.from('food_logs').select('calories').eq('client_email', currentEmail).eq('log_date', day))
+        .then(r => (!r || r.error ? failed() : (r.data || []).reduce((a, l) => a + (l.calories || 0), 0)), failed);
+    }
+    return _calEaten.then(eaten => {
+      if (foodLogs !== null) return { left: getRemaining().cal, target };   // התזונה נטענה בינתיים
+      return { left: eaten === null ? null : Math.round(target - eaten), target };
+    });
+  }
+
   async function renderTodayCard() {
     const card = document.getElementById('today-card');
     if (!card) return;
     // greeting by hour
-    const h = new Date().getHours();
-    const greet = h < 11 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 22 ? 'ערב טוב' : 'לילה טוב';
-    const fname = (clientData?.name || '').split(' ')[0] || '';
+    const { greet, name: fname } = homeGreeting();
     document.getElementById('today-greet').textContent = `${greet}${fname ? ', ' + fname : ''} 👋`;
     document.getElementById('today-date').textContent = new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -4142,17 +4509,8 @@
     const doneToday = (workoutLogs || []).some(l => l.log_date === todayStr());
     const hasPlan = (trainingPlanLocal || []).length > 0;
 
-    // NUTRITION — remaining (needs today's food; getRemaining uses foodLogs which may be null → light fetch)
-    let calLeft = null, calTarget = clientData?.target_calories || 0;
-    try {
-      if (foodLogs === null) {
-        const { data } = await sb.from('food_logs').select('calories').eq('client_email', currentEmail).eq('log_date', todayStr());
-        const eaten = (data || []).reduce((a, l) => a + (l.calories || 0), 0);
-        calLeft = calTarget ? Math.round(calTarget - eaten) : null;
-      } else {
-        calLeft = calTarget ? getRemaining().cal : null;
-      }
-    } catch (e) {}
+    // NUTRITION — remaining (todayCalLeft: getRemaining, or one light fetch of today's calories per day)
+    const { left: calLeft, target: calTarget } = await todayCalLeft();
 
     const steps = _stepsToday + _pedoCount;
     const streak = workoutStreak();
@@ -4168,7 +4526,7 @@
       ? tile('🏋️', 'אימון היום', '✓ הושלם', 'כל הכבוד!', '#4ade80')
       : tile('🏋️', 'אימון היום', hasPlan ? 'מחכה לך' : 'אין תוכנית', hasPlan ? 'לחץ להתחלה למטה' : 'פנה למאמן', 'var(--orange2,#FF8C00)');
     const nutriTile = calLeft === null
-      ? tile('🍽️', 'תזונה', '—', 'לא הוגדר יעד', '#aaa')
+      ? tile('🍽️', 'תזונה', '—', calTarget > 0 ? `מתוך ${calTarget.toLocaleString('he-IL')} קק"ל` : 'לא הוגדר יעד', '#aaa')
       : tile('🍽️', 'נותרו היום', `${calLeft.toLocaleString('he-IL')}`, `מתוך ${calTarget.toLocaleString('he-IL')} קק"ל`, calLeft < 0 ? '#f87171' : '#fff');
     const stepsTile = tile('🚶', 'צעדים', steps.toLocaleString('he-IL'), steps >= 10000 ? '🎯 יעד הושג!' : 'יעד: 10,000', steps >= 10000 ? '#4ade80' : '#fff');
     const streakTile = tile('🔥', 'רצף אימונים', streak > 0 ? `${streak} ימים` : 'אין רצף', streak >= 3 ? 'אלוף! שמור על זה' : 'התחל היום', streak >= 3 ? '#FFD700' : '#fff');
@@ -4179,7 +4537,7 @@
     if (!doneToday && hasPlan) {
       cta.innerHTML = `<button onclick="document.getElementById('training-wrap')?.scrollIntoView({behavior:'smooth',block:'start'})" style="width:100%;padding:12px;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;border:none;border-radius:12px;font-family:'Heebo';font-weight:800;font-size:0.95rem;cursor:pointer;box-shadow:0 4px 16px rgba(var(--orange-rgb,255,107,0),0.3);">▶ לאימון של היום</button>`;
     } else if (calLeft !== null && calLeft > 0) {
-      cta.innerHTML = `<button onclick="switchTab('nutrition')" style="width:100%;padding:11px;background:rgba(255,255,255,0.06);color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:12px;font-family:'Heebo';font-weight:700;font-size:0.9rem;cursor:pointer;">🍽️ מה עוד לאכול היום?</button>`;
+      cta.innerHTML = `<button onclick="navTo('nutrition')" style="width:100%;padding:11px;background:rgba(255,255,255,0.06);color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:12px;font-family:'Heebo';font-weight:700;font-size:0.9rem;cursor:pointer;">🍽️ מה עוד לאכול היום?</button>`;
     } else { cta.innerHTML = ''; }
     card.style.display = 'block';
   }
@@ -4374,8 +4732,9 @@
             <button class="btn-demo" onclick="openDemoSession(${ei})">הדגמה ▶</button>
             <button class="btn-swap" onclick="openSwapModal(${ei})">🔄 החלפה</button>
             ${exNoteBtn(ex.name, ei)}
-            <button class="btn-swap" id="setvid-btn-${ei}" onclick="document.getElementById('setvid-inp-${ei}').click()" title="צלם סט לבדיקת המאמן (עד סרטון אחד לתרגיל)" style="${setVideos[ei] ? 'border-color:#4ade80;color:#4ade80;' : ''}">${setVideos[ei] ? '🎥 ✓' : '🎥 תיעוד'}</button>
+            <button class="btn-swap" id="setvid-btn-${ei}" onclick="window.FilmGuide ? FilmGuide.onRecordTap(${ei}) : document.getElementById('setvid-inp-${ei}').click()" title="צלם סט לבדיקת המאמן (עד סרטון אחד לתרגיל)" style="${setVideos[ei] ? 'border-color:#4ade80;color:#4ade80;' : ''}">${setVideos[ei] ? '🎥 ✓' : '🎥 תיעוד'}</button>
             <input type="file" id="setvid-inp-${ei}" accept="video/*" capture="environment" style="display:none;" onchange="attachSetVideo(${ei}, this.files[0]); this.value='';">
+            ${window.FilmGuide ? FilmGuide.linkHtml(ei) : ''}
           </div>
         </div>
         ${exTargetBanner(ex.name)}
@@ -4742,6 +5101,8 @@
     if (document.visibilityState === 'hidden') flushWorkout();
     if (document.visibilityState === 'visible') refreshChatMessages();
     if (document.visibilityState === 'visible' && _cardio) renderCardio();
+    /* נפתח בבוקר וחזרו אליו בערב: הברכה בכותרת לפי השעה עכשיו */
+    if (document.visibilityState === 'visible' && _nav === 'home' && document.body.classList.contains('fj-app')) renderScreenTitle();
     /* חזרה לאפליקציה ביום חדש — מה שעל המסך שייך לאתמול (ראו rolloverDay).
        גם ההרגלים: לחיצה עליהם הייתה שומרת את הסימונים של אתמול להיום. */
     if (document.visibilityState === 'visible' && clientData && rolloverDay()) {
@@ -4755,6 +5116,31 @@
       updateRestBanner();
     }
   });
+
+  /* ⌨️ מקלדת פתוחה: הסרגל הצף ופס האימון הפעיל יורדים (body.kb-open), וחוזרים
+     כשהיא נסגרת. מתג, תיבת סימון וסרגל גרירה לא פותחים מקלדת */
+  const KB_SEL = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]), textarea, [contenteditable="true"]';
+  document.addEventListener('focusin',  e => { if (e.target.closest && e.target.closest(KB_SEL)) document.body.classList.add('kb-open'); });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.closest?.(KB_SEL)) document.body.classList.remove('kb-open'); }, 120));
+  /* אנדרואיד: "חזרה" סוגר את המקלדת והפוקוס נשאר בשדה, ונגיעה באותו שדה פותחת
+     אותה שוב בלי focusin. לכן גובה המסך הגלוי מחליט בשני הכיוונים. משווים לגובה
+     הגדול ביותר שנראה ברוחב הנוכחי ולא ל-innerHeight: באפליקציה (adjustResize)
+     innerHeight מתכווץ יחד עם המקלדת. מסירים רק כשהגובה חוזר וגדל, כדי שהסרגל
+     לא יהבהב בפריימים הראשונים של מקלדת שנפתחת. רוחב חדש (סיבוב) מתחיל מדידה
+     מחדש בלי לשנות את המצב */
+  (function watchKeyboardViewport() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let baseW = innerWidth, baseH = vv.height, lastH = vv.height;
+    vv.addEventListener('resize', () => {
+      const h = vv.height, grew = h > lastH;
+      lastH = h;
+      if (innerWidth !== baseW) { baseW = innerWidth; baseH = h; return; }
+      baseH = Math.max(baseH, h);
+      if (grew && h >= baseH - 80) document.body.classList.remove('kb-open');
+      else if (h < baseH - 120 && document.activeElement?.closest?.(KB_SEL)) document.body.classList.add('kb-open');
+    });
+  })();
 
   function updateRestBanner() {
     const s = workoutSession.restRemaining;
@@ -4816,6 +5202,7 @@
       hideSession();
       workoutSession = null;
       renderResumeBanner();
+      renderLauncher();   // "אימון פעיל" בכרטיס של הבית
     }
   }
   // סיום/ביטול מוחלט — מנקה את המצב השמור
@@ -4824,6 +5211,7 @@
     hideSession();
     workoutSession = null;
     removeResumeBanner();
+    renderLauncher();   // הכרטיס של הבית כבר לא "אימון פעיל"
   }
   function cancelActiveWorkout() {
     if (!confirm('לבטל את האימון הפעיל? כל מה שמילאת יימחק.')) return;
@@ -4848,7 +5236,7 @@
     const filled = saved.exercises.reduce((a, ex) => a + (ex.sets || []).filter(s => s.completed || s.weight || s.reps).length, 0);
     const b = document.createElement('div');
     b.id = 'resume-workout-banner';
-    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(78px + var(--sab,0px));z-index:2500;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.96),rgba(255,140,0,0.96));border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,0.4);display:flex;align-items:center;gap:10px;font-family:\'Heebo\',sans-serif;';
+    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:var(--fjbar-clear);z-index:2500;background:linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.96),rgba(255,140,0,0.96));border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,0.4);display:flex;align-items:center;gap:10px;font-family:\'Heebo\',sans-serif;';
     b.innerHTML = `
       <div style="flex:1;color:#fff;">
         <div style="font-weight:900;font-size:0.92rem;">⏸ אימון פעיל: ${esc(saved.dayName || '')}</div>
@@ -5052,7 +5440,7 @@
     if (!t) {
       t = document.createElement('div');
       t.id = 'dash-toast';
-      t.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9999;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;font-family:Heebo,sans-serif;font-size:0.95rem;font-weight:700;padding:14px 20px;border-radius:10px;box-shadow:0 4px 24px rgba(var(--orange-rgb,255,107,0),0.4);opacity:0;transition:opacity 0.3s;pointer-events:none;max-width:320px;';
+      t.style.cssText = 'position:fixed;bottom:var(--fjbar-clear);right:24px;z-index:9999;background:linear-gradient(135deg,var(--orange),#FF8C00);color:#fff;font-family:Heebo,sans-serif;font-size:0.95rem;font-weight:700;padding:14px 20px;border-radius:10px;box-shadow:0 4px 24px rgba(var(--orange-rgb,255,107,0),0.4);opacity:0;transition:opacity 0.3s;pointer-events:none;max-width:320px;';
       document.body.appendChild(t);
     }
     t.textContent = msg;
@@ -5062,18 +5450,21 @@
   }
 
   /* ── TAB NAVIGATION ── */
+  const NUTRITION_LOCKED_MSG = '🔒 התוכן נעול — חדש את הליווי כדי לגשת לתזונה';
+  /* ליווי שהסתיים: lockExpiredContent נועל את "תזונה" בסרגל */
+  function nutritionLocked() {
+    return !!document.getElementById('tab-btn-nutrition')?.classList.contains('locked');
+  }
+
   function switchTab(name) {
-    const btn = document.querySelector('.tab-btn[data-tab="' + name + '"]');
-    if (btn && btn.classList.contains('locked')) {
-      showDashToast('🔒 התוכן נעול — חדש את הליווי כדי לגשת לתזונה');
+    if (name === 'nutrition' && nutritionLocked()) {
+      showDashToast(NUTRITION_LOCKED_MSG);
       return;
     }
     if (typeof clearWorkoutScope === 'function') clearWorkoutScope();
     const _cl = document.getElementById('cycle-lock'); if (_cl) _cl.style.display = 'none';
     document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.getElementById('tab-' + name)?.classList.add('active');
-    btn?.classList.add('active');
     window.scrollTo({ top: 0, behavior: 'instant' });
     if (name === 'records') openRecords();
     if (name === 'nutrition') openNutrition();
@@ -5083,36 +5474,231 @@
     }
   }
 
-  /* ── 🏠 HOME LAUNCHER (עיצוב 7) — נחיתה נקייה, ניווט לתצוגות הקיימות ── */
-  function goDetail(tab, scrollId) {
+  /* ── 🧭 הסרגל הצף: מצב אחד ושלושה מסכים ──
+     _nav היא הלשונית בסרגל, _navSub מסך המשנה או המקטע של "התקדמות",
+     ו-_navBack הלשונית שאליה "חזרה" מחזיר. ההחלטות עצמן ב-app-nav.js.
+     כל פונקציית go* מסתיימת ב-setNav, שמסמן את הכפתור ומציג מסך אחד. */
+  let _nav = 'home', _navSub = null, _navBack = null;
+  /* המקטע האחרון של "התקדמות" שנפתח בסשן. לחיצה על "התקדמות" חוזרת אליו */
+  let _progSeg = 'measurements';
+  const NAV_SCREENS = { home: 'home-launcher', detail: 'detail-view', profile: 'profile-screen' };
+  const DV_HEADS = ['dv-none', 'dv-root', 'dv-coaching', 'dv-pay'];
+  /* שמות מסכי המשנה, לקוראי מסך בלבד. בלי מאמן "קהילה" היא רק ההרגלים, כמו השורה בפרופיל */
+  const SUB_TITLES = { plan: 'תוכנית האימונים', community: 'קהילה והרגלים', checkin: "צ'ק-אין שבועי", cycle: 'הסייקל שלי',
+    blood: 'בדיקות דם', pay: 'תשלומים', coaching: 'הליווי שלי' };
+
+  function setNav(tab, sub) {
+    const s = AppNav.step({ nav: _nav, sub: _navSub, back: _navBack }, tab, sub);
+    _nav = s.nav; _navSub = s.sub; _navBack = s.back;
+    const v = AppNav.view(s);
+    document.querySelectorAll('#tabbar .tab-btn').forEach(b => {
+      const on = b.dataset.nav === _nav;
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    Object.keys(NAV_SCREENS).forEach(k => {
+      const el = document.getElementById(NAV_SCREENS[k]);
+      if (el) el.style.display = k === v.screen ? 'block' : 'none';
+    });
+    /* כרטיסי הראש של detail-view: class אחד בדיוק */
+    const head = document.getElementById('dv-head');
+    if (head) { head.classList.remove(...DV_HEADS); head.classList.add('dv-' + v.head); }
+    const seg = document.getElementById('progress-seg');
+    if (seg) {
+      seg.style.display = v.seg ? '' : 'none';
+      seg.querySelectorAll('[data-seg]').forEach(b => {
+        const on = v.seg && b.dataset.seg === v.segOn;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    if (v.seg) _progSeg = v.segOn;
+    const back = document.getElementById('sub-back'); if (back) back.style.display = v.back ? '' : 'none';
+    /* שם מסך המשנה לקוראי מסך בלבד (#sub-title, aria-describedby של "חזרה"). הכותרת הגלויה נשארת שם הלשונית */
+    const subTitle = document.getElementById('sub-title');
+    if (subTitle) subTitle.textContent = !v.back ? ''
+      : _navSub === 'community' && !clientData?.coach_email ? 'הרגלים' : (SUB_TITLES[_navSub] || '');
+    if (v.wkRoot) scopeWorkoutsExcept(AppNav.MOVED_OUT);
+    /* באנר "מאגר תרגילים" (ישיר תחת #tab-workouts, לא מקטע) רק בשורש האימונים ובתוכנית */
+    document.getElementById('tab-workouts')?.classList.toggle('wk-sub', !!_navSub && _navSub !== 'plan');
+    renderScreenTitle();
+  }
+
+  /* כותרת המסך בסרגל העליון. בבית: הברכה והשם הפרטי. אחרת: שם הלשונית כפי שהוא כתוב בסרגל,
+     גם במסך משנה. textContent בלבד, כי השם הוא מה שהמתאמן הקליד. נקראת מ-setNav, ובבית גם
+     מ-renderLauncher ובחזרה לאפליקציה, כדי שהברכה תתאים לשעה */
+  function renderScreenTitle() {
+    const title = document.getElementById('screen-title');
+    if (!title) return;
+    const home = _nav === 'home', g = home ? homeGreeting() : null;
+    const lbl = document.querySelector(`#tabbar .tab-btn[data-nav="${_nav}"] span`);
+    title.classList.toggle('is-home', home);
+    title.querySelector('.nav-title-hi').textContent = home && g.name ? g.greet + ',' : '';
+    title.querySelector('.nav-title-main').textContent = home ? (g.name || g.greet) : (lbl ? lbl.textContent : '');
+  }
+
+  /* לחיצה על הסרגל. על הלשונית הפעילה, כשלא נמצאים במסך משנה: רק גלילה
+     לראש. מקטע של "התקדמות" אינו מסך משנה (AppNav.SEGS) */
+  function navTo(tab) {
+    if (tab === _nav && (!_navSub || AppNav.SEGS.includes(_navSub))) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (tab === 'home') goHomeScreen();
+    else if (tab === 'workouts') goWorkoutsMain();
+    else if (tab === 'nutrition') goDetail('nutrition');
+    else if (tab === 'progress') { if (_progSeg === 'photos') goPhotos(); else goDetail(_progSeg); }
+    else if (tab === 'profile') goProfile();
+  }
+
+  /* כפתור "חזרה" במסך משנה: למסך שממנו נכנסו */
+  function navBack() {
+    navTo(_navBack || 'profile');
+  }
+
+  function goWorkoutsMain() {
+    goDetail('workouts');
+  }
+
+  function goProfile() {
     const hl = document.getElementById('home-launcher'); if (hl) hl.style.display = 'none';
+    const dv = document.getElementById('detail-view'); if (dv) dv.style.display = 'none';
+    const ps = document.getElementById('profile-screen'); if (ps) ps.style.display = 'block';
+    renderProfile();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('profile');
+  }
+
+  /* ── 👤 הפרופיל: מה שמשתנה בו ──
+     השורות קבועות ב-#profile-screen. כאן: הראש, כרטיס הליווי, התגים, ומה מוסתר.
+     נקרא מ-goProfile, ומ-syncProfileDot כשהפרופיל הוא המסך שמוצג. לא מחליף מסך */
+  const fjpText = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
+  const fjpShow = (id, on) => { const e = document.getElementById(id); if (e) e.hidden = !on; };
+
+  function renderProfile() {
+    const c = clientData || {};
+    const name = String(c.name || '').trim();
+    /* ראשי תיבות: האות הראשונה בשתי המילים הראשונות */
+    const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => Array.from(w)[0]).join('');
+    const av = document.getElementById('prof-initials'); if (av) av.innerHTML = esc(ini);
+    const nm = document.getElementById('prof-name'); if (nm) nm.innerHTML = esc(name);
+    renderProfileCard();
+    /* צ'ק-אין: לעצמאי אין מאמן, ולכן אין שורה. התג באותו תנאי של התזכורת בבית */
+    fjpShow('prof-row-checkin', !isFreelancer());
+    const due = checkinIsDue();
+    fjpShow('prof-checkin-tag', due);
+    document.getElementById('prof-checkin-ic')?.classList.toggle('b', due);
+    /* בלי מאמן אין פיד (renderCommunity), רק ההרגלים */
+    const coached = !!c.coach_email;
+    fjpText('prof-com-t', coached ? 'קהילה והרגלים' : 'הרגלים');
+    fjpText('prof-com-s', !coached ? 'ההרגלים היומיים'
+      : _coachReferralEnabled ? 'הפיד, ההרגלים היומיים וחבר מביא חבר' : 'הפיד וההרגלים היומיים');
+    /* בדיקות דם: עד שהטבלה קיימת במסד השורה מוסתרת, ואחר כך מופיעה לבד */
+    fjpShow('prof-row-blood', !_blood.missing);
+    const req = openBloodRequests()[0];
+    fjpText('prof-blood-s', req ? 'המאמן ביקש תוצאות' : 'העלאת תוצאות ורשימת הבדיקות');
+    const when = req && req.due_date && window.BloodTests ? BloodTests.dateTxt(req.due_date) : '';
+    fjpText('prof-blood-tag', when ? 'עד ' + when : '');
+    fjpShow('prof-blood-tag', !!when);
+    /* תשלומים: רק כשיש רישומים במצב הכספי (renderDebtCardClient) */
+    fjpShow('prof-row-pay', (clientDebtTxnsLocal || []).length > 0);
+    /* התראות: רק בדפדפן שיש בו התראות. onNotifToggle מפעיל את OneSignal של הדפדפן,
+       ובאפליקציה ההרשמה להתראות נעשית במכשיר (initOneSignal), ולכן אין שם שורה */
+    fjpShow('prof-row-notif', 'Notification' in window);
+  }
+
+  /* "42 ימים נותרו": המספר גדול והמילים לידו. ביחיד, "יום אחד נותר", בלי מספר (fjhCount) */
+  function fjpDays(n, tail) {
+    const words = fjhCount(n, 'יום אחד נותר', 'ימים נותרו').replace(/^\d+ /, '') + (tail || '');
+    return `<div class="fjp-days">${n === 1 ? '' : `<span class="fjp-num${n <= 7 ? ' warn' : ''}">${n}</span> `}` +
+      `<span class="fjp-unit${n === 1 ? ' one' : ''}">${words}</span></div>`;
+  }
+
+  /* כרטיס "הליווי שלי": ימים, פס ותאריכים כמו בכרטיס הטיימר, ובהקפאה המצב של #hl-renew במקום הימים.
+     עצמאי: "המנוי שלי" עם ימים וטוקנים, בלי כפתור (הרכישה בכרטיס שבבית) */
+  function renderProfileCard() {
+    const el = document.getElementById('prof-coaching');
+    if (!el) return;
+    const c = clientData;
+    if (!c) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    if (isFreelancer()) {
+      const n = flDaysLeft(), bal = +c.tokens_balance || 0;
+      el.innerHTML = `<div class="fjh-lbl">המנוי שלי</div>` + (n >= 0
+        ? fjpDays(n, ' · ' + fjhCount(bal, 'טוקן אחד', 'טוקנים'))
+        : `<div class="fjp-days"><span class="fjp-unit">🔒 הגישה הסתיימה · ${fjhCount(bal, 'טוקן אחד', 'טוקנים שמורים')}</span></div>`);
+      return;
+    }
+    const days = c.coaching_end ? coachingDaysLeft(c.coaching_end) : null;
+    const frozen = !!(c.frozen_until && c.frozen_until >= todayStr());
+    const start = new Date(String(c.coaching_start) + 'T12:00:00'), end = new Date(String(c.coaching_end) + 'T12:00:00');
+    const hasDates = !isNaN(start) && !isNaN(end);
+    let body = '';
+    if (_coachSubFrozen) {
+      body = `<div class="fjp-state">❄️ הליווי מוקפא עד להודעה חדשה<b>${esc(_coachSubReason)}</b>ההקפאה תוסר אוטומטית כשהמאמן יחדש</div>`;
+    } else if (frozen) {
+      body = `<div class="fjp-state">❄️ הליווי שלך מוקפא<b>עד ${new Date(c.frozen_until + 'T12:00:00').toLocaleDateString('he-IL')}</b></div>`;
+    } else if (days !== null) {
+      body = days > 0 ? fjpDays(days)
+        : `<div class="fjp-days"><span class="fjp-unit one">${days === 0 ? 'היום האחרון של הליווי' : 'הליווי הסתיים'}</span></div>`;
+      /* אותו יחס כמו הטבעת בכרטיס הטיימר: הימים שנותרו מתוך כל הליווי */
+      if (hasDates) {
+        const total = Math.max(1, Math.round((end - start) / 86400000));
+        body += `<div class="fjh-bar"><i style="width:${Math.min(100, Math.max(0, Math.max(0, days) / total * 100))}%"></i></div>`;
+      }
+    }
+    el.innerHTML = `<div class="fjp-top"><div class="fjh-lbl">הליווי שלי · ${esc(c.plan_type || 'ליווי אישי')}</div>` +
+      `<button type="button" class="fjp-sbtn" onclick="renewFromHome()">חידוש ליווי</button></div>` + body +
+      (hasDates ? `<div class="fjp-dates"><span>${fmt(start)}</span><span>${fmt(end)}</span></div>` : '');
+  }
+
+  /* 🔴 הנקודה על "פרופיל": צ'ק-אין שמחכה, בקשת בדיקות דם פתוחה או חוב (AppNav.profileDot).
+     נקרא בסוף renderLauncher, renderCheckinDue, loadBloodTests ו-renderDebtCardClient,
+     וגם לפני שהנתונים נטענו (אז הנקודה כבויה). כשהפרופיל מוצג, הוא מצויר מחדש */
+  function syncProfileDot() {
+    const on = AppNav.profileDot({ checkinDue: checkinIsDue(), bloodOpen: openBloodRequests().length > 0, debt: clientDebtBalance });
+    const dot = document.getElementById('nav-dot-profile'); if (dot) dot.style.display = on ? 'block' : 'none';
+    if (_nav === 'profile' && !_navSub) renderProfile();
+  }
+
+  /* ── 🏠 HOME LAUNCHER (עיצוב 7) — נחיתה נקייה, ניווט לתצוגות הקיימות ──
+     noNav: הכל חוץ מ-setNav בסוף, בשביל מסך משנה שקורא ל-setNav בעצמו,
+     כדי שהמסך שממנו הגיעו ייקלט כ"חזרה" לפני שהוא נדרס */
+  function goDetail(tab, scrollId, noNav) {
+    /* נעילה לפני כל שינוי במסך: אחרת נשארים ב-detail-view בלי לשונית */
+    if (tab === 'nutrition' && nutritionLocked()) { showDashToast(NUTRITION_LOCKED_MSG); return; }
+    const hl = document.getElementById('home-launcher'); if (hl) hl.style.display = 'none';
+    const ps = document.getElementById('profile-screen'); if (ps) ps.style.display = 'none';
     const dv = document.getElementById('detail-view'); if (dv) dv.style.display = 'block';
     const tb = document.getElementById('tabbar'); if (tb) tb.style.display = 'flex';
     clearWorkoutScope();
     if (tab) switchTab(tab);
     window.scrollTo({ top: 0, behavior: 'instant' });
     if (scrollId) setTimeout(() => document.getElementById(scrollId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 140);
+    if (!noNav) setNav(AppNav.NAV_OF[tab] || _nav, AppNav.NAV_OF[tab] === 'progress' ? tab : null);
   }
 
   /* ── Scoped views: a home shortcut opens the workouts tab showing ONLY its own
         sections, instead of the full scrolling page. clearWorkoutScope() restores
         everything (used whenever a normal tab is opened). ── */
-  const WORKOUT_SECTIONS = ['deload-banner','week-summary-card','today-card','health-decl-banner',
+  const WORKOUT_SECTIONS = ['deload-banner','week-summary-card','today-card',
     'steps-card','cardio-card','studio-section','habits-card','community-card','referral-card','injury-ai-section',
     'progress-photos-section','cycle-section','cycle-history-section','blood-section','checkin-section','renewal-section','plan-training-section'];
   let _workoutScope = null;
 
   function clearWorkoutScope() {
+    /* גם בלי תצוגה ממוקדת: ההסתרה של scopeWorkoutsExcept היא class, לא _workoutScope */
+    WORKOUT_SECTIONS.forEach(id => document.getElementById(id)?.classList.remove('fj-out'));
     if (!_workoutScope) return;
     _workoutScope = null;
     WORKOUT_SECTIONS.forEach(id => {
       const el = document.getElementById(id);
       if (el && el.dataset.prevDisplay !== undefined) { el.style.display = el.dataset.prevDisplay; delete el.dataset.prevDisplay; }
     });
-    const dc = document.getElementById('debt-card-client');
-    if (dc && dc.dataset.prevDisplay !== undefined) { dc.style.display = dc.dataset.prevDisplay; delete dc.dataset.prevDisplay; }
   }
 
+  /* מה שלא ב-keepIds מקבל גם fj-out (כמו בשורש, scopeWorkoutsExcept): renderer שמסתיים מאוחר
+     וכותב display (צ'ק-אין, קהילה...) לא מחזיר אותו למסך משנה. clearWorkoutScope מסיר */
   function scopeWorkouts(keepIds) {
     clearWorkoutScope();
     _workoutScope = keepIds;
@@ -5120,34 +5706,58 @@
       const el = document.getElementById(id);
       if (!el) return;
       if (el.dataset.prevDisplay === undefined) el.dataset.prevDisplay = el.style.display || '';
-      if (!keepIds.includes(id)) el.style.display = 'none';
+      if (!keepIds.includes(id)) { el.style.display = 'none'; el.classList.add('fj-out'); }
       else if (el.style.display === 'none' && el.dataset.prevDisplay === 'none') el.style.display = '';
     });
   }
 
-  // 🏋️ תוכנית שלי — the plan, the renewal countdown and the money status only
+  /* השורש של לשונית האימונים: בלי המקטעים שעברו (AppNav.MOVED_OUT). class ולא
+     style.display: renderer שכותב display (הרגלים, קהילה, צ'ק-אין, סייקל...) לא
+     מחזיר מקטע מוסתר, ומקטע שמוסתר מסיבה אחרת (פציעות, סטודיו) לא נחשף */
+  function scopeWorkoutsExcept(hideIds) {
+    clearWorkoutScope();
+    hideIds.forEach(id => document.getElementById(id)?.classList.add('fj-out'));
+  }
+
+  // 🏋️ תוכנית שלי — the plan and the renewal countdown. The money card is not touched here:
+  // the dv-* classes of setNav own it (a snapshot taken before loadDebtCard hid it for the session)
   function goTrainingPlan() {
-    goDetail('workouts');
+    goDetail('workouts', null, true);
     scopeWorkouts(['plan-training-section','renewal-section']);
-    const dc = document.getElementById('debt-card-client');
-    if (dc) { if (dc.dataset.prevDisplay === undefined) dc.dataset.prevDisplay = dc.style.display || ''; }
     window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('workouts', 'plan');
   }
 
   // 🌐 קהילה — community, referrals and habits, up to the weekly check-in (no cycle)
   function goCommunity() {
-    goDetail('workouts');
+    goDetail('workouts', null, true);
     scopeWorkouts(['habits-card','community-card','referral-card','checkin-section']);
     window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('profile', 'community');
   }
 
   // 🔄 הסייקל שלי — cycle only; locked for natural athletes
   function goCycle() {
-    goDetail('workouts');
+    goDetail('workouts', null, true);
     scopeWorkouts(['cycle-section', 'cycle-history-section']);
     renderCycleLock();
     renderCycleHistory();   // הסינון מציג כל מקטע שנשמר — גם ריק; כאן מוחלט אם יש מה להראות
     window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('profile', 'cycle');
+  }
+
+  // 💳 תשלומים — כרטיס המצב הכספי בראש (dv-pay), בלי מקטעי האימונים
+  function goPayments() {
+    goDetail('workouts', null, true);
+    scopeWorkouts([]);
+    setNav('profile', 'pay');
+  }
+
+  // 📸 תמונות — המקטע הרביעי של "התקדמות"
+  function goPhotos() {
+    goDetail('workouts', null, true);
+    scopeWorkouts(['progress-photos-section']);
+    setNav('progress', 'photos');
   }
 
   /* ══ 🩸 בדיקות דם ══
@@ -5182,20 +5792,19 @@
       res = await sb.from('blood_tests').select('*').eq('client_email', currentEmail).order('created_at', { ascending: false });
     } catch (e) { res = { error: e }; }
     _blood = { rows: res.data || [], loaded: true, missing: !!res.error };
-    /* עד שהטבלה קיימת במסד הלשונית מוסתרת, ואחר כך מופיעה לבד */
-    const tb = document.getElementById('tab-btn-blood');
-    if (tb) tb.style.display = _blood.missing ? 'none' : '';
     renderBloodSection();
     renderHomeBlood();
+    syncProfileDot();   // הנקודה, והשורה בפרופיל (מוסתרת כשהטבלה עוד לא קיימת: renderProfile)
   }
 
   function goBlood() {
-    goDetail('workouts');
+    goDetail('workouts', null, true);
     scopeWorkouts(['blood-section']);
     renderBloodSection();
     if (!_blood.loaded) loadBloodTests();
     else if (!_bloodPanel) loadBloodPanel();   // הטעינה הקודמת של הרשימה נכשלה
     window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('profile', 'blood');
   }
 
   /* בקשה שעוד מחכה לקבצים — הכי קרובה בתאריך קודם */
@@ -5369,10 +5978,11 @@
   }
   function goHomeScreen() {
     const dv = document.getElementById('detail-view'); if (dv) dv.style.display = 'none';
-    const tb = document.getElementById('tabbar'); if (tb) tb.style.display = 'none';
+    const ps = document.getElementById('profile-screen'); if (ps) ps.style.display = 'none';
     const hl = document.getElementById('home-launcher'); if (hl) hl.style.display = 'block';
     renderLauncher();
     window.scrollTo({ top: 0, behavior: 'instant' });
+    setNav('home');
   }
   /* ══ 📖 מדריך למתאמן ══
      מסודר לפי מה שהמתאמן עושה ולא לפי מבנה המסכים: הוא מחפש
@@ -5480,73 +6090,151 @@
     });
   }
 
+  /* ── 🏠 הבית ──
+     renderLauncher מצייר את הבית מהנתונים שכבר בדף, בלי שליפות (חוץ מ-todayCalLeft,
+     פעם ביום). הוא נקרא מכ-10 מקומות (טעינה, חוב, הקפאה, מעבר יום, סיום אימון...),
+     גם כשמוצג מסך אחר: הוא לעולם לא מחליף מסך ולא מציג את הבית */
+  const FJH_PLAY = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.500v15a1 1 0 0 0 1.500.86l12.500-7.500a1 1 0 0 0 0-1.720L8.500 3.640A1 1 0 0 0 7 4.500z"/></svg>';
+  /* האימון הבא והרצף מחכים לתוכנית ולרישומים: לפני כן "עוד אין תוכנית" היה מהבהב
+     (הבדיקה של הקפאת המאמן מציירת את הבית לפני שהם נטענו) */
+  let _homeReady = false;
+  const fjhPut = (root, k, v) => { const e = root && root.querySelector('[data-' + k + ']'); if (e) e.textContent = v; };
+  /* צורת יחיד: "יום אחד" ולא "1 ימים". מ-2 ומעלה: המספר והרבים */
+  const fjhCount = (n, one, many) => n === 1 ? one : `${n} ${many}`;
+
   function renderLauncher() {
     // steps
     const steps = (typeof _stepsToday !== 'undefined' ? _stepsToday : 0) + (typeof _pedoCount !== 'undefined' ? _pedoCount : 0);
     const sf = document.getElementById('hl-steps-fill'); if (sf) sf.style.width = Math.min(100, steps / 10000 * 100) + '%';
     const sn = document.getElementById('hl-steps-num'); if (sn) sn.textContent = steps.toLocaleString('he-IL');
-    // renew / countdown card — swaps to a frozen state when the subscription is paused
-    const renew = document.getElementById('hl-renew');
-    if (!renew) return;
-    // ❄️ coach's subscription ended → frozen until further notice, and the
-    // trainee cannot lift it himself (see checkCoachSubscription)
-    if (_coachSubFrozen) {
-      renew.style.background   = 'linear-gradient(135deg,rgba(56,189,248,0.16),rgba(56,189,248,0.05))';
-      renew.style.borderColor  = 'rgba(56,189,248,0.5)';
-      renew.style.boxShadow    = '0 4px 18px rgba(0,0,0,0.3)';
-      renew.innerHTML =
-        `<div><div style="font-size:0.72rem;color:#7dd3fc;">❄️ הליווי מוקפא עד להודעה חדשה</div>` +
-        `<div style="margin-top:2px;font-size:0.9rem;font-weight:800;color:#bae6fd;">${esc(_coachSubReason)}</div>` +
-        `<div style="margin-top:3px;font-size:0.68rem;color:#7dd3fc;opacity:0.85;">ההקפאה תוסר אוטומטית כשהמאמן יחדש</div></div>` +
-        `<div style="font-size:1.6rem;">❄️</div>`;
-      return;
+    renderHomeNext();
+    // 🍽️ נותרו היום. הציור הקודם נשאר עד שהתשובה מגיעה (מהזיכרון: באותו רגע)
+    todayCalLeft().then(drawHomeKcal);
+    // 🔥 רצף אימונים
+    const streakEl = document.getElementById('hl-streak');
+    if (streakEl && _homeReady) {
+      const n = workoutStreak();
+      fjhPut(streakEl, 'v', n > 0 ? fjhCount(n, 'יום אחד', 'ימים') : 'אין רצף');
+      fjhPut(streakEl, 's', n > 0 ? 'ממשיכים גם מחר' : '');
     }
-    const frozen = clientData?.frozen_until && clientData.frozen_until >= todayStr();
-    if (frozen) {
-      const untilTxt = new Date(clientData.frozen_until + 'T12:00:00').toLocaleDateString('he-IL');
-      renew.style.background   = 'linear-gradient(135deg,rgba(56,189,248,0.16),rgba(56,189,248,0.05))';
-      renew.style.borderColor  = 'rgba(56,189,248,0.5)';
-      renew.style.boxShadow    = '0 4px 18px rgba(0,0,0,0.3)';
-      renew.innerHTML =
-        `<div><div style="font-size:0.72rem;color:#7dd3fc;">❄️ הליווי שלך מוקפא</div>` +
-        `<div style="margin-top:2px;font-size:0.95rem;font-weight:900;color:#bae6fd;">עד ${untilTxt}</div></div>` +
-        `<button onclick="clientUnfreeze()" style="background:linear-gradient(135deg,#38bdf8,#0ea5e9);color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(56,189,248,0.45);white-space:nowrap;">☀️ הפשר ליווי</button>`;
-    } else {
-      const days = clientData?.coaching_end ? Math.max(0, coachingDaysLeft(clientData.coaching_end)) : null;
-      renew.style.background  = 'linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.16),rgba(255,215,0,0.06))';
-      renew.style.borderColor = 'rgba(255,140,0,0.5)';
-      renew.style.boxShadow   = '0 4px 18px rgba(0,0,0,0.3)';
-      renew.innerHTML =
-        `<div><div style="font-size:0.72rem;color:var(--muted);">⏳ נותרו לסיום הליווי</div>` +
-        `<div style="margin-top:2px;"><span style="font-size:1.5rem;font-weight:900;color:${days !== null && days <= 7 ? '#f87171' : 'var(--orange)'};">${days !== null ? days : '—'}</span> <span style="color:var(--orange);font-weight:800;">ימים</span></div></div>` +
-        `<button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(var(--orange-rgb,255,107,0),0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>`;
+    // 🌐 קהילה. לעצמאי אין פיד (renderCommunity), רק ההרגלים
+    const comEl = document.getElementById('hl-community');
+    if (comEl) {
+      const fl = isFreelancer();
+      fjhPut(comEl, 't', fl ? 'הרגלים' : 'קהילה');
+      fjhPut(comEl, 'v', fl ? 'ההרגלים שלי' : 'הפיד שלנו');
+      fjhPut(comEl, 's', fl ? 'מעקב יומי' : "פוסטים, הרגלים וצ'ק-אין");
+    }
+    // renew / countdown — a thin line at the bottom most of the time; the full card (with its frozen states)
+    // at the top in the last 14 days and while frozen (AppNav.renewMode)
+    const renew = document.getElementById('hl-renew');
+    if (renew) {
+      const frozen = !!(clientData?.frozen_until && clientData.frozen_until >= todayStr());
+      const left = clientData?.coaching_end ? coachingDaysLeft(clientData.coaching_end) : null;
+      const days = left === null ? null : Math.max(0, left);
+      const mode = AppNav.renewMode({ days, frozen, coachFrozen: _coachSubFrozen, freelancer: isFreelancer() });
+      const host = document.getElementById(mode === 'card' ? 'hl-renew-top' : 'hl-renew-bottom');
+      if (host && renew.parentNode !== host) host.appendChild(renew);
+      if (mode === 'hidden') {
+        renew.style.display = 'none';
+      } else if (mode === 'line') {
+        renew.className = 'fjh-line';
+        renew.style.cssText = '';
+        renew.innerHTML = `<span>נותרו לסיום הליווי: ${fjhCount(days, 'יום אחד', 'ימים')}</span><button type="button" onclick="renewFromHome()">חידוש</button>`;
+      } else {
+        renew.className = '';
+        renew.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid;border-radius:16px;padding:14px 16px;';
+        // ❄️ coach's subscription ended → frozen until further notice, and the
+        // trainee cannot lift it himself (see checkCoachSubscription)
+        if (_coachSubFrozen) {
+          renew.style.background   = 'linear-gradient(135deg,rgba(56,189,248,0.16),rgba(56,189,248,0.05))';
+          renew.style.borderColor  = 'rgba(56,189,248,0.5)';
+          renew.style.boxShadow    = '0 4px 18px rgba(0,0,0,0.3)';
+          renew.innerHTML =
+            `<div><div style="font-size:0.72rem;color:#7dd3fc;">❄️ הליווי מוקפא עד להודעה חדשה</div>` +
+            `<div style="margin-top:2px;font-size:0.9rem;font-weight:800;color:#bae6fd;">${esc(_coachSubReason)}</div>` +
+            `<div style="margin-top:3px;font-size:0.68rem;color:#7dd3fc;opacity:0.85;">ההקפאה תוסר אוטומטית כשהמאמן יחדש</div></div>` +
+            `<div style="font-size:1.6rem;">❄️</div>`;
+        } else if (frozen) {
+          const untilTxt = new Date(clientData.frozen_until + 'T12:00:00').toLocaleDateString('he-IL');
+          renew.style.background   = 'linear-gradient(135deg,rgba(56,189,248,0.16),rgba(56,189,248,0.05))';
+          renew.style.borderColor  = 'rgba(56,189,248,0.5)';
+          renew.style.boxShadow    = '0 4px 18px rgba(0,0,0,0.3)';
+          renew.innerHTML =
+            `<div><div style="font-size:0.72rem;color:#7dd3fc;">❄️ הליווי שלך מוקפא</div>` +
+            `<div style="margin-top:2px;font-size:0.95rem;font-weight:900;color:#bae6fd;">עד ${untilTxt}</div></div>` +
+            `<button onclick="clientUnfreeze()" style="background:linear-gradient(135deg,#38bdf8,#0ea5e9);color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(56,189,248,0.45);white-space:nowrap;">☀️ הפשר ליווי</button>`;
+        } else {
+          renew.style.background  = 'linear-gradient(135deg,rgba(var(--orange-rgb,255,107,0),0.16),rgba(255,215,0,0.06))';
+          renew.style.borderColor = 'rgba(255,140,0,0.5)';
+          renew.style.boxShadow   = '0 4px 18px rgba(0,0,0,0.3)';
+          renew.innerHTML =
+            `<div><div style="font-size:0.72rem;color:var(--muted);">⏳ נותרו לסיום הליווי</div>` +
+            /* היום האחרון: במילים, כמו בכרטיס "הליווי שלי" בפרופיל, ולא "0 ימים" */
+            (left === 0
+              ? `<div style="margin-top:2px;font-size:1.05rem;font-weight:900;color:#f87171;">היום האחרון של הליווי</div></div>`
+              : `<div style="margin-top:2px;"><span style="font-size:1.5rem;font-weight:900;color:${days !== null && days <= 7 ? '#f87171' : 'var(--orange)'};">${days === 1 ? 'יום אחד' : days !== null ? days : '—'}</span>${days === 1 ? '' : ' <span style="color:var(--orange);font-weight:800;">ימים</span>'}</div></div>`) +
+            `<button onclick="renewFromHome()" style="background:linear-gradient(135deg,var(--orange),var(--orange2,#FF8C00));color:#fff;border:none;border-radius:12px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.9rem;padding:12px 16px;cursor:pointer;box-shadow:0 3px 14px rgba(var(--orange-rgb,255,107,0),0.4);white-space:nowrap;">🔄 חדש ליווי ←</button>`;
+        }
+      }
     }
     // 💳 debt on the home — only when there's an open balance
     const debtEl = document.getElementById('hl-debt');
     if (debtEl) {
       if (clientDebtBalance > 0) {
         debtEl.style.display = 'block';
-        debtEl.innerHTML = `<div onclick="goDetail('workouts','debt-card-client')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;background:linear-gradient(135deg,rgba(248,113,113,0.14),rgba(248,113,113,0.04));border:1px solid rgba(248,113,113,0.4);border-radius:16px;padding:12px 16px;">
+        debtEl.innerHTML = `<div onclick="goPayments()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;background:linear-gradient(135deg,rgba(248,113,113,0.14),rgba(248,113,113,0.04));border:1px solid rgba(248,113,113,0.4);border-radius:16px;padding:12px 16px;">
           <div><div style="font-size:0.72rem;color:#fca5a5;">💳 יתרת חוב פתוחה</div><div style="font-size:1.25rem;font-weight:900;color:#f87171;margin-top:2px;">${clientDebtBalance.toLocaleString('he-IL')} ₪</div></div>
           <span style="background:rgba(248,113,113,0.2);color:#fca5a5;border-radius:10px;padding:9px 12px;font-size:0.78rem;font-weight:800;white-space:nowrap;">פרטים ותשלום ←</span></div>`;
       } else { debtEl.style.display = 'none'; debtEl.innerHTML = ''; }
     }
-    // 🔗 full-control shortcuts — every panel section, one tap away
     renderWeighStrip();
-    const extraEl = document.getElementById('hl-extra');
-    if (extraEl) {
-      const shortcuts = [
-        ['openProfile()', '👤 הפרטים שלי'],
-        ['openGuide()', '📖 איך זה עובד'],
-        ["goDetail('measurements')", '📏 מדידות'],
-        ["goDetail('history')", '📊 היסטוריה'],
-        ["goDetail('workouts','debt-card-client')", '💳 תשלומים'],
-      ];
-      if (_coachReferralEnabled) shortcuts.push(["goDetail('workouts','referral-card')", '🎁 חבר מביא חבר']);
-      extraEl.innerHTML = shortcuts.map(([fn, l]) =>
-        `<button onclick="${fn}" style="padding:12px 8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:14px;color:#ddd;font-family:'Heebo',sans-serif;font-size:0.84rem;font-weight:800;cursor:pointer;">${l}</button>`
-      ).join('');
+    syncProfileDot();
+    /* הברכה בכותרת לפי השעה עכשיו. רק אחרי טעינה מוצלחת: בממתין לאישור ובתקלת טעינה הכותרת ריקה */
+    if (_nav === 'home' && document.body.classList.contains('fj-app')) renderScreenTitle();
+  }
+
+  /* 🏋️ "האימון הבא" (AppNav.nextWorkout): היום הבא בתוכנית, אימון שמור במכשיר, אימון
+     שכבר נרשם היום, או אין תוכנית. ליווי שהסתיים: הכרטיס יורד, והחידוש בראש הבית */
+  function renderHomeNext() {
+    const el = document.getElementById('hl-next');
+    if (!el) return;
+    const ended = !isFreelancer() && !!clientData?.coaching_end && coachingDaysLeft(clientData.coaching_end) < 0;
+    if (!_homeReady || ended) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    const n = AppNav.nextWorkout(trainingPlanLocal, workoutLogs, todayStr(), getSavedWorkout());
+    let lbl = '', title = '', chips = [], btn = '';
+    if (n.state === 'none') {
+      title = 'עוד אין תוכנית';
+      btn = isFreelancer()
+        ? `<button type="button" class="fjh-btn" onclick="document.getElementById('fl-card')?.scrollIntoView({behavior:'smooth',block:'start'})">לבניית תוכנית</button>`
+        : `<button type="button" class="fjh-btn" onclick="openChat('private')">לצ'אט עם המאמן</button>`;
+    } else if (n.state === 'active') {
+      lbl = 'אימון פעיל';
+      title = esc(n.name);
+      btn = `<button type="button" class="fjh-btn" onclick="resumeWorkout()">${FJH_PLAY}${byG('המשך אימון', 'המשיכי אימון')}</button>`;
+    } else if (n.state === 'done') {
+      title = 'האימון של היום הושלם ✓';
+      btn = `<button type="button" class="fjh-btn sec" onclick="goTrainingPlan()">לתוכנית</button>`;
+    } else {
+      lbl = 'האימון הבא';
+      title = esc(n.name);
+      chips = [fjhCount(n.exCount, 'תרגיל אחד', 'תרגילים'), fjhCount(n.setCount, 'סט אחד', 'סטים'), AppNav.lastLabel(n.daysSince)].filter(Boolean);
+      btn = `<button type="button" class="fjh-btn" onclick="startWorkout(${n.di})">${FJH_PLAY}${byG('התחל אימון', 'התחילי אימון')}</button>`;
     }
+    el.innerHTML = (lbl ? `<div class="fjh-lbl">${lbl}</div>` : '') + `<h2>${title}</h2>` +
+      (chips.length ? `<div class="fjh-chips">${chips.map(c => `<span class="fjh-chip">${c}</span>`).join('')}</div>` : '') + btn;
+    el.style.display = '';
+  }
+
+  /* 🍽️ אריח התזונה: נותרו היום מתוך היעד. בלי יעד: "—" ו"לא הוגדר יעד" */
+  function drawHomeKcal(r) {
+    const el = document.getElementById('hl-kcal');
+    if (!el || !r) return;
+    const t = r.target, has = t > 0 && r.left !== null;
+    fjhPut(el, 'v', has ? r.left.toLocaleString('he-IL') : '—');
+    fjhPut(el, 's', t > 0 ? `מתוך ${t.toLocaleString('he-IL')} קק"ל` : 'לא הוגדר יעד');
+    const v = el.querySelector('[data-v]'); if (v) v.style.color = has && r.left < 0 ? '#f87171' : '';
+    const b = el.querySelector('[data-b]'); if (b) b.style.width = (has ? Math.min(100, Math.max(0, (t - r.left) / t * 100)) : 0) + '%';
   }
 
   /* ☀️ הפשרת ליווי ע״י הלקוח — ממשיכה את הספירה מרגע ההפשרה (מקזזת את הימים
@@ -5629,10 +6317,12 @@
     renderLauncher();
     if (typeof renderStudioClient === 'function') renderStudioClient();
   }
+  /* 🔄 "הליווי שלי": הטיימר וכרטיס החבילה בראש (dv-coaching), ומתחתם רק מקטע החידוש */
   function renewFromHome() {
-    goDetail('workouts');   // renewal-section lives inside the workouts tab
+    goDetail('workouts', null, true);   // renewal-section lives inside the workouts tab
+    scopeWorkouts(['renewal-section']);
     if (clientData?.coach_email) showRenewal(clientData.coach_email);
-    setTimeout(() => document.getElementById('renewal-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 220);
+    setNav('profile', 'coaching');
   }
 
   /* ── HISTORY ── */
@@ -5795,6 +6485,7 @@
     renderKeepingScope('deload-banner', renderDeloadBanner);
     renderKeepingScope('today-card', renderTodayCard);
     renderKeepingScope('week-summary-card', renderWeekSummary);
+    renderLauncher();   // "האימון של היום הושלם" בבית, והרצף
   }
 
   /* ציור של מקטע בלשונית האימונים קובע לו display. בתצוגה ממוקדת (כמו
@@ -6316,6 +7007,10 @@ ${foodList || 'אין פריטים'}
 
   function renderNutriBody() {
     const body = document.getElementById('nutri-body');
+    /* החלון של ארוחה פתוחה מצויר ב-#meal-opt-host, מחוץ ל-#main, כדי שיכסה
+       גם את הסרגל הצף. כל ציור מתחיל ממנו ריק; רק התפריט המוצע ממלא אותו */
+    const mealHost = document.getElementById('meal-opt-host');
+    if (mealHost) mealHost.innerHTML = '';
     /* עבר יום מאז שהיומן נטען — טוענים את של היום ומציירים משם */
     if (rolloverDay()) { openNutrition(); return; }
 
@@ -6627,8 +7322,8 @@ ${foodList || 'אין פריטים'}
       body.innerHTML = (planHtml.trim() ? summary : '') + tabs + daySelector +
         (planHtml.trim()
           ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' + planHtml + shareTileHtml() + '</div>'
-          : '<div class="empty">אין ארוחות מוגדרות ליום זה 🥗</div>') +
-        mealOptionsModal();
+          : '<div class="empty">אין ארוחות מוגדרות ליום זה 🥗</div>');
+      if (mealHost) mealHost.innerHTML = mealOptionsModal();
       return;
     }
 
@@ -7724,16 +8419,12 @@ ${foodList || 'אין פריטים'}
         <div class="lock-icon">🔒</div>
         <div class="lock-title">תוכנית נעולה</div>
         <div class="lock-sub">חדש את המנוי כדי לגשת לתוכנית האימונים</div>
-        <button class="btn-lock-renew" onclick="document.getElementById('renewal-section')?.scrollIntoView({behavior:'smooth',block:'start'})">🔄 לחידוש הליווי</button>`;
+        <button class="btn-lock-renew" onclick="renewFromHome()">🔄 לחידוש הליווי</button>`;
       trainingSec.appendChild(ol);
     }
-    // נעל כרטיסיית תזונה
+    // נעל כרטיסיית תזונה. המנעול הקטן על הכפתור מצויר ב-CSS (.locked::after)
     const nutTabBtn = document.getElementById('tab-btn-nutrition');
-    if (nutTabBtn && !nutTabBtn.classList.contains('locked')) {
-      nutTabBtn.classList.add('locked');
-      const ic = nutTabBtn.querySelector('.tab-ic');
-      if (ic) ic.textContent = '🔒';
-    }
+    if (nutTabBtn) nutTabBtn.classList.add('locked');
   }
 
   /* ── PERIOD TRACKING ── */
@@ -8587,6 +9278,13 @@ ${foodList || 'אין פריטים'}
   let checkinData       = null;
   let _lastPrivateSeen  = 0;
   let _lastGroupSeen    = 0;
+  /* סימוני ה"נקרא" נשמרים במכשיר, לכל משתמש: בלי זה כל טעינה סימנה הכל כנקרא, והמספר על כפתור
+     הצ'אט ספר רק הודעות שהגיעו בזמן שהדף פתוח. נכתבים כשהצ'אט נפתח (switchChatTab), לא בטעינה */
+  const _chatSeenKey = () => currentEmail ? 'fj_chat_seen_' + currentEmail : null;
+  function saveChatSeen() {
+    const k = _chatSeenKey();
+    if (k) try { localStorage.setItem(k, JSON.stringify({ prv: _lastPrivateSeen, grp: _lastGroupSeen })); } catch (e) {}
+  }
 
   const AVATAR_COLORS = ['var(--orange)','#3B82F6','#10B981','#8B5CF6','#F59E0B','#EF4444','#06B6D4','#EC4899','#84CC16','#F97316'];
   function avatarColor(email) {
@@ -8630,9 +9328,14 @@ ${foodList || 'אין פריטים'}
     } catch(e) { chatMessages = []; }
     // Load group messages too
     await loadGroupMessages();
-    // סמן את כל ההודעות ההיסטוריות כ"נקראו" — רק הודעות שיגיעו LIVE יקפיצו badge
-    _lastPrivateSeen = Date.now();
-    _lastGroupSeen   = Date.now();
+    /* מה שנקרא בביקור הקודם (saveChatSeen). ערוץ בלי סימון (הפעם הראשונה): עכשיו, כדי שההיסטוריה
+       לא תיספר כחדשה. סימון שנכתב כבר בדף הזה (הצ'אט נפתח לפני שהטעינה הסתיימה) לא חוזר אחורה */
+    let seen = null;
+    try { seen = JSON.parse(localStorage.getItem(_chatSeenKey()) || 'null'); } catch (e) { }
+    const now = Date.now(), prv = +(seen && seen.prv) || 0, grp = +(seen && seen.grp) || 0;
+    _lastPrivateSeen = Math.max(_lastPrivateSeen, prv || now);
+    _lastGroupSeen   = Math.max(_lastGroupSeen, grp || now);
+    if (!prv || !grp) saveChatSeen();
     // Subscribe realtime
     if (chatRealtimeSub) chatRealtimeSub.unsubscribe();
     chatRealtimeSub = sb.channel('prv-' + currentEmail)
@@ -8749,6 +9452,7 @@ ${foodList || 'אין פריטים'}
       document.getElementById('chat-ov-avatar').style.background = 'linear-gradient(135deg,#3B82F6,#8B5CF6)';
       document.getElementById('chat-ov-inp').placeholder = 'הודעה לקבוצה...';
     }
+    saveChatSeen();
     if (doRender !== false) renderOverlayMsgs();
     else setTimeout(renderOverlayMsgs, 50);
     updateFabBadge();
@@ -9267,7 +9971,7 @@ ${foodList || 'אין פריטים'}
   function renderCheckinDue() {
     const el = document.getElementById('hl-checkin-due');
     if (!el) return;
-    if (!checkinIsDue()) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    if (!checkinIsDue()) { el.style.display = 'none'; el.innerHTML = ''; syncProfileDot(); return; }
     el.style.display = 'block';
     el.innerHTML = `<button onclick="goCheckin()" style="width:100%;display:flex;align-items:center;gap:11px;text-align:right;
       background:linear-gradient(135deg,rgba(255,215,0,0.16),rgba(var(--orange-rgb,255,107,0),0.08));border:1px solid rgba(255,215,0,0.5);
@@ -9276,11 +9980,13 @@ ${foodList || 'אין פריטים'}
       <span style="flex:1;"><b style="display:block;font-size:0.92rem;">הגיע הזמן לעדכון השבועי</b>
         <span style="font-size:0.74rem;color:#ccc;">שקילה, תמונות ועדכון קצר למאמן — דקה אחת</span></span>
       <span style="color:var(--gold);font-weight:900;font-size:1.1rem;">←</span></button>`;
+    syncProfileDot();
   }
   function goCheckin() {
     goCommunity();
     const s = document.getElementById('checkin-section');
     if (s) setTimeout(() => s.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    setNav('profile', 'checkin');   // "חזרה" נשאר למסך שממנו נכנסו לקהילה (AppNav.step)
   }
 
   /* טלפון המאמן לשליחה בוואטסאפ, בפורמט בינלאומי. בלי מספר — וואטסאפ
@@ -9422,6 +10128,7 @@ ${foodList || 'אין פריטים'}
       // logo fallback still needs a frame drawn behind it.
       const composed = b.app_icon_url || null;
       localStorage.setItem('fj_brand_cache', JSON.stringify({
+        for:   currentEmail || null,   // הצבע מוחל בראש הדף רק לאותו משתמש
         icon:  composed || b.logo_url || null,
         frame: b.icon_frame_color || b.brand_color || null,
         full:  !!composed,
@@ -9442,23 +10149,15 @@ ${foodList || 'אין פריטים'}
     const root = document.documentElement;
 
     // 1. Brand color → override --orange everywhere
-    if (b.brand_color && b.brand_color !== '#FF6B00') {
-      root.style.setProperty('--orange', b.brand_color);
-      // Derive slightly lighter shade for gradients
-      root.style.setProperty('--orange2', b.brand_color);
-      /* גם כרכיבי RGB: גוונים שקופים (רקע של בחירה, מסגרות בתצוגת החוברת)
-         נבנים מהם, וכך גם הם צובעים בצבע של המאמן ולא בכתום */
-      const hx = String(b.brand_color).replace('#', '');
-      const full = hx.length === 3 ? hx.split('').map(c => c + c).join('') : hx;
-      if (/^[0-9a-f]{6}$/i.test(full))
-        root.style.setProperty('--orange-rgb', [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16)).join(','));
-      /* הקצה הבהיר של מעברי הצבע (מספר האימון, פס ההתקדמות) היה זהב קבוע,
-         ואצל מאמן בכחול יצא כחול-זהב. גוון בהיר של צבע המאמן במקום */
-      if (/^[0-9a-f]{6}$/i.test(full))
-        root.style.setProperty('--orange-light', '#' + [0, 2, 4].map(i => {
-          const c = parseInt(full.slice(i, i + 2), 16);
-          return Math.round(c + (255 - c) * 0.45).toString(16).padStart(2, '0');
-        }).join(''));
+    /* המשתנים מחושבים ב-AppNav.brandVars (אותו חישוב שמוחל בראש הדף מהמטמון):
+       --orange ו---orange2, רכיבי RGB לגוונים השקופים, צבע הטקסט על מילוי
+       המותג, הגוון הבהיר למעברי הצבע, ו---fj-ink לצבע כהה על הרקע הכהה.
+       בלי צבע מותג (או הכתום של ברירת המחדל) מסירים אותם: הצבע שהוחל מהמטמון
+       היה אולי של מאמן קודם או של משתמש אחר במכשיר */
+    const vars = AppNav.brandVars(b.brand_color);
+    for (const k of ['--orange', '--orange2', '--orange-rgb', '--on-brand', '--orange-light', '--fj-ink']) {
+      if (vars && vars[k] !== null) root.style.setProperty(k, vars[k]);
+      else root.style.removeProperty(k);
     }
 
     // 2. Logo → replace "FJ" in navbar
@@ -10281,12 +10980,6 @@ ${foodList || 'אין פריטים'}
         .catch(e => console.warn('SW:', e));
     }
   </script>
-
-<!-- ══ CHAT FAB ══ -->
-<button class="chat-fab" id="chat-fab" onclick="openChat('private')">
-  💬
-  <span class="chat-fab-badge" id="chat-fab-badge"></span>
-</button>
 
 <!-- ══ CHAT OVERLAY (WhatsApp style) ══ -->
 <div class="chat-overlay" id="chat-overlay">

@@ -1,8 +1,8 @@
 {
-  "version": "hf-v74",
-  "manifest": "manifest-hf-v74.json",
+  "version": "hf-v75",
+  "manifest": "manifest-hf-v75.json",
   "min_native": "1.6",
-  "files": 764,
-  "built_at": "2026-12-15T08:00:21.634Z",
-  "commit": "c47d9d4"
+  "files": 766,
+  "built_at": "2026-12-19T14:23:07.435Z",
+  "commit": "2b80858"
 }
