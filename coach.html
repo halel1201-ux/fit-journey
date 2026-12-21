@@ -614,6 +614,8 @@
       <button onclick="openCoachCommunity()" style="width:100%;margin-bottom:14px;padding:10px;background:linear-gradient(135deg,rgba(139,92,246,0.15),rgba(167,139,250,0.08));border:1px solid rgba(139,92,246,0.4);border-radius:12px;color:#c4b5fd;font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:800;cursor:pointer;">🌐 קהילת המתאמנים שלי — פרסם ונהל</button>
       <!-- הגדרת חבר מביא חבר למתאמנים (מופעל ע״י המאמן + הטבה שהוא קובע) -->
       <div id="referral-settings-card" style="margin-bottom:20px;"></div>
+      <!-- 📲 התראה בוואטסאפ על הודעה של מתאמן שלא נענתה (wa-escalate / wa-inbound) -->
+      <div id="wa-alert-settings-card" style="margin-bottom:20px;"></div>
       <!-- Coach-brings-coach referral -->
       <div id="coach-referral-card" style="margin-bottom:20px;"></div>
       <!-- הפניות ממתינות (חבר מביא חבר) -->
@@ -4014,6 +4016,7 @@
     renderWinBack();
     renderCoachReferral();
     renderReferralSettings();
+    renderWaAlertSettings();
     renderPainAlerts();
     renderIntakeForms();
 
@@ -4159,6 +4162,92 @@
     if (enabled && !reward) { if (st) { st.style.color = '#ff7070'; st.textContent = 'כשהתוכנית פעילה חובה להגדיר הטבה לחבר'; } return; }
     const { error } = await sb.from('coaches').update({ referral_enabled: enabled, referral_reward: reward }).eq('email', coachEmail);
     if (st) { if (error) { st.style.color = '#ff7070'; st.textContent = 'שגיאה: ' + error.message; } else { st.style.color = '#4ade80'; st.textContent = '✓ נשמר'; setTimeout(() => { if (st) st.textContent = ''; }, 1600); } }
+  }
+
+  /* 📲 התראה בוואטסאפ — מתאמן כתב בצ'אט ואין תשובה אחרי X דקות → וואטסאפ למאמן
+     (wa-escalate כל 5 דקות). המאמן עונה שם, והתשובה נשמרת כאן בצ'אט (wa-inbound).
+     ההגדרות בטבלה נפרדת (coach_wa_settings) שרק המאמן עצמו רואה — לא ב-coaches,
+     שכל משתמש מחובר יכול לקרוא. אם הטבלה עוד לא קיימת, הכרטיס פשוט לא מוצג.
+     אימות: התראות יוצאות רק למספר שאומת — המאמן שולח ממנו "FJ ######" למספר העסקי,
+     ו-wa-inbound כותב verified_phone (הדפדפן לא יכול לכתוב אותו). */
+  const WA_ALERT_MINUTES = [[15, '15 דקות'], [30, 'חצי שעה'], [60, 'שעה'], [120, 'שעתיים']];
+  const WA_ALERT_BUSINESS = '972586931163';   // המספר העסקי (Kapso) שממנו יוצאות ההתראות
+  let waAlertSaved = null;                     // מה שנשמר כרגע: phone, verify_code, verified_phone
+  function waAlertNewCode() {
+    return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+  }
+  function waAlertPhone(raw) {
+    let s = String(raw || '').replace(/\D/g, '');
+    if (s.startsWith('00')) s = s.slice(2); else if (s.startsWith('0')) s = '972' + s.slice(1);
+    return /^[1-9]\d{9,14}$/.test(s) ? s : null;
+  }
+  function waAlertPhoneLocal(digits) {
+    return digits && digits.startsWith('972') ? '0' + digits.slice(3) : (digits || '');
+  }
+  async function renderWaAlertSettings() {
+    const box = document.getElementById('wa-alert-settings-card'); if (!box) return;
+    const { data, error } = await sb.from('coach_wa_settings').select('enabled,phone,minutes,verify_code,verified_phone').eq('coach_email', coachEmail).maybeSingle();
+    if (error) { box.innerHTML = ''; return; }
+    waAlertSaved = { phone: data?.phone || null, verify_code: data?.verify_code || null, verified_phone: data?.verified_phone || null };
+    const on = !!data?.enabled;
+    const minutes = data?.minutes || 30;
+    const menu = WA_ALERT_MINUTES.some(([v]) => v === minutes) ? WA_ALERT_MINUTES : [...WA_ALERT_MINUTES, [minutes, minutes + ' דקות']];
+    const opts = menu.map(([v, l]) => `<option value="${v}" ${v === minutes ? 'selected' : ''}>${l}</option>`).join('');
+    const local = waAlertPhoneLocal(data?.phone);
+    const code = data?.verify_code;
+    let verifyHtml = '';
+    if (data?.phone && data.phone === data.verified_phone) {
+      verifyHtml = `<div id="wa-alert-verify" style="font-size:0.76rem;font-weight:700;color:#4ade80;margin-bottom:9px;">✅ המספר ${esc(local)} מאומת</div>`;
+    } else if (data?.phone && code) {
+      verifyHtml = `<div id="wa-alert-verify" style="background:rgba(250,204,21,0.07);border:1px solid rgba(250,204,21,0.3);border-radius:10px;padding:10px 12px;margin-bottom:9px;">
+          <div style="font-size:0.76rem;color:#facc15;font-weight:800;margin-bottom:4px;">⏳ נשאר לאמת את המספר</div>
+          <div style="font-size:0.74rem;color:#ccc;line-height:1.55;margin-bottom:8px;">עד שהמספר מאומת לא יוצאות אליו התראות. לחצו על הכפתור מהטלפון שבו פתוח הוואטסאפ של ${esc(local)}, ושלחו את ההודעה שנפתחת בלי לשנות אותה. אפשר גם לשלוח ידנית את <b dir="ltr">FJ ${esc(code)}</b> מהמספר ${esc(local)} אל ${esc(waAlertPhoneLocal(WA_ALERT_BUSINESS))}.</div>
+          <a href="https://wa.me/${WA_ALERT_BUSINESS}?text=${encodeURIComponent('FJ ' + code)}" target="_blank" rel="noopener" style="display:block;text-align:center;padding:8px;background:rgba(37,211,102,0.15);border:1px solid rgba(37,211,102,0.45);border-radius:9px;color:#4ade80;font-weight:800;font-size:0.82rem;text-decoration:none;">אימות בוואטסאפ</a>
+        </div>`;
+    }
+    box.innerHTML = `
+      <div style="background:radial-gradient(120% 80% at 50% 0%,rgba(37,211,102,0.08),transparent 60%),linear-gradient(160deg,#17181c,#0d0e11);border:1px solid rgba(37,211,102,0.3);border-radius:16px;padding:15px 16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;">
+          <div style="font-weight:900;font-size:0.98rem;color:#fff;">📲 התראה בוואטסאפ על הודעה שלא נענתה</div>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;flex-shrink:0;">
+            <input type="checkbox" id="wa-alert-enabled" ${on ? 'checked' : ''} style="width:18px;height:18px;accent-color:#25D366;cursor:pointer;">
+            <span id="wa-alert-enabled-lbl" style="font-size:0.8rem;font-weight:700;color:${on ? '#4ade80' : '#888'};">${on ? 'פעיל' : 'כבוי'}</span>
+          </label>
+        </div>
+        <div style="font-size:0.76rem;color:#aaa;margin-bottom:10px;line-height:1.5;">מתאמן כתב בצ'אט ואין תשובה אחרי הזמן שבחרת? יגיע אליך וואטסאפ אחד. אפשר לענות עליו ישירות, והתשובה תגיע למתאמן באפליקציה. בשבת לא נשלח. בהתראה מופיעים שם המתאמן ותחילת ההודעה שלו.</div>
+        ${verifyHtml}
+        <div style="display:flex;gap:8px;margin-bottom:9px;">
+          <input id="wa-alert-phone" type="tel" inputmode="tel" dir="ltr" value="${esc(local)}" placeholder="מספר הוואטסאפ שלך" style="flex:1;min-width:0;box-sizing:border-box;padding:9px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:9px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.84rem;text-align:right;">
+          <select id="wa-alert-minutes" style="padding:9px 10px;background:#15161a;border:1px solid rgba(255,255,255,0.12);border-radius:9px;color:#fff;font-family:'Heebo',sans-serif;font-size:0.84rem;">${opts}</select>
+        </div>
+        <button onclick="saveWaAlertSettings()" style="width:100%;padding:9px;background:linear-gradient(135deg,#25D366,#128C7E);color:#fff;border:none;border-radius:9px;font-family:'Heebo',sans-serif;font-weight:800;font-size:0.84rem;cursor:pointer;">שמור הגדרות</button>
+        <div id="wa-alert-status" style="font-size:0.74rem;margin-top:6px;min-height:1em;"></div>
+      </div>`;
+    const cb = document.getElementById('wa-alert-enabled');
+    if (cb) cb.onchange = () => { const l = document.getElementById('wa-alert-enabled-lbl'); if (l) { l.textContent = cb.checked ? 'פעיל' : 'כבוי'; l.style.color = cb.checked ? '#4ade80' : '#888'; } };
+  }
+  async function saveWaAlertSettings() {
+    if (!requireEdit()) return;
+    const st = document.getElementById('wa-alert-status');
+    const say = (txt, ok) => { if (st) { st.style.color = ok ? '#4ade80' : '#ff7070'; st.textContent = txt; } };
+    const enabled = document.getElementById('wa-alert-enabled')?.checked || false;
+    const rawPhone = document.getElementById('wa-alert-phone')?.value.trim() || '';
+    const phone = rawPhone ? waAlertPhone(rawPhone) : null;
+    const minutes = parseInt(document.getElementById('wa-alert-minutes')?.value, 10) || 30;
+    if (rawPhone && !phone) { say('המספר לא נראה תקין. למשל: 050-1234567', false); return; }
+    if (enabled && !phone) { say('כדי להפעיל צריך מספר וואטסאפ', false); return; }
+    // מספר שעוד לא אומת מקבל קוד. אותו מספר שמחכה לאימות — שומרים על אותו קוד.
+    const prev = waAlertSaved || {};
+    let verify_code = null;
+    if (phone && phone !== prev.verified_phone) verify_code = (phone === prev.phone && prev.verify_code) ? prev.verify_code : waAlertNewCode();
+    const { error } = await sb.from('coach_wa_settings').upsert(
+      { coach_email: coachEmail, enabled, phone, minutes, verify_code, updated_at: new Date().toISOString() },
+      { onConflict: 'coach_email' });
+    if (error) { say('שגיאה: ' + error.message, false); return; }
+    await renderWaAlertSettings();
+    const st2 = document.getElementById('wa-alert-status');
+    if (st2) { st2.style.color = '#4ade80'; st2.textContent = verify_code ? '✓ נשמר. נשאר לאמת את המספר (למעלה)' : '✓ נשמר'; }
+    setTimeout(() => { const s3 = document.getElementById('wa-alert-status'); if (s3) s3.textContent = ''; }, verify_code ? 6000 : 1600);
   }
 
   /* 🤝 COACH-BRINGS-COACH — the coach's own referral code + tokens reward status.

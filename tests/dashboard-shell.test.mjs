@@ -20,7 +20,7 @@ test('מה שלא משתנה: קישור ביט, רענון רק בלחיצה, �
 });
 
 test('sw.js: גרסת מטמון חדשה, ו-app-nav.js נשמר במטמון לצד הדשבורד', () => {
-  assert.match(sw, /const CACHE = 'hf-v75';/);
+  assert.match(sw, /const CACHE = 'hf-v76';/);
   assert.ok(sw.includes("'./app-nav.js',"), 'app-nav.js not in STATIC');
   assert.ok(sw.includes("'./dashboard.html',"), 'dashboard.html not in STATIC');
 });
