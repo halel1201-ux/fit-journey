@@ -60,7 +60,9 @@ CREATE TABLE IF NOT EXISTS public.wa_alerts (
   trigger_message_id uuid,                       -- ההודעה הראשונה שלא נענתה בסבב
   to_phone           text NOT NULL,
   wamid              text UNIQUE,                -- מזהה ההודעה אצל Meta; לפיו מזהים "השב"
-  status             text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'answered', 'failed')),
+  -- pending = נתפס ונשלח עכשיו · sent · answered · failed = נדחה (ינסו שוב, עד 3)
+  -- unknown = timeout / 5xx — ייתכן שיצא, לכן לא שולחים שוב
+  status             text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'answered', 'failed', 'unknown')),
   error              text,
   created_at         timestamptz NOT NULL DEFAULT now(),
   answered_at        timestamptz

@@ -32,12 +32,10 @@ const FETCH_TIMEOUT_MS = 8000
 const ALERT_COLS       = 'id, wamid, client_email, coach_email, status, created_at'
 
 const TXT = {
-  ambiguous:      'יש כמה הודעות שמחכות לתשובה, אז ההודעה הזאת לא נשלחה. כדי שהתשובה תגיע למתאמן הנכון, לחצו לחיצה ארוכה על ההתראה שלו, בחרו "השב" וכתבו שם.',
-  'unknown-quote': 'לא זיהיתי לאיזה מתאמן שייכת ההודעה שציטטת, אז היא לא נשלחה. כדי לענות, לחצו לחיצה ארוכה על הודעת ההתראה עצמה ובחרו "השב".',
-  none:           'אין כרגע הודעה פתוחה שמחכה לתשובה, אז ההודעה לא נשלחה לאף אחד. כדי להמשיך שיחה, ענו ב"השב" על ההתראה של המתאמן, או כתבו לו בצ\'אט באפליקציה.',
+  hint:           'ההודעה הזאת לא הגיעה לאף מתאמן. כדי לענות למתאמן, לחצו לחיצה ארוכה על ההתראה שלו (או על אישור ה-✅ שקיבלתם) ובחרו "השב". רק הודעה עם "השב" עוברת לצ\'אט באפליקציה.',
   textOnly:       'ההודעה לא נשלחה: כרגע רק טקסט עובר לאפליקציה. תמונה, קובץ או הקלטה אפשר לשלוח ישר מהצ\'אט באפליקציה.',
   saveFailed:     'לא הצלחתי לשמור את התשובה בצ\'אט באפליקציה, והיא לא הגיעה למתאמן. נסו לשלוח שוב בעוד רגע.',
-  notVerified:    'המספר הזה עוד לא אומת להתראות, אז ההודעה לא נשלחה. בפאנל המאמן, בכרטיס של התראות הוואטסאפ, לוחצים על "אימות בוואטסאפ" ושולחים את ההודעה שנפתחת.',
+  inactive:       'ההודעה לא נשלחה למתאמן: ההתראות בוואטסאפ כבויות, או שהמספר הוחלף בפאנל המאמן. אפשר לענות לו בצ\'אט באפליקציה.',
   badCode:        'הקוד לא תואם. בפאנל המאמן, בכרטיס של התראות הוואטסאפ, לחצו על "אימות בוואטסאפ" ושלחו את ההודעה שנפתחת בלי לשנות אותה.',
   already:        '✅ המספר הזה כבר מאומת להתראות.',
   taken:          'המספר הזה כבר מחובר להתראות של מאמן אחר, אז לא חיברתי אותו. אם זו טעות, דברו איתנו.',
@@ -148,8 +146,10 @@ async function handle(inb: Inbound) {
 
   const owner = rows.find(r => r.enabled && r.phone === inb.from && r.verified_phone === inb.from)
   if (!owner) {
-    // הדליק התראות ועוד לא אימת → מסבירים. כיבה אותן → שקט (אולי הוא כותב לעסק מסיבה אחרת).
-    if (rows.some(r => r.enabled && r.phone === inb.from)) await replyText(inb.from, TXT.notVerified, inb.id)
+    // "השב" על התראה של מאמן שכיבה התראות או החליף מספר → אומרים לו שזה לא נשלח.
+    // כל הודעה אחרת (גם ממספר שעוד לא אומת) — שקט: אולי זה בכלל מספר של ליד שהוזן בטעות.
+    const old = rows.find(r => r.verified_phone === inb.from)
+    if (old && inb.contextId && await findQuoted(inb.contextId, old.coach_email)) await replyText(inb.from, TXT.inactive, inb.id)
     return
   }
   const coach = owner.coach_email
@@ -158,29 +158,26 @@ async function handle(inb: Inbound) {
   const { error: dupErr } = await sb.from('wa_alert_replies').insert({ wamid: inb.id, from_phone: inb.from })
   if (dupErr) { if (dupErr.code !== '23505') console.error('[wa-inbound] dedupe', dupErr.message); return }
 
-  if (inb.type !== 'text' || !inb.text) { await replyText(inb.from, TXT.textOnly, inb.id); return }
-
-  // 4. לאיזו התראה זה שייך. בספק — לא שולחים, ומסבירים למאמן למה.
+  // 4. לאיזו התראה זה שייך — רק לפי "השב". בלי זה לא שולחים, ואם נראה שהוא ניסה לענות, מסבירים.
   const now = new Date()
   const quoted = inb.contextId ? await findQuoted(inb.contextId, coach) : null
-  const [{ data: recent }, { data: last }] = await Promise.all([
-    sb.from('wa_alerts').select(ALERT_COLS)
-      .eq('coach_email', coach).eq('to_phone', inb.from).eq('status', 'sent')
-      .gte('created_at', new Date(now.getTime() - 24 * 3600 * 1000).toISOString())
-      .order('created_at', { ascending: false }).limit(20),
-    sb.from('wa_alert_replies').select('alert_id, created_at')
-      .eq('from_phone', inb.from).not('alert_id', 'is', null).neq('wamid', inb.id)
-      .gte('created_at', new Date(now.getTime() - STICKY_MS).toISOString())
-      .order('created_at', { ascending: false }).limit(1),
-  ])
-  let lastReply: { alert: AlertRef; created_at: string } | null = null
-  if (last?.[0]?.alert_id) {
-    const a = await alertById(last[0].alert_id, coach)
-    if (a) lastReply = { alert: a, created_at: last[0].created_at }
+  let recent: AlertRef[] = [], lastReplyAt: string | null = null
+  if (!quoted) {
+    const [{ data: open }, { data: last }] = await Promise.all([
+      sb.from('wa_alerts').select(ALERT_COLS)
+        .eq('coach_email', coach).eq('to_phone', inb.from).eq('status', 'sent')
+        .gte('created_at', new Date(now.getTime() - 24 * 3600 * 1000).toISOString()).limit(1),
+      sb.from('wa_alert_replies').select('created_at')
+        .eq('from_phone', inb.from).not('alert_id', 'is', null).neq('wamid', inb.id)
+        .gte('created_at', new Date(now.getTime() - STICKY_MS).toISOString()).limit(1),
+    ])
+    recent = (open ?? []) as AlertRef[]
+    lastReplyAt = last?.[0]?.created_at ?? null
   }
-  const r = resolveAlert(inb, { quoted, recent: (recent ?? []) as AlertRef[], lastReply, now })
-  if (!r.alert) { await replyText(inb.from, TXT[r.reason], inb.id); return }
+  const r = resolveAlert(inb, { quoted, recent, lastReplyAt, now })
+  if (!r.alert) { if (r.reason === 'hint') await replyText(inb.from, TXT.hint, inb.id); return }
   const a = r.alert
+  if (inb.type !== 'text' || !inb.text) { await replyText(inb.from, TXT.textOnly, inb.id); return }
 
   // 5. נשמר בצ'אט כהודעה מהמאמן (הטריגר של האוטופיילוט מדלג על הודעות מאמן)
   const { data: msg, error: insErr } = await sb.from('messages').insert({

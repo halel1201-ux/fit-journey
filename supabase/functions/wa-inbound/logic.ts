@@ -50,25 +50,22 @@ export type AlertRef = { id: number; wamid: string | null; client_email: string;
 export const STICKY_MS = 15 * 60 * 1000
 
 /**
- * לאיזו התראה שייכת התשובה של המאמן. אף פעם לא מנחשים כשיש ספק:
- * - ציטוט ("השב"): רק ההתראה שצוטטה, או ההתראה שהתשובה שצוטטה שייכת אליה. ציטוט של משהו אחר → unknown-quote.
- * - בלי ציטוט: אם ענה לאיזו התראה ב-15 הדקות האחרונות — ממשיכים אותה שיחה, אלא אם מאז
- *   הגיעה התראה פתוחה אחרת (אז לא ברור למי הוא עונה).
- *   אחרת רק אם יש בדיוק התראה פתוחה אחת (recent = התראות 'sent' ב-24 השעות האחרונות).
+ * לאיזו התראה שייכת ההודעה של המאמן. רק "השב" על ההתראה עצמה, או על אחת התשובות או
+ * האישורים ששויכו אליה — אף פעם לא לפי ניחוש. המספר העסקי הוא גם הקו הרגיל של העסק,
+ * ומאמן יכול לכתוב אליו סתם ("היי, בעיה בחיוב"); הודעה כזאת לא מגיעה אף פעם למתאמן.
+ * - ציטוט שזוהה → ההתראה.
+ * - ציטוט שלא זוהה / בלי ציטוט → לא נשלח. reason='hint' כשסביר שהוא ניסה לענות למתאמן
+ *   (יש התראה פתוחה, או שענה דרך וואטסאפ ב-15 הדקות האחרונות) — אז מסבירים לו איך.
+ *   אחרת reason='none' ושותקים, כי כנראה הוא כותב לעסק על משהו אחר.
  */
 export function resolveAlert(
   inb: { contextId: string | null },
-  o: { quoted: AlertRef | null; recent: AlertRef[]; lastReply: { alert: AlertRef; created_at: string } | null; now: Date },
-): { alert: AlertRef; reason?: undefined } | { alert?: undefined; reason: 'ambiguous' | 'none' | 'unknown-quote' } {
-  if (inb.contextId) return o.quoted ? { alert: o.quoted } : { reason: 'unknown-quote' }
-  const live = o.recent.filter(a => a.status !== 'failed')
-  const last = o.lastReply
-  if (last && o.now.getTime() - Date.parse(last.created_at) <= STICKY_MS) {
-    const newer = live.some(a => a.id !== last.alert.id && Date.parse(a.created_at) > Date.parse(last.created_at))
-    return newer ? { reason: 'ambiguous' } : { alert: last.alert }
-  }
-  if (live.length === 1) return { alert: live[0] }
-  return { reason: live.length > 1 ? 'ambiguous' : 'none' }
+  o: { quoted: AlertRef | null; recent: AlertRef[]; lastReplyAt: string | null; now: Date },
+): { alert: AlertRef; reason?: undefined } | { alert?: undefined; reason: 'hint' | 'none' } {
+  if (inb.contextId && o.quoted) return { alert: o.quoted }
+  const open = o.recent.some(a => a.status === 'sent')
+  const active = !!o.lastReplyAt && o.now.getTime() - Date.parse(o.lastReplyAt) <= STICKY_MS
+  return { reason: open || active ? 'hint' : 'none' }
 }
 
 /** X-Webhook-Signature = hex(HMAC-SHA256(secret, raw body)), בלי קידומת. השוואה בזמן קבוע. */

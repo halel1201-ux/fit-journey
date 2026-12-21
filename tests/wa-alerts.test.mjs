@@ -110,7 +110,7 @@ test('pickAlerts: אחרי "דחוף", תשובה רגילה של המאמן ה�
 });
 
 test('pickAlerts: כבר נשלחה התראה על הסבב הזה → לא שולחים שוב (גם כשהיא עוד pending)', () => {
-  for (const status of ['pending', 'sent', 'answered'])
+  for (const status of ['pending', 'sent', 'answered', 'unknown'])
     assert.deepEqual(pick([tm('m1', A, 40)], [{ client_email: A, status, created_at: ago(5) }]), [], status);
 });
 
@@ -283,46 +283,31 @@ test('verifyCodeIn: "FJ 123456" בכל כתיב סביר, ולא מספרים א
 });
 
 const AL = (id, wamid, client, status, min) => ({ id, wamid, client_email: client, coach_email: C, status, created_at: ago(min) });
-const res = (inb, o = {}) => resolveAlert(inb, { quoted: null, recent: [], lastReply: null, now: NOW, ...o });
+const res = (inb, o = {}) => resolveAlert(inb, { quoted: null, recent: [], lastReplyAt: null, now: NOW, ...o });
 
-test('resolveAlert: ציטוט של התראה → ההתראה הזאת, גם אם כבר נענתה ויש אחרות פתוחות', () => {
+test('resolveAlert: "השב" על התראה → ההתראה הזאת, גם אם כבר נענתה ויש אחרות פתוחות', () => {
   const quoted = AL(1, 'wamid.ALERT1', A, 'answered', 300);
   assert.equal(res({ contextId: 'wamid.ALERT1' }, { quoted, recent: [AL(2, 'w2', B, 'sent', 20)] }).alert.id, 1);
 });
 
-test('resolveAlert: ציטוט של משהו שלא מזוהה → לא מנחשים, גם כשיש רק התראה פתוחה אחת', () => {
-  const r = res({ contextId: 'wamid.other' }, { quoted: null, recent: [AL(2, 'w2', B, 'sent', 20)] });
+test('resolveAlert: בלי "השב" לא נשלח לאף מתאמן — גם כשיש רק התראה פתוחה אחת', () => {
+  const r = res({ contextId: null }, { recent: [AL(2, 'w2', B, 'sent', 20)] });
   assert.equal(r.alert, undefined);
-  assert.equal(r.reason, 'unknown-quote');
+  assert.equal(r.reason, 'hint');
 });
 
-test('resolveAlert: בלי ציטוט ויש רק התראה פתוחה אחת → אליה', () => {
-  assert.equal(res({ contextId: null }, { recent: [AL(2, 'w2', B, 'sent', 20)] }).alert.id, 2);
+test('resolveAlert: ציטוט של משהו שלא מזוהה → לא נשלח', () => {
+  const r = res({ contextId: 'wamid.other' }, { recent: [AL(2, 'w2', B, 'sent', 20)] });
+  assert.equal(r.alert, undefined);
+  assert.equal(r.reason, 'hint');
 });
 
-test('resolveAlert: בלי ציטוט וכמה פתוחות → ambiguous; בלי פתוחות → none', () => {
-  assert.equal(res({ contextId: null }, { recent: [AL(1, 'w1', A, 'sent', 30), AL(2, 'w2', B, 'sent', 20)] }).reason, 'ambiguous');
-  assert.equal(res({ contextId: null }).reason, 'none');
-  assert.equal(res({ contextId: null }, { recent: [AL(1, 'w1', A, 'failed', 30)] }).reason, 'none');
-});
-
-test('resolveAlert: המשך שיחה בלי ציטוט תוך 15 דקות → לאותו מתאמן', () => {
+test('resolveAlert: מסבירים רק כשנראה שהוא ניסה לענות; אחרת שותקים (הוא כותב לעסק על משהו אחר)', () => {
   assert.equal(STICKY_MS, 15 * 60000);
-  const a = AL(1, 'w1', A, 'answered', 40);
-  const lastReply = { alert: a, created_at: ago(5) };
-  assert.equal(res({ contextId: null }, { lastReply, recent: [] }).alert.id, 1);
-  // התראה אחרת שהייתה פתוחה עוד לפני התשובה האחרונה לא משנה
-  assert.equal(res({ contextId: null }, { lastReply, recent: [AL(2, 'w2', B, 'sent', 20)] }).alert.id, 1);
-});
-
-test('resolveAlert: הגיעה התראה חדשה מאז התשובה האחרונה → לא מנחשים', () => {
-  const lastReply = { alert: AL(1, 'w1', A, 'answered', 40), created_at: ago(10) };
-  assert.equal(res({ contextId: null }, { lastReply, recent: [AL(2, 'w2', B, 'sent', 3)] }).reason, 'ambiguous');
-});
-
-test('resolveAlert: אחרי 15 דקות ההמשך נגמר', () => {
-  const lastReply = { alert: AL(1, 'w1', A, 'answered', 60), created_at: ago(20) };
-  assert.equal(res({ contextId: null }, { lastReply }).reason, 'none');
+  assert.equal(res({ contextId: null }).reason, 'none');
+  assert.equal(res({ contextId: null }, { recent: [AL(1, 'w1', A, 'answered', 30), AL(2, 'w2', B, 'failed', 30)] }).reason, 'none');
+  assert.equal(res({ contextId: null }, { lastReplyAt: ago(5) }).reason, 'hint');
+  assert.equal(res({ contextId: null }, { lastReplyAt: ago(20) }).reason, 'none');
 });
 
 test('verifySignature: HMAC-SHA256 hex על הגוף הגולמי', async () => {
@@ -368,6 +353,17 @@ test('wa-escalate: תופסים את הסבב (pending) לפני השליחה, �
   assert.match(s, /waited: waitedText\(/);
 });
 
+test('wa-escalate: רק מתאמנים של המאמן, בלי כפולות אחרי timeout, ושורה תקועה משתחררת', () => {
+  const s = read('supabase/functions/wa-escalate/index.ts');
+  assert.match(s, /from\('clients'\)\.select\('email, name'\)\.eq\('coach_email', s\.coach_email\)/);
+  assert.match(s, /\.filter\(m => nameOf\.has\(m\.client_email\)\)/);
+  assert.match(s, /return \{ status: 'unknown', wamid: null/);
+  assert.match(s, /res\.status >= 400 && res\.status < 500 \? 'failed' : 'unknown'/);
+  assert.match(s, /update\(\{ status: r\.status, wamid: r\.wamid, error: r\.error \}\)/);
+  const iStale = s.indexOf("error: 'stale pending'");
+  assert.ok(iStale > 0 && iStale < s.indexOf("from('wa_alerts').select("), 'stale pending released before reading alerts');
+});
+
 test('wa-inbound: חתימה לפני כל דבר, עונים 200 מיד, ורק למספר העסקי שלנו', () => {
   const s = read('supabase/functions/wa-inbound/index.ts');
   const iSig = s.indexOf('verifySignature(');
@@ -377,6 +373,15 @@ test('wa-inbound: חתימה לפני כל דבר, עונים 200 מיד, ורק
   assert.match(s, /inb\.phoneNumberId !== PHONE_ID/);
   assert.match(s, /SILENT_TYPES\.includes\(inb\.type\)/);
   assert.match(s, /wa_alert_replies/);
+});
+
+test('wa-inbound: לא עונים לאנשים זרים — רק לקוד אימות, ל"השב" מוכר, או למי שבאמצע תשובה', () => {
+  const s = read('supabase/functions/wa-inbound/index.ts');
+  assert.ok(!/notVerified|ambiguous/.test(s), 'no reply to an unverified number without a code');
+  assert.match(s, /if \(r\.reason === 'hint'\) await replyText\(inb\.from, TXT\.hint/);
+  assert.match(s, /old && inb\.contextId && await findQuoted\(inb\.contextId, old\.coach_email\)/);
+  // סוג ההודעה נבדק רק אחרי שזוהתה ההתראה
+  assert.ok(s.indexOf('resolveAlert(inb') < s.indexOf('TXT.textOnly'));
 });
 
 test('wa-inbound: תשובה נשמרת רק ממספר מאומת, ואימות כותב verified_phone רק כשהקוד תואם', () => {
@@ -413,7 +418,7 @@ test('מיגרציה: הדפדפן לא יכול לסמן מספר כמאומת,
 test('מיגרציה: סבב אחד = התראה אחת גם בריצות חופפות', () => {
   const s = read('supabase/migrations/2026-12-21_wa_alerts.sql');
   assert.match(s, /UNIQUE INDEX IF NOT EXISTS wa_alerts_round_uq\s+ON public\.wa_alerts \(coach_email, client_email, trigger_message_id\) WHERE status <> 'failed'/);
-  assert.match(s, /'pending', 'sent', 'answered', 'failed'/);
+  assert.match(s, /'pending', 'sent', 'answered', 'failed', 'unknown'/);
   assert.match(s, /from_phone text/);
 });
 

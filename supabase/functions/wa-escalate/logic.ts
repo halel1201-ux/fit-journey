@@ -141,7 +141,7 @@ export function pickAlerts(o: { coachEmail: string; messages: Msg[]; alerts: Ale
     const at = Date.parse(first.created_at)
     if (nowMs - at < o.minutes * 60000 || nowMs - at > LOOKBACK_MS) continue
     const since = o.alerts.filter(a => a.client_email === client && Date.parse(a.created_at) >= at)
-    if (since.some(a => a.status !== 'failed')) continue          // pending / sent / answered
+    if (since.some(a => a.status !== 'failed')) continue          // pending / sent / answered / unknown
     if (since.filter(a => a.status === 'failed').length >= MAX_FAILED) continue
     out.push({ client_email: client, message: first, pending, urgent })
   }

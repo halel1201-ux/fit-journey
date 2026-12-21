@@ -25,27 +25,33 @@ const KAPSO_BASE   = 'https://api.kapso.ai/meta/whatsapp/v24.0'
 const MAX_PER_COACH_PER_RUN = 10   // אחרי שבת לא מציפים: השאר יוצאים בריצה הבאה
 const DAILY_CAP             = 30   // תקרה ל-24 שעות לכל מאמן
 const FETCH_TIMEOUT_MS      = 8000
+const STALE_PENDING_MS      = 10 * 60 * 1000
 
 const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } })
 
-async function sendTemplate(payload: unknown): Promise<{ ok: boolean; wamid: string | null; error: string | null }> {
+/* sent = Kapso קיבל. failed = נדחה בבירור (4xx) → ינסו שוב בריצה הבאה, עד 3 פעמים.
+   unknown = timeout, שגיאת רשת או 5xx: ייתכן שההודעה כבר יצאה, אז לא שולחים שוב
+   (עדיף לפספס התראה אחת מאשר לשלוח ארבע כפולות). */
+type SendResult = { status: 'sent' | 'failed' | 'unknown'; wamid: string | null; error: string | null }
+async function sendTemplate(payload: unknown): Promise<SendResult> {
+  let res: Response
   try {
-    const res = await fetch(`${KAPSO_BASE}/${PHONE_ID}/messages`, {
+    res = await fetch(`${KAPSO_BASE}/${PHONE_ID}/messages`, {
       method: 'POST',
       headers: { 'X-API-Key': KAPSO_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     })
-    // deno-lint-ignore no-explicit-any
-    let j: any = null
-    try { j = await res.json() } catch { /* גוף ריק */ }
-    const wamid = j?.messages?.[0]?.id ?? null
-    // 2xx = Kapso קיבל. גם בלי wamid לא שולחים שוב (עדיף התראה אחת בלי "השב" משלוש כפולות)
-    if (res.ok) return { ok: true, wamid, error: wamid ? null : 'no wamid in response' }
-    return { ok: false, wamid: null, error: `${res.status} ${JSON.stringify(j?.error ?? j ?? '').slice(0, 300)}` }
   } catch (e) {
-    return { ok: false, wamid: null, error: String((e as Error)?.message || e).slice(0, 300) }
+    return { status: 'unknown', wamid: null, error: String((e as Error)?.message || e).slice(0, 300) }
   }
+  // deno-lint-ignore no-explicit-any
+  let j: any = null
+  try { j = await res.json() } catch { /* גוף ריק */ }
+  const wamid = j?.messages?.[0]?.id ?? null
+  if (res.ok) return { status: 'sent', wamid, error: wamid ? null : 'no wamid in response' }
+  const error = `${res.status} ${JSON.stringify(j?.error ?? j ?? '').slice(0, 300)}`
+  return { status: res.status >= 400 && res.status < 500 ? 'failed' : 'unknown', wamid: null, error }
 }
 
 type Setting = { coach_email: string; phone: string | null; minutes: number; verified_phone: string | null }
@@ -55,7 +61,13 @@ async function runCoach(s: Setting, now: Date) {
   if (!to || to !== s.verified_phone) return { coach: s.coach_email, skipped: 'not verified' }
   const since = new Date(now.getTime() - LOOKBACK_MS - 60000).toISOString()
 
-  const [{ data: recent, error: mErr }, { data: alerts, error: aErr }] = await Promise.all([
+  // שורת 'pending' ישנה = ריצה שמתה בין התפיסה לשליחה. משחררים אותה כ-failed, כדי שהסבב יקבל
+  // ניסיון נוסף (ובמקרה הנדיר שההודעה כן יצאה — כפולה אחת, עדיף על התראה שלא מגיעה לעולם).
+  await sb.from('wa_alerts').update({ status: 'failed', error: 'stale pending' })
+    .eq('coach_email', s.coach_email).eq('status', 'pending')
+    .lt('created_at', new Date(now.getTime() - STALE_PENDING_MS).toISOString())
+
+  const [{ data: recent, error: mErr }, { data: alerts, error: aErr }, { data: roster, error: cErr0 }] = await Promise.all([
     // החדשות קודם: אם יש יותר ממגבלת השורות, מאבדים את הישנות ולא את התשובות האחרונות
     sb.from('messages')
       .select('id, client_email, sender_email, is_ai_reply, content, file_name, created_at')
@@ -63,9 +75,13 @@ async function runCoach(s: Setting, now: Date) {
       .order('created_at', { ascending: false }).limit(1000),
     sb.from('wa_alerts').select('id, client_email, status, created_at')
       .eq('coach_email', s.coach_email).gte('created_at', since),
+    // רק מתאמנים ששייכים באמת למאמן הזה. מדיניות ה-INSERT של messages בודקת רק את השולח,
+    // כך שכל משתמש מחובר יכול לכתוב שורה עם coach_email של מאמן אחר — שורה כזאת לא תגיע לוואטסאפ.
+    sb.from('clients').select('email, name').eq('coach_email', s.coach_email),
   ])
-  if (mErr || aErr) throw new Error((mErr || aErr)!.message)
-  const messages = ((recent ?? []) as Msg[]).reverse()
+  if (mErr || aErr || cErr0) throw new Error((mErr || aErr || cErr0)!.message)
+  const nameOf = new Map((roster ?? []).map((c: { email: string; name: string | null }) => [c.email, c.name || '']))
+  const messages = ((recent ?? []) as Msg[]).reverse().filter(m => nameOf.has(m.client_email))
   const alertRows = alerts ?? []
 
   // התראות שהמאמן כבר ענה עליהן (גם מהאפליקציה) נסגרות — כדי שתשובה בוואטסאפ לא תנותב אליהן
@@ -80,9 +96,6 @@ async function runCoach(s: Setting, now: Date) {
   const room = Math.max(0, Math.min(MAX_PER_COACH_PER_RUN, DAILY_CAP - usedToday))
   const picks = pickAlerts({ coachEmail: s.coach_email, messages, alerts: alertRows, now, minutes: s.minutes }).slice(0, room)
   if (!picks.length) return { coach: s.coach_email, sent: 0, failed: 0, closed: closed.length }
-
-  const { data: clients } = await sb.from('clients').select('email, name').in('email', picks.map(p => p.client_email))
-  const nameOf = new Map((clients ?? []).map((c: { email: string; name: string | null }) => [c.email, c.name || '']))
 
   let sent = 0, failed = 0
   for (const p of picks) {
@@ -101,11 +114,12 @@ async function runCoach(s: Setting, now: Date) {
       message: p.message, pending: p.pending, urgent: p.urgent,
     })
     const r = await sendTemplate(payload)
-    const { error: uErr } = await sb.from('wa_alerts')
-      .update({ status: r.ok ? 'sent' : 'failed', wamid: r.wamid, error: r.error }).eq('id', claim.id)
+    const upd = () => sb.from('wa_alerts').update({ status: r.status, wamid: r.wamid, error: r.error }).eq('id', claim.id)
+    let { error: uErr } = await upd()
+    if (uErr) ({ error: uErr } = await upd())
     if (uErr) console.error('[wa-escalate] update', claim.id, uErr.message)
-    if (r.ok) sent++
-    else { failed++; console.error(`[wa-escalate] ${s.coach_email} → ${p.client_email}:`, r.error) }
+    if (r.status === 'sent') sent++
+    else { failed++; console.error(`[wa-escalate] ${s.coach_email} → ${p.client_email} (${r.status}):`, r.error) }
   }
   return { coach: s.coach_email, sent, failed, closed: closed.length }
 }
