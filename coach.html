@@ -519,6 +519,7 @@
       <button class="btn-sm btn-outline" onclick="openBranding()" style="border-color:rgba(255,215,0,0.35);color:#FFD700;">🎨 מיתוג</button>
       <button id="btn-blood-panel" class="btn-sm btn-outline" onclick="openBloodPanelEditor()" style="border-color:rgba(248,113,113,0.4);color:#f87171;">📋 בדיקות דם</button>
       <button id="btn-deputies" class="btn-sm btn-outline" onclick="openDeputies()" style="border-color:rgba(196,165,255,0.45);color:#c4a5ff;">👥 סגנים</button>
+      <button class="btn-sm btn-outline" onclick="openMuscleWall()" style="border-color:rgba(255,215,0,0.35);color:#FFD700;">💪 קיר מתאמנים</button>
       <button class="btn-sm btn-outline" onclick="openRecords()" style="border-color:rgba(255,215,0,0.35);color:#FFD700;">🏆 שיאים</button>
       <button class="btn-sm btn-outline" onclick="openPlans()" style="border-color:rgba(255,107,0,0.4);color:var(--orange);">💰 מסלולים</button>
       <button class="btn-sm btn-outline" onclick="openPushOverlay()" style="border-color:rgba(255,107,0,0.4);color:var(--orange);">📣 הודעות</button>
@@ -610,6 +611,7 @@
         <div class="kpi-card" style="--kc:#fb923c;"><div class="kpi-val" id="kpi-debt-clients">—</div><div class="kpi-label">מתאמנים עם חוב</div></div>
       </div>
       <button onclick="openAccounting()" style="width:100%;margin-bottom:14px;padding:10px;background:linear-gradient(135deg,rgba(74,222,128,0.15),rgba(255,215,0,0.08));border:1px solid rgba(74,222,128,0.4);border-radius:12px;color:#86efac;font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:800;cursor:pointer;transition:all 0.15s;" onmouseover="this.style.borderColor='rgba(74,222,128,0.7)'" onmouseout="this.style.borderColor='rgba(74,222,128,0.4)'">📒 ניהול חשבונות — מאזן רווח והפסד</button>
+      <button onclick="openMuscleWall()" style="width:100%;margin-bottom:14px;padding:12px;background:linear-gradient(135deg,rgba(60,120,255,0.18),rgba(255,211,107,0.14));border:1px solid rgba(255,211,107,0.5);border-radius:12px;color:#ffd97c;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:900;cursor:pointer;">💪 קיר המתאמנים: מי התאמן השבוע ומה חסר לו</button>
       <button onclick="openLtvReport()" style="width:100%;margin-bottom:14px;padding:10px;background:linear-gradient(135deg,rgba(167,139,250,0.15),rgba(255,107,0,0.1));border:1px solid rgba(167,139,250,0.4);border-radius:12px;color:#c4b5fd;font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:800;cursor:pointer;transition:all 0.15s;" onmouseover="this.style.borderColor='rgba(167,139,250,0.7)'" onmouseout="this.style.borderColor='rgba(167,139,250,0.4)'">📊 דוח LTV + שימור לקוחות (קוהורט)</button>
       <button onclick="openCoachCommunity()" style="width:100%;margin-bottom:14px;padding:10px;background:linear-gradient(135deg,rgba(139,92,246,0.15),rgba(167,139,250,0.08));border:1px solid rgba(139,92,246,0.4);border-radius:12px;color:#c4b5fd;font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:800;cursor:pointer;">🌐 קהילת המתאמנים שלי — פרסם ונהל</button>
       <!-- הגדרת חבר מביא חבר למתאמנים (מופעל ע״י המאמן + הטבה שהוא קובע) -->
@@ -1197,6 +1199,15 @@
   </div>
 </div>
 
+<!-- 💪 קיר המתאמנים (muscle-map-ui.js). אותו מבנה כמו חלון השיאים -->
+<div class="records-overlay" id="muscle-wall-overlay" role="dialog" aria-modal="true" aria-label="קיר המתאמנים">
+  <div class="rec-hdr">
+    <div class="rec-hdr-title">💪 קיר המתאמנים</div>
+    <button class="btn-close-rec" onclick="closeMuscleWall()" aria-label="סגירה">✕</button>
+  </div>
+  <div class="rec-body" id="muscle-wall-body" style="max-width:1212px;"></div>
+</div>
+
 <!-- RECORDS OVERLAY -->
 <div class="records-overlay" id="records-overlay">
   <div class="rec-hdr">
@@ -1223,6 +1234,8 @@
 <script src="form-check.js"></script>  <!-- 🔬 ניתוח טכניקה: החישוב (חזרות, טווח, קצב, ציון, דוח) -->
 <script src="form-check-ui.js"></script>  <!-- 🔬 ניתוח טכניקה: המסך; המנוע נטען רק בלחיצה על "התחל ניתוח" -->
 <script src="build-jobs.js"></script>  <!-- בניות במקביל (תוכנית / תפריט ב-AI): רשימה, פס ומגירה -->
+<script src="muscle-map.js"></script>  <!-- 💪 מפת השרירים: החישוב — משותף למתאמן -->
+<script src="muscle-map-ui.js"></script>  <!-- 💪 קיר המתאמנים והדמות — משותף למתאמן -->
 <script>
   const URL_ = 'https://luwknflmhvcxgifzxgrk.supabase.co';
   const KEY  = 'sb_publishable_k3M7SfBeiBGs3rTKewBzWQ_7RHRskB9';
@@ -13149,6 +13162,82 @@ ${buildFoodListForPrompt()}
     return best;
   }
 
+  /* ══ 💪 קיר המתאמנים ══
+     גוף אחד לכל מתאמן פעיל: מה עבד השבוע, מה חסר, ומי לא התאמן 7 ימים ומעלה. רק קריאה,
+     מאותן טבלאות של הכרטיס. התרגילים נטענים לשבועיים (השבוע ושבוע שעבר) והתאריכים
+     ל-5 שבועות. בכל פתיחה נטען מחדש, כי אימונים נרשמים כל היום */
+  let _wallSeq = 0;
+  async function openMuscleWall() {
+    const ov = document.getElementById('muscle-wall-overlay'), body = document.getElementById('muscle-wall-body');
+    const seq = ++_wallSeq, today = todayStr(), week = MuscleMap.weekStart(today);
+    ov.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    body.innerHTML = '<div style="text-align:center;padding:50px;color:#888;">טוען אימונים...</div>';
+    /* מי שהליווי שלו פעיל. מתאמן סטודיו בלי תאריך סיום נחשב לפי האימונים שנותרו לו */
+    const list = clients.filter(c => (c.coaching_end && c.coaching_end >= today) || (c.sessions_remaining || 0) > 0);
+    const emails = list.map(c => c.email);
+    try {
+      await _libsReady;
+      MuscleMap.setLibrary(exerciseLibrary);
+      const [logs, dates, plans] = await Promise.all([
+        wallFetch(emails, 'workout_logs', 'client_email,log_date,exercises', MuscleMap.addDays(week, -7)),
+        wallFetch(emails, 'workout_logs', 'client_email,log_date', MuscleMap.addDays(week, -28)),
+        wallFetch(emails, 'training_plans', 'client_email,plan'),
+      ]);
+      if (seq !== _wallSeq || !ov.classList.contains('open')) return;
+      const by = rows => rows.reduce((m, r) => { (m[r.client_email] = m[r.client_email] || []).push(r); return m; }, {});
+      const L = by(logs), D = by(dates), P = by(plans), planOf = e => (P[e] ? P[e][0].plan : null);
+      MuscleUI.wall(body, {
+        today,
+        rows: start => list.map(c => MuscleMap.wallRow(c, planOf(c.email), L[c.email] || [], D[c.email] || [], start, today)),
+        onOpen: (r, start) => MuscleUI.open({
+          title: r.name, coach: true, female: r.female, plan: planOf(r.email), logs: L[r.email] || [], today, start,
+          actions: [{ label: 'הודעה בצ\'אט', run: () => wallMessage(r) }, { label: 'לכרטיס המתאמן', sec: true, run: () => { closeMuscleWall(); selectClient(r.email); } }],
+        }),
+      });
+    } catch (e) {
+      if (seq !== _wallSeq) return;
+      body.innerHTML = '<div style="text-align:center;padding:50px;color:#f87171;">הטעינה נכשלה. <button class="btn-sm btn-outline" onclick="openMuscleWall()">ניסיון נוסף</button></div>';
+    }
+  }
+  /* המסד מחזיר עד 1,000 שורות בבקשה, ולכן ממשיכים עד שהעמוד לא מלא */
+  async function wallFetch(emails, table, cols, since) {
+    const out = [], PAGE = 1000;
+    if (!emails.length) return out;
+    for (let from = 0; ; from += PAGE) {
+      let q = sb.from(table).select(cols).in('client_email', emails);
+      if (since) q = q.gte('log_date', since).order('log_date', { ascending: false });
+      const { data, error } = await q.order('id').range(from, from + PAGE - 1);
+      if (error) throw error;
+      out.push(...data);
+      if (data.length < PAGE) return out;
+    }
+  }
+  function closeMuscleWall() {
+    _wallSeq++;
+    document.getElementById('muscle-wall-overlay').classList.remove('open');
+    document.getElementById('muscle-wall-body').innerHTML = '';
+    document.body.style.overflow = '';
+  }
+  /* פותח את הצ'אט בכרטיס עם טיוטה. ההודעה נשלחת רק כשהמאמן לוחץ "שלח" */
+  async function wallMessage(r) {
+    closeMuscleWall();
+    await selectClient(r.email);
+    if (activeEmail !== r.email) return;           // המאמן בחר להישאר בכרטיס שבעריכה
+    for (let i = 0; i < 40; i++) {
+      const inp = document.getElementById('coach-chat-inp');
+      if (inp) {
+        const first = String(r.name).split(' ')[0];
+        if (!inp.value) inp.value = r.status === 'gone' ? `היי ${first}, לא ראיתי אימון כבר ${r.since} ימים. הכול בסדר?` : r.status === 'done' ? `${first}, שבוע מלא. כל הכבוד!` : `היי ${first}, `;
+        inp.scrollIntoView({ block: 'center' });
+        inp.focus({ preventScroll: true });
+        return;
+      }
+      await new Promise(z => setTimeout(z, 200));
+      if (activeEmail !== r.email) return;
+    }
+  }
+
   const RECORD_EX_FORCE_GROUP = { 'לאנץ בולגרי': '4 ראשי' };
   const MEDALS=['🥇','🥈','🥉'];
   let recMode='strength', recMuscle='חזה', recExercise='לחיצת חזה במוט חופשי';
@@ -16102,6 +16191,7 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
 </div>
 <div class="bn-more-menu" id="bn-manage-menu" onclick="toggleManageMenu()">
   <button class="bn-more-item" onclick="goHomeCoach()">🏠 בית</button>
+  <button class="bn-more-item" onclick="openMuscleWall()">💪 קיר המתאמנים</button>
   <button class="bn-more-item" onclick="openPushOverlay()">📣 הודעות ו-Push</button>
   <button class="bn-more-item" onclick="openPlans()">💰 מסלולים לחידוש</button>
   <button class="bn-more-item" onclick="openBranding()">🎨 מיתוג</button>

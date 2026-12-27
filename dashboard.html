@@ -31,6 +31,8 @@
   <script src="training-guide.js"></script>  <!-- ההסברים המלאים לטכניקות ולמדריך -->
   <script src="workout-ui.js"></script>      <!-- תצוגת התוכנית והאימון בעיצוב החוברת -->
   <script src="app-nav.js"></script>         <!-- 🧭 הניווט: לשוניות, מסכי משנה וחזרה -->
+  <script src="muscle-map.js"></script>      <!-- 💪 מפת השרירים: החישוב ורצף השבועות -->
+  <script src="muscle-map-ui.js"></script>   <!-- 💪 מפת השרירים: הדמות, המסך והאימון -->
   <script id="fj-early-brand">
   /* 🎨 צבע המאמן לפני הציור הראשון, מהמטמון של הכניסה הקודמת. קודם הצבע הוחל
      רק כשהמיתוג חזר מהשרת, בסוף כל הטעינות, והמתאמן ראה כמה שניות את הכתום
@@ -1072,6 +1074,8 @@
     </div>
     <!-- 🏋️ האימון הבא -->
     <div id="hl-next" class="fjh-hero" style="display:none;"></div>
+    <!-- 💪 מפת השרירים של השבוע (muscle-map-ui.js) -->
+    <div id="hl-muscles" style="display:none;"></div>
     <div class="fjh-g2">
       <button type="button" id="hl-kcal" class="fjh-card fjh-tile" onclick="navTo('nutrition')">
         <span class="fjh-top"><span class="fjh-t">תזונה · נותרו היום</span><span class="fjh-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v6a2.5 2.5 0 0 0 5 0V3M7.5 3v18"/><path d="M17.5 21V3c-2.2 1.6-3.5 4.6-3.5 8 0 1.6 1 2.6 3.5 2.6"/></svg></span></span>
@@ -1091,7 +1095,7 @@
     <div id="hl-cardio" style="display:none;margin-bottom:12px;"></div>
     <div class="fjh-g2">
       <button type="button" id="hl-streak" class="fjh-card fjh-tile" onclick="goDetail('history')">
-        <span class="fjh-top"><span class="fjh-t">רצף אימונים</span><span class="fjh-ic" style="color:#FFD700;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c3.600 0 6-2.500 6-6 0-3.500-2.500-5-3.500-8-2 1-3 3-3 5-1.200-.6-1.800-1.700-2-3-1.600 1.500-3.500 3.600-3.500 6 0 3.500 2.400 6 6 6z"/></svg></span></span>
+        <span class="fjh-top"><span class="fjh-t">רצף שבועות</span><span class="fjh-ic" style="color:#FFD700;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c3.600 0 6-2.500 6-6 0-3.500-2.500-5-3.500-8-2 1-3 3-3 5-1.200-.6-1.800-1.700-2-3-1.600 1.500-3.500 3.600-3.500 6 0 3.500 2.400 6 6 6z"/></svg></span></span>
         <span class="fjh-big sm" data-v>—</span>
         <span class="fjh-sub" data-s></span>
       </button>
@@ -1942,6 +1946,7 @@
     } catch (e) {}
     exerciseByName = {};
     exerciseDB.forEach(ex => { exerciseByName[ex.name.trim().toLowerCase()] = ex; });
+    if (window.MuscleMap) { MuscleMap.setLibrary(exerciseDB); renderHomeMuscles(); }
   }
 
   function findExercise(name) {
@@ -2425,6 +2430,7 @@
     ]);
     renderPackageCard(pkg);
     queueLoad(() => loadDebtCard(email));
+    queueLoad(loadWorkoutDates);   // 🔥 הרצף: כל התאריכים, מעבר ל-30 הרישומים האחרונים
     queueLoad(() => loadPeakWeekClient(email));
 
     trainingPlanLocal  = Array.isArray(tr?.plan) ? (tr.plan || []) : (tr?.plan?.active || []);
@@ -4399,19 +4405,24 @@
   }
 
   /* ── "היום שלי" — כרטיס פתיחה שמרכז הכל מנתונים קיימים ── */
+  /* 🔥 רצף שבועות (MuscleMap.weekStreak). הספירה הקודמת הייתה של ימים רצופים, ולכן כל יום
+     מנוחה שבתוכנית איפס אותה. workoutDates: כל תאריכי האימונים, כי workoutLogs מוגבל ל-30 */
+  let workoutDates = null;
   function workoutStreak() {
-    // consecutive days (ending today or yesterday) with at least one workout_log
-    const days = new Set((workoutLogs || []).map(l => l.log_date));
-    if (!days.size) return 0;
-    let streak = 0;
-    const d = new Date();
-    // allow the streak to still "count" if today isn't logged yet but yesterday was
-    if (!days.has(todayStr())) d.setDate(d.getDate() - 1);
-    for (;;) {
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      if (days.has(key)) { streak++; d.setDate(d.getDate() - 1); } else break;
-    }
-    return streak;
+    const dates = (workoutLogs || []).concat(workoutDates || []);
+    return MuscleMap.weekStreak(trainingPlanLocal, dates, todayStr());
+  }
+  /* "אימון אחד מתוך 4 השבוע": השורה שמתחת לרצף, בבית ובכרטיס "היום שלי" */
+  function streakSub(st) {
+    const did = st.now === 1 ? 'אימון אחד' : `${st.now} אימונים`;
+    return st.planned ? `השבוע: ${st.now} מתוך ${st.planned} אימונים` : `השבוע: ${did}`;
+  }
+  async function loadWorkoutDates() {
+    const { data } = await sb.from('workout_logs').select('log_date').eq('client_email', currentEmail).order('log_date', { ascending: false }).limit(400);
+    if (!data) return;
+    workoutDates = data;
+    renderLauncher();
+    renderKeepingScope('today-card', renderTodayCard);
   }
 
   /* 📊 WEEKLY SUMMARY — % improvement per parameter vs last week (week starts Sunday) */
@@ -4529,7 +4540,7 @@
       ? tile('🍽️', 'תזונה', '—', calTarget > 0 ? `מתוך ${calTarget.toLocaleString('he-IL')} קק"ל` : 'לא הוגדר יעד', '#aaa')
       : tile('🍽️', 'נותרו היום', `${calLeft.toLocaleString('he-IL')}`, `מתוך ${calTarget.toLocaleString('he-IL')} קק"ל`, calLeft < 0 ? '#f87171' : '#fff');
     const stepsTile = tile('🚶', 'צעדים', steps.toLocaleString('he-IL'), steps >= 10000 ? '🎯 יעד הושג!' : 'יעד: 10,000', steps >= 10000 ? '#4ade80' : '#fff');
-    const streakTile = tile('🔥', 'רצף אימונים', streak > 0 ? `${streak} ימים` : 'אין רצף', streak >= 3 ? 'אלוף! שמור על זה' : 'התחל היום', streak >= 3 ? '#FFD700' : '#fff');
+    const streakTile = tile('🔥', 'רצף שבועות', streak.weeks > 0 ? fjhCount(streak.weeks, 'שבוע אחד', 'שבועות') : 'מתחילים השבוע', streakSub(streak), streak.weeks >= 3 ? '#FFD700' : '#fff');
 
     document.getElementById('today-tiles').innerHTML = workoutTile + nutriTile + stepsTile + streakTile;
 
@@ -4756,6 +4767,7 @@
     if (window.WUI) {
       document.getElementById('session-body').innerHTML = WUI.sessionHtml();
       WUI.updateProgress();
+      if (window.MuscleUI) MuscleUI.sessionStrip(workoutSession, clientIsFemale());
       return;
     }
     const exs = workoutSession.exercises;
@@ -4910,6 +4922,7 @@
       const rt = workoutSession.exercises[ei].restTime;
       if (rt > 0) startRest(rt);
     }
+    if (window.MuscleUI) MuscleUI.onSet(workoutSession, ei, set.completed);   // 💪 השריר נדלק
     persistWorkout();
   }
 
@@ -5183,6 +5196,7 @@
     }
     document.getElementById('workout-session').classList.remove('open');
     document.body.style.overflow = '';
+    if (window.MuscleUI) MuscleUI.endSession();
     /* הכפתור ננעל בלחיצה על "סיים ושלח" (finishWorkout). אם השמירה נקטעה —
        רשת שנתקעה ומזעור באמצע — האימון הבא לא יתחיל עם כפתור נעול. */
     const fb = document.getElementById('btn-finish');
@@ -6108,14 +6122,15 @@
     const sf = document.getElementById('hl-steps-fill'); if (sf) sf.style.width = Math.min(100, steps / 10000 * 100) + '%';
     const sn = document.getElementById('hl-steps-num'); if (sn) sn.textContent = steps.toLocaleString('he-IL');
     renderHomeNext();
+    renderHomeMuscles();
     // 🍽️ נותרו היום. הציור הקודם נשאר עד שהתשובה מגיעה (מהזיכרון: באותו רגע)
     todayCalLeft().then(drawHomeKcal);
     // 🔥 רצף אימונים
     const streakEl = document.getElementById('hl-streak');
     if (streakEl && _homeReady) {
-      const n = workoutStreak();
-      fjhPut(streakEl, 'v', n > 0 ? fjhCount(n, 'יום אחד', 'ימים') : 'אין רצף');
-      fjhPut(streakEl, 's', n > 0 ? 'ממשיכים גם מחר' : '');
+      const st = workoutStreak();
+      fjhPut(streakEl, 'v', st.weeks > 0 ? fjhCount(st.weeks, 'שבוע אחד', 'שבועות') : 'מתחילים השבוע');
+      fjhPut(streakEl, 's', streakSub(st));
     }
     // 🌐 קהילה. לעצמאי אין פיד (renderCommunity), רק ההרגלים
     const comEl = document.getElementById('hl-community');
@@ -6225,6 +6240,19 @@
       (chips.length ? `<div class="fjh-chips">${chips.map(c => `<span class="fjh-chip">${c}</span>`).join('')}</div>` : '') + btn;
     el.style.display = '';
   }
+
+  /* 💪 השרירים שעבדו השבוע. מחכה למאגר התרגילים (loadExerciseDB מצייר שוב): בלעדיו שם
+     שלא מוכר לכללים לא מדליק כלום. ליווי שהסתיים: הכרטיס יורד יחד עם "האימון הבא" */
+  function muscleData() {
+    return { female: clientIsFemale(), plan: trainingPlanLocal, logs: workoutLogs || [], today: todayStr() };
+  }
+  function renderHomeMuscles() {
+    const el = document.getElementById('hl-muscles');
+    if (!el || !window.MuscleUI || !_homeReady || !exerciseDB.length) return;
+    if (!isFreelancer() && clientData?.coaching_end && coachingDaysLeft(clientData.coaching_end) < 0) { el.style.display = 'none'; return; }
+    MuscleUI.homeCard(el, { ...muscleData(), onOpen: openMuscleMap });
+  }
+  function openMuscleMap() { MuscleUI.open({ ...muscleData(), title: 'השרירים שלי' }); }
 
   /* 🍽️ אריח התזונה: נותרו היום מתוך היעד. בלי יעד: "—" ו"לא הוגדר יעד" */
   function drawHomeKcal(r) {
