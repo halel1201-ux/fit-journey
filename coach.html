@@ -11116,13 +11116,18 @@ ${buildFoodListForPrompt()}
         };
       });
       // 🎬 merge admin-added exercises
+      let custom = [];
       try {
         const { data } = await sb.from('custom_exercises').select('*');
-        (data || []).forEach(c => exerciseLibrary.push({
+        custom = data || [];
+        custom.forEach(c => exerciseLibrary.push({
           id: 2000000 + c.id, name: c.name, muscle_group: c.muscle_group || '',
           sub_muscle_group: '', video: c.video_url || '', thumb: '', cues: c.cues || ''
         }));
       } catch (e) {}
+      /* 💪 המפה מקבלת את המאגר המלא, כמו בדשבורד: ב-exerciseLibrary נשאר רק השריר
+         הראשון, והיפ טראסט ("המסטרינג, ישבן") נספר אצל המאמן להמסטרינג ואצל המתאמן לישבן */
+      MuscleMap.setLibrary(raw.concat(custom.map(c => ({ id: 2000000 + c.id, name: c.name, muscle_groups: c.muscle_group ? [c.muscle_group] : [] }))));
       await loadCoachExercises();
     } catch(e) { exerciseLibrary = []; selfHealSW(); }
   }
@@ -13171,6 +13176,7 @@ ${buildFoodListForPrompt()}
     const ov = document.getElementById('muscle-wall-overlay'), body = document.getElementById('muscle-wall-body');
     const seq = ++_wallSeq, today = todayStr(), week = MuscleMap.weekStart(today);
     ov.classList.add('open');
+    document.body.classList.add('mm-wall-on');
     document.body.style.overflow = 'hidden';
     body.innerHTML = '<div style="text-align:center;padding:50px;color:#888;">טוען אימונים...</div>';
     /* מי שהליווי שלו פעיל. מתאמן סטודיו בלי תאריך סיום נחשב לפי האימונים שנותרו לו */
@@ -13178,7 +13184,6 @@ ${buildFoodListForPrompt()}
     const emails = list.map(c => c.email);
     try {
       await _libsReady;
-      MuscleMap.setLibrary(exerciseLibrary);
       const [logs, dates, plans] = await Promise.all([
         wallFetch(emails, 'workout_logs', 'client_email,log_date,exercises', MuscleMap.addDays(week, -7)),
         wallFetch(emails, 'workout_logs', 'client_email,log_date', MuscleMap.addDays(week, -28)),
@@ -13216,6 +13221,7 @@ ${buildFoodListForPrompt()}
   function closeMuscleWall() {
     _wallSeq++;
     document.getElementById('muscle-wall-overlay').classList.remove('open');
+    document.body.classList.remove('mm-wall-on');
     document.getElementById('muscle-wall-body').innerHTML = '';
     document.body.style.overflow = '';
   }

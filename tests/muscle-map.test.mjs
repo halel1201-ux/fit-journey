@@ -19,14 +19,19 @@ const S = (n, type = 'working', done = true) => Array.from({ length: n }, () => 
 const ex = (name, n, done) => ({ name, sets: S(n, 'working', done) });
 const d = n => J(M.resolve(n)).d;
 
-test('כל תרגיל במאגר מזוהה, גם אצל המאמן (sub_muscle_group) וגם אצל המתאמן', () => {
-  const coach = load(); coach.setLibrary(DB.map(e => ({ id: e.id, name: e.name, muscle_group: e.muscle_details[0].group, sub_muscle_group: e.muscle_details[0].name })));
+test('כל תרגיל במאגר מזוהה', () => {
   for (const e of DB) {
-    const a = M.resolve(e.name), b = coach.resolve(e.name);
-    assert.ok(a && b, e.name);
+    const a = M.resolve(e.name);
+    assert.ok(a, e.name);
     for (const k of [...a.d, ...a.i]) assert.ok(M.KEYS.includes(k), e.name + ' → ' + k);
-    if (e.muscle_details.length === 1) assert.deepEqual(J(a), J(b), e.name);
   }
+  assert.deepEqual(d('היפ טראסט עם מוט'), ['glutes']);
+});
+
+test('המאמן והמתאמן מקבלים את אותו מאגר מלא, ולא את exerciseLibrary שיש בו רק שריר אחד', () => {
+  assert.match(read('coach.html'), /MuscleMap\.setLibrary\(raw\.concat\(/);
+  assert.doesNotMatch(read('coach.html'), /setLibrary\(exerciseLibrary/);
+  assert.match(read('dashboard.html'), /MuscleMap\.setLibrary\(exerciseDB\)/);
 });
 
 test('שמות שהמאמן כותב בעצמו', () => {
@@ -67,6 +72,8 @@ test('ספירת סטים: בלי חימום, דרופ הוא המשך, וביו
   assert.equal(M.countSets([...S(1, 'drop'), ...S(1)]), 2);                 // דרופ ראשון הוא סט
   assert.equal(M.countSets(S(4, 'working', false), true), 0);
   assert.equal(M.countSets([{ weight: '', reps: '8' }, { weight: '', reps: '' }, { completed: true }], true), 2);
+  /* סימון ואז ביטול: המספרים נשארים בשורה, והסט לא נספר באימון החי */
+  assert.equal(M.countSets([{ weight: '40', reps: '10', completed: false }, { completed: true }], 'ticked'), 1);
   assert.equal(M.countSets('4x8'), 4); assert.equal(M.countSets(3), 3); assert.equal(M.countSets(undefined), 0);
 });
 

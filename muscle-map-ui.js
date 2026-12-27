@@ -16,6 +16,7 @@
   const DIR = 'img/muscle/';
   const CSS = `
 .mm-fig{ position:relative; }
+.mm-fig[hidden]{ display:none !important; }
 .mm-fig canvas{ display:block; width:100%; height:auto; -webkit-mask-image:linear-gradient(transparent,#000 5%,#000 90%,transparent),linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent); -webkit-mask-composite:source-in; mask-image:linear-gradient(transparent,#000 5%,#000 90%,transparent),linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent); mask-composite:intersect; }
 .mm-card{ display:block; width:100%; padding:14px 14px 12px; margin-bottom:12px; border-radius:26px; border:1px solid rgba(255,200,90,.22); background:radial-gradient(90% 60% at 50% 45%,#081226,#06080e 78%); color:#fff; font-family:'Heebo',sans-serif; text-align:start; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .12s; }
 .mm-card:active{ transform:scale(.985); }
@@ -27,7 +28,7 @@
 .mm-gap{ font-size:14px; font-weight:800; line-height:1.4; text-align:center; color:#ffe2a3; }
 .mm-open{ position:fixed; inset:0; z-index:3400; display:flex; flex-direction:column; background:#07090f; color:#fff; font-family:'Heebo',sans-serif; }
 /* הכפתור הצף של הסרגל בפאנל המאמן מונח מעל כל החלונות */
-body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.open) :is(#nav-toggle-btn,#scroll-top-btn){ display:none !important; }
+body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-toggle-btn, body.mm-wall-on #scroll-top-btn{ display:none !important; }
 .mm-hdr{ flex:none; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:calc(12px + var(--sat,0px)) 16px 10px; }
 .mm-hdr h2{ margin:0; font-size:19px; font-weight:900; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mm-x{ flex:none; width:40px; height:40px; border-radius:50%; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.07); color:#fff; font-size:16px; cursor:pointer; }
@@ -61,6 +62,7 @@ body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.o
 .mm-btn.sec{ background:rgba(255,255,255,.08); color:#fff; border:1px solid rgba(255,255,255,.14); }
 /* באימון: רצועה בראש, והבזק כשמסמנים סט */
 .mm-strip{ display:grid; grid-template-columns:136px 1fr; align-items:center; gap:12px; margin-bottom:14px; padding:6px 10px 6px 14px; border-radius:20px; border:1px solid rgba(255,200,90,.22); background:radial-gradient(60% 110% at 84% 50%,#081226,#06080e 80%); }
+.mm-strip.nofig{ grid-template-columns:1fr; }
 .mm-strip b.mm-t{ display:block; margin-bottom:7px; }
 .mm-chips{ display:flex; flex-wrap:wrap; gap:5px; }
 .mm-chip{ padding:3px 9px; border-radius:99px; font-size:12px; font-weight:700; color:#a9b4c8; background:rgba(120,165,255,.10); border:1px solid rgba(120,165,255,.20); white-space:nowrap; }
@@ -108,6 +110,8 @@ body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.o
       .catch(e => { delete packs[id]; throw e; });
     return packs[id];
   }
+  /* הגדולה תופסת כ-30MB בזיכרון. משוחררת כשאין מפה פתוחה ואין אימון */
+  function dropLarge() { if (live || document.getElementById('mm-screen')) return; delete packs['m-lg']; delete packs['f-lg']; }
   function pixels(src) {
     return new Promise((ok, bad) => {
       const im = new Image();
@@ -139,7 +143,7 @@ body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.o
         else { if (x < b[0]) b[0] = x; if (x > b[2]) b[2] = x; b[3] = y; b[4]++; }
       }
     }
-    return { w, h: H, glass: glass.data, gold: gold.data, id, turn, at: at.slice(0, c), box, A: new Float32Array(n), T: new Float32Array(n) };
+    return { w, h: H, glass: glass.data, gold: gold.data, id, turn, at: at.slice(0, c), box, A: new Uint8Array(n), T: new Uint8Array(n) };   // A, T: ראו compose
   }
 
   /* הרכבה: levels = { שריר: 0..1 }. only: קבוצה שנבחרה, והשאר מתעמעמות.
@@ -153,10 +157,10 @@ body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.o
     M.KEYS.forEach((k, i) => {
       const L = levels[k] || 0, g = i + 1;
       if (L <= 0) return;
-      const base = Math.min(1, 0.7 + 0.6 * L), a = act[g] = new Float32Array(256), t = lit[g] = new Float32Array(256);
+      const base = Math.min(1, 0.7 + 0.6 * L), a = act[g] = new Uint8Array(256), t = lit[g] = new Uint8Array(256);
       for (let v = 0; v < 256; v++) {
         const q = L >= 0.999 ? 1 : Math.max(0, Math.min(1, (L * 1.1 - v / 255) / 0.1));
-        t[v] = q * q * (3 - 2 * q); a[v] = Math.max(t[v], base);
+        const z = q * q * (3 - 2 * q); t[v] = z * 255; a[v] = Math.max(z, base) * 255;
       }
       mul[g] = (1 + ((o.flash && o.flash[k]) || 0) * 0.55) * (o.only && M.GROUP_OF[k] !== o.only ? 0.42 : 1);
     });
@@ -179,7 +183,7 @@ body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.o
         if (o.only && M.GROUP_OF[M.KEYS[id[i] - 1]] === o.only) { const j = r ? (((i / w | 0) - r[1]) * W + i % w - r[0]) * 4 : i * 4; d[j] = d[j] * 1.35 + 26; d[j + 1] = d[j + 1] * 1.35 + 44; d[j + 2] = d[j + 2] * 1.2 + 62; }
         continue;
       }
-      const a = (A[i] * 2 + A[i - 1] + A[i + 1] + A[i - w] + A[i + w]) / 6, t = (T[i] * 2 + T[i - 1] + T[i + 1] + T[i - w] + T[i + w]) / 6;
+      const a = (A[i] * 2 + A[i - 1] + A[i + 1] + A[i - w] + A[i + w]) / 1530, t = (T[i] * 2 + T[i - 1] + T[i + 1] + T[i - w] + T[i + w]) / 1530;   // 6 × 255
       const s = i * 4, j = r ? (((i / w | 0) - r[1]) * W + i % w - r[0]) * 4 : s, b = 1 - a, F = F0 * a;
       /* ברונזה: אותו זהב, כהה וחם יותר */
       d[j] = d[j] * b + G[s] * F * (0.46 + 0.54 * t);
@@ -238,9 +242,11 @@ body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.o
         const me = ++run;
         return Promise.all([ready, light]).then(([, S]) => {
           if (me !== run) return;
-          if (!x.from || calm()) { put(levels, x); return; }
+          el.hidden = false;
+          if (!x.from || calm()) { put(levels, x); return true; }
           raf(1100, (t, q) => { if (me !== run) return; if (S && q < 1) soft(S, mix(x.from, levels, t), x); else put(mix(x.from, levels, t), x); });
-        }).catch(() => { el.hidden = true; });
+          return true;
+        }).catch(() => { el.hidden = true; return false; });
       },
       /* איזו קבוצה נמצאת מתחת לאצבע (ועד 14 פיקסלים מסביב) */
       hit(ev) {
@@ -325,7 +331,7 @@ body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.o
     week({});
     q('.mm-x').focus({ preventScroll: true });
   }
-  function close() { const ov = document.getElementById('mm-screen'); if (ov) { ov._done(); ov.remove(); } }
+  function close() { const ov = document.getElementById('mm-screen'); if (ov) { ov._done(); ov.remove(); dropLarge(); } }
 
   /* ══ הכרטיס בבית ══ מצויר מ-renderLauncher, שנקרא הרבה: כשדבר לא השתנה לא מציירים שוב */
   function homeCard(el, o) {
@@ -345,7 +351,9 @@ body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.o
     el.querySelector('[data-n]').innerHTML = `<b>${done.total}</b>${plan.total ? ' מתוך ' + plan.total : ''} סטים`;
     el.querySelector('[data-g]').textContent = M.gapText(M.gap(done, plan));
     if (!el._fig || el._fem !== !!o.female) { el._fig = figure(el.querySelector('[data-f]'), { female: o.female }); el._fem = !!o.female; }
-    el._fig.set(lv, { from: el._lv || {} }); el._lv = lv;
+    /* בלי תמונה הכרטיס יורד, והציור הבא של הבית מנסה שוב */
+    el._fig.set(lv, { from: el._lv || {} }).then(ok => { if (ok === false) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; el._lv = null; } });
+    el._lv = lv;
   }
 
   /* ══ באימון ══ המלא כאן הוא האימון עצמו: כשכל הסטים שלו סומנו, כל השרירים שלו בזהב */
@@ -363,9 +371,9 @@ body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.o
     const old = document.getElementById('mm-strip'); if (old) old.remove();
     const prog = body.querySelector('.wui-prog');   // מתחת לכותרת ולפס ההתקדמות
     if (prog) prog.after(el); else body.insertBefore(el, body.firstChild);
-    const lv = M.levels(sessionTally(ws, true), plan, HELPER);
+    const lv = M.levels(sessionTally(ws, 'ticked'), plan, HELPER);
     live = { fig: figure(el.firstChild, { female }), lv, plan, female, sharp: null };
-    live.fig.set(lv); chips(sessionTally(ws, true));
+    live.fig.set(lv).then(ok => { if (ok === false) el.classList.add('nofig'); }); chips(sessionTally(ws, 'ticked'));
     /* התקריב של ההבזק מהתמונה הגדולה. נטענת אחרי שהאימון כבר על המסך; עד אז הקטנה */
     const me = live;
     setTimeout(() => { if (live === me) pack(female, 'lg').then(P => { me.sharp = P; }, () => {}); }, 1500);
@@ -377,7 +385,7 @@ body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.o
   /* אחרי כל סימון. סט שסומן: הבזק של השריר שלו. ביטול סימון: רק מתעדכן */
   function onSet(ws, ei, marked) {
     if (!live || !ws) return;
-    const done = sessionTally(ws, true), lv = M.levels(done, live.plan, HELPER), from = live.lv;
+    const done = sessionTally(ws, 'ticked'), lv = M.levels(done, live.plan, HELPER), from = live.lv;
     live.lv = lv; live.fig.set(lv, { from }); chips(done);
     const ex = ws.exercises[ei], r = ex && M.resolve(ex.name, ex.demo_ex_id);
     if (marked && r && r.d.length) pop(M.GROUP_OF[r.d[0]], r.d, from, lv, done);
@@ -399,7 +407,7 @@ body.mm-on :is(#nav-toggle-btn,#scroll-top-btn), body:has(#muscle-wall-overlay.o
       raf(1000, (t, q) => { const f = {}; keys.forEach(k => { f[k] = Math.sin(Math.PI * q); }); draw(mix(from, to, t), f); });
     }).catch(() => {});
   }
-  function endSession() { live = null; const p = document.getElementById('mm-pop'); if (p) p.remove(); clearTimeout(popT); }
+  function endSession() { live = null; const p = document.getElementById('mm-pop'); if (p) p.remove(); clearTimeout(popT); dropLarge(); }
 
   /* ══ קיר המתאמנים ══
      o: { rows(start) → שורות של MuscleMap.wallRow, today, onOpen(row), title } */

@@ -112,15 +112,13 @@
 
   const norm = s => String(s == null ? '' : s).toLowerCase().replace(/[׳`´’]/g, "'").replace(/\s+/g, ' ').trim();
 
-  /* המאגר: לשני הפאנלים יש צורה אחרת לאותו תרגיל (muscle_details אצל
-     המתאמן, sub_muscle_group אצל המאמן). שניהם מתקבלים */
+  /* המאגר: strength_exercises.json כמו שהוא, ותרגילים שנוספו באדמין (muscle_groups) */
   let byName = {}, byId = {}, cache = {}, demoOf = {};
   function setLibrary(list) {
     byName = {}; byId = {}; cache = {};
     (list || []).forEach(e => {
       if (!e || !e.name) return;
-      const rec = fromNames((e.muscle_details || []).map(m => m && m.name)
-        .concat(e.sub_muscle_group || [], e.muscle_groups || [], e.muscle_group || []));
+      const rec = fromNames((e.muscle_details || []).map(m => m && m.name).concat(e.muscle_groups || []));
       if (!rec) return;
       byName[norm(e.name)] = rec;
       if (e.id != null) byId[e.id] = rec;
@@ -152,7 +150,9 @@
   }
 
   /* כמה סטי עבודה. חימום לא נספר, והורדת משקל (דרופ) היא המשך של הסט שלפניה.
-     doneOnly: רק סט שסומן או שנרשמו בו משקל או חזרות, כמו בשמירת האימון */
+     doneOnly: רק סט שסומן או שנרשמו בו משקל או חזרות, כמו בשמירת האימון.
+     'ticked': רק סט שמסומן עכשיו, לאימון החי. סימון ממלא שורה ריקה במספרים של
+     הפעם הקודמת, והם נשארים גם אחרי שמבטלים אותו */
   const isWarm = s => /^warm/.test((s && s.set_type) || '');
   const isDrop = s => /^drop/.test((s && s.set_type) || '');
   const isDone = s => !!s && (!!s.completed || (s.weight != null && s.weight !== '') || (s.reps != null && s.reps !== ''));
@@ -160,7 +160,7 @@
     if (typeof sets === 'number') return sets;
     if (typeof sets === 'string') { const m = sets.match(/\d+/); return m ? +m[0] : 0; }
     if (!Array.isArray(sets)) return 0;
-    return sets.filter((s, i) => !isWarm(s) && !(i > 0 && isDrop(s)) && (!doneOnly || isDone(s))).length;
+    return sets.filter((s, i) => !isWarm(s) && !(i > 0 && isDrop(s)) && (!doneOnly || (doneOnly === 'ticked' ? !!(s && s.completed) : isDone(s)))).length;
   }
 
   /* סיכום רשימת תרגילים: eff = לעוצמת ההארה, direct = סטים ישירים לשריר, groups = סטים ישירים לקבוצה,
