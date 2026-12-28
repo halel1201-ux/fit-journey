@@ -87,7 +87,7 @@
       }
     }
     /* מלמטה למעלה. העיניים מצוירות רק בדיוקן: בגוף הן שני פיקסלים */
-    const list = [['eyes_' + look.eyes, null], ['brows', H(BROWS[look.haircol] || look.haircol)], ['beard_' + look.beard, hair], ['hair_' + look.hair, hair]].concat(look.glasses ? [['glasses', null]] : []);
+    const list = [['eyes_' + look.eyes, null], ['brows', H(BROWS[look.haircol] || look.haircol)], ['hair_' + look.hair, hair], ['beard_' + look.beard, hair]].concat(look.glasses ? [['glasses', null]] : []);
     let occ = null;
     for (const [name, tint] of list) for (const [sx, sy, tw, th, dx, dy] of B.parts[name] || []) {
       const x0 = Math.max(0, Math.floor((dx - R[0]) * s) - 1), y0 = Math.max(0, Math.floor((dy - R[1]) * s) - 1), x1 = Math.min(w, Math.ceil((dx + tw - R[0]) * s) + 1), y1 = Math.min(h, Math.ceil((dy + th - R[1]) * s) + 1);

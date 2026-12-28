@@ -6271,7 +6271,7 @@
     const el = document.getElementById('hl-muscles');
     if (!el || !window.MuscleUI || !_homeReady || !exerciseDB.length) return;
     if (!isFreelancer() && clientData?.coaching_end && coachingDaysLeft(clientData.coaching_end) < 0) { el.style.display = 'none'; renderAvatarInvite(); return; }
-    MuscleUI.homeCard(el, { ...muscleData(), onOpen: openMuscleMap });
+    MuscleUI.homeCard(el, { ...muscleData(), onOpen: openMuscleMap, onHide: renderAvatarInvite });
     renderAvatarInvite();
   }
   function openMuscleMap() {

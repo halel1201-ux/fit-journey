@@ -9,7 +9,7 @@
 
    שריר מלא בזהב = נעשו כל הסטים שהתוכנית נותנת לו השבוע. */
 (function () {
-  /* הסדר הוא המספר ששמור בתמונת המפה (img/muscle/*-map.webp). לא לשנות אותו */
+  /* הסדר הוא המספר ששמור בתמונת המפה (img/avatar/*-map.webp). לא לשנות אותו */
   const KEYS = Object.freeze(['chestU', 'chest', 'deltF', 'deltS', 'deltR', 'traps', 'lats', 'lowback', 'biceps', 'triceps',
     'forearm', 'abs', 'quads', 'adduct', 'hams', 'glutes', 'abduct', 'calves', 'neck']);
 

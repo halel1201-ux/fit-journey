@@ -370,7 +370,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
     el.querySelector('[data-g]').textContent = M.gapText(M.gap(done, plan));
     if (!el._fig || el._who !== who) { el._fig = figure(el.querySelector('[data-f]'), { look: o.look }); el._who = who; }
     /* בלי תמונה הכרטיס יורד, והציור הבא של הבית מנסה שוב */
-    el._fig.set(lv, { from: el._lv || {} }).then(ok => { if (ok === false) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; el._lv = null; } });
+    el._fig.set(lv, { from: el._lv || {} }).then(ok => { if (ok === false) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; el._lv = null; if (o.onHide) o.onHide(); } });
     el._lv = lv;
   }
 
