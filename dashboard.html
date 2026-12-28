@@ -8778,6 +8778,7 @@ ${foodList || 'אין פריטים'}
     same: ['יציבות זו כוח — שמור על הקצב', 'איתן כסלע 🪨 בדיוק כמו שעבר', 'עקביות מנצחת כישרון — כל הכבוד', 'שומר על הרמה, מכאן פורצים'],
     down: ['יום פחות? קורה לאלופים 💪 הבא שלך', 'לא כל יום שיא — העיקר שהגעת', 'התאוששות היא חלק מהתהליך, כבוד שבאת', 'ירידה קטנה, לא נסיגה — נצמד לתוכנית'],
     first:['התחלה מצוינת! מכאן רק עולים 🚀', 'צעד ראשון נעשה — עכשיו בונים מומנטום 🔥'],
+    more: ['ככה בונים תוצאות 💪', 'עוד אימון בפנים, ממשיכים ככה 🔥', 'אימון ועוד אימון, ככה זה עובד 👏'],   // אין למה להשוות, אבל זה לא האימון הראשון השבוע
   };
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
@@ -8815,7 +8816,7 @@ ${foodList || 'אין פריטים'}
       vsPct = Math.round(Math.abs(diff) / prevVol * 100);
       vsDir = diff > 0 ? 'up' : (diff < 0 ? 'down' : 'same');
     }
-    const motivation = pick(vsDir === 'up' ? (vsPct >= 10 ? MOTIVATION.big : MOTIVATION.up) : MOTIVATION[vsDir]);
+    const motivation = pick(vsDir === 'up' ? (vsPct >= 10 ? MOTIVATION.big : MOTIVATION.up) : MOTIVATION[vsDir === 'first' && weekLine && !weekLine.includes('הראשון') ? 'more' : vsDir]);
     lastVolumeShareData = { vol: currentVol, totalSets, exCount, durationMin, dayName: dayName || '', emoji: m.emoji, milestone: m.text, vsDir, vsPct, motivation, weekLine: weekLine || '' };
 
     document.getElementById('vol-emoji').textContent = m.emoji;
