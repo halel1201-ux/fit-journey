@@ -160,6 +160,19 @@
     return 'אחרון: לפני ' + daysSince + ' ימים';
   }
 
+  /* השורה במסך סיום האימון: "האימון השני שלך השבוע". השבוע מתחיל ביום ראשון, logs הם
+     הרישומים מלפני האימון הזה. אותו אימון שנשמר פעמיים באותו יום נספר פעם אחת, ותאריך
+     עתידי (שעון מכשיר שגוי) לא נספר. בלי רישומים (נפילת רשת) → ריק, ולא מספר שגוי */
+  const ORDINALS = ['הראשון', 'השני', 'השלישי', 'הרביעי', 'החמישי', 'השישי', 'השביעי', 'השמיני', 'התשיעי', 'העשירי'];
+  function weekWorkoutLine(logs, today, dayName) {
+    const t = dayNum(today);
+    if (!Array.isArray(logs) || !Number.isFinite(t)) return '';
+    const start = t - new Date(t * DAY_MS).getUTCDay();
+    const seen = new Set([t + '|' + (dayName || '')]);
+    logs.forEach(l => { const n = dayNum(l && l.log_date); if (n >= start && n <= t) seen.add(n + '|' + (l.day_name || '')); });
+    return ORDINALS[seen.size - 1] ? `האימון ${ORDINALS[seen.size - 1]} שלך השבוע` : `אימון מספר ${seen.size} שלך השבוע`;
+  }
+
   /* הנקודה האדומה על "פרופיל": צ'ק-אין שמחכה, בקשת בדיקות דם פתוחה או חוב */
   function profileDot(o) {
     o = o || {};
@@ -168,6 +181,6 @@
 
   window.AppNav = Object.freeze({
     TABS, NAV_OF, SEGS, MOVED_OUT,
-    step, view, luminance, onBrand, needsInk, brandVars, nextWorkout, renewMode, greeting, lastLabel, profileDot,
+    step, view, luminance, onBrand, needsInk, brandVars, nextWorkout, renewMode, greeting, lastLabel, weekWorkoutLine, profileDot,
   });
 })();

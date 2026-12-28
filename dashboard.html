@@ -830,6 +830,7 @@
     font-size: 1rem; font-weight: 700; color: #fff;
     margin-bottom: 10px; line-height: 1.4;
   }
+  .vol-week { font-size: 1.05rem; font-weight: 900; color: #FFD700; margin: 2px 0 14px; line-height: 1.4; }
   .vol-vs-badge {
     display: inline-flex; align-items: center; gap: 6px;
     background: rgba(255,255,255,0.06);
@@ -5307,7 +5308,7 @@
 
     // Fetch historical logs BEFORE saving for PR + volume comparison
     const { data: histLogs } = await sb.from('workout_logs')
-      .select('exercises, day_name, total_volume')
+      .select('exercises, day_name, total_volume, log_date')
       .eq('client_email', currentEmail)
       .order('log_date', { ascending: false })
       .limit(100);
@@ -5384,7 +5385,8 @@
 
     // Show volume popup
     const totalSets = exercises.reduce((a, ex) => a + (ex.sets?.length || 0), 0);
-    showVolumeModal(totalVolume, prevVol || 0, totalSets, exercises.length, Math.floor(elapsed / 60), workoutSession.dayName, pace);
+    showVolumeModal(totalVolume, prevVol || 0, totalSets, exercises.length, Math.floor(elapsed / 60), workoutSession.dayName, pace,
+      AppNav.weekWorkoutLine(histLogs, todayStr(), workoutSession.dayName));
 
     if (prs.length) {
       setTimeout(() => celebratePR(prs), 600);   // 💥 full celebration (confetti + share)
@@ -8803,7 +8805,7 @@ ${foodList || 'אין פריטים'}
     up:   ['אתה בדרך הנכונה 👏', 'תמשיך ככה, זה עובד!', 'התקדמות יפה — כל אימון חזק יותר', 'עוד צעד קדימה 🚀', 'ככה בונים תוצאות', 'המשקל עולה, המחויבות ניכרת'],
     same: ['יציבות זו כוח — שמור על הקצב', 'איתן כסלע 🪨 בדיוק כמו שעבר', 'עקביות מנצחת כישרון — כל הכבוד', 'שומר על הרמה, מכאן פורצים'],
     down: ['יום פחות? קורה לאלופים 💪 הבא שלך', 'לא כל יום שיא — העיקר שהגעת', 'התאוששות היא חלק מהתהליך, כבוד שבאת', 'ירידה קטנה, לא נסיגה — נצמד לתוכנית'],
-    first:['התחלה מצוינת! מכאן רק עולים 🚀', 'האימון הראשון ביום הזה — ברוך הבא למסלול!', 'צעד ראשון נעשה — עכשיו בונים מומנטום 🔥'],
+    first:['התחלה מצוינת! מכאן רק עולים 🚀', 'צעד ראשון נעשה — עכשיו בונים מומנטום 🔥'],
   };
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
@@ -8821,7 +8823,7 @@ ${foodList || 'אין פריטים'}
     return `⏱ האימון היה איטי מהמתוכנן: ${p.over} דקות מעל הזמן (${p.dur} מתוך ${p.est}). השתדל לעמוד בזמנים בפעם הבאה.`;
   }
 
-  function showVolumeModal(currentVol, prevVol, totalSets, exCount, durationMin, dayName, pace) {
+  function showVolumeModal(currentVol, prevVol, totalSets, exCount, durationMin, dayName, pace, weekLine) {
     const m = getVolMilestone(currentVol);
     const paceEl = document.getElementById('vol-pace');
     if (paceEl) {
@@ -8842,7 +8844,7 @@ ${foodList || 'אין פריטים'}
       vsDir = diff > 0 ? 'up' : (diff < 0 ? 'down' : 'same');
     }
     const motivation = pick(vsDir === 'up' ? (vsPct >= 10 ? MOTIVATION.big : MOTIVATION.up) : MOTIVATION[vsDir]);
-    lastVolumeShareData = { vol: currentVol, totalSets, exCount, durationMin, dayName: dayName || '', emoji: m.emoji, milestone: m.text, vsDir, vsPct, motivation };
+    lastVolumeShareData = { vol: currentVol, totalSets, exCount, durationMin, dayName: dayName || '', emoji: m.emoji, milestone: m.text, vsDir, vsPct, motivation, weekLine: weekLine || '' };
 
     document.getElementById('vol-emoji').textContent = m.emoji;
     document.getElementById('vol-compare-text').textContent = m.text;
@@ -8854,7 +8856,11 @@ ${foodList || 'אין פריטים'}
     if (vsDir === 'up')        vsEl.innerHTML = `<span style="color:#4ade80">📈 התקדמות ב-${vsPct}%</span> מאימון שעבר`;
     else if (vsDir === 'down') vsEl.innerHTML = `<span style="color:#f87171">↓ ${vsPct}%</span> מאימון שעבר`;
     else if (vsDir === 'same') vsEl.innerHTML = `<span style="color:#aaa">⟷ זהה לאימון שעבר</span>`;
-    else                       vsEl.innerHTML = '⭐ האימון הראשון שלך ביום הזה!';
+    /* איזה אימון זה בשבוע, תמיד; ההשוואה מתחתיו רק כשיש אימון קודם להשוות אליו */
+    vsEl.style.display = vsDir === 'first' ? 'none' : '';
+    const wkEl = document.getElementById('vol-week');
+    wkEl.textContent = weekLine ? `⭐ ${weekLine}!` : '';
+    wkEl.style.display = weekLine ? '' : 'none';
     const motEl = document.getElementById('vol-motivation');
     if (motEl) motEl.textContent = motivation;
 
@@ -9223,9 +9229,9 @@ ${foodList || 'אין פריטים'}
         ctx.fillStyle = bgcol; ctx.fill();
         ctx.lineWidth = 1.5; ctx.strokeStyle = col + '55'; ctx.stroke();
         ctx.fillStyle = col; ctx.fillText(txt, CX, pillY + 4);
-      } else {
+      } else if (d.weekLine) {
         ctx.font = '800 34px Heebo, sans-serif';
-        const txt = '⭐  האימון הראשון ביום הזה';
+        const txt = '⭐  ' + d.weekLine;
         const vw = ctx.measureText(txt).width + 60;
         rr(CX - vw / 2, pillY - 36, vw, 60, 30);
         ctx.fillStyle = 'rgba(255,215,0,0.12)'; ctx.fill();
@@ -10781,6 +10787,7 @@ ${foodList || 'אין פריטים'}
     <div class="vol-label">נפח אימון כולל</div>
     <div class="vol-number" id="vol-number">0 ק"ג</div>
     <div class="vol-compare-text" id="vol-compare-text"></div>
+    <div class="vol-week" id="vol-week"></div>
     <div class="vol-vs-badge" id="vol-vs-badge"></div>
     <div id="vol-motivation" style="font-size:0.92rem;font-weight:800;color:#FFD700;margin:-6px 0 18px;line-height:1.4;"></div>
     <div id="vol-pace" style="display:none;font-size:0.86rem;font-weight:800;line-height:1.5;margin:-8px 0 16px;padding:9px 12px;border:1px solid;border-radius:12px;"></div>
