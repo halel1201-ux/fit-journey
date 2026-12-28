@@ -212,3 +212,26 @@ test('brandVars: אדום עמוק מקבל --fj-ink בגוון הבהיר, ו-3
   assert.equal(A.brandVars('#0af')['--orange-rgb'], '0,170,255');
   assert.equal(A.brandVars('#0af')['--orange'], '#0af');
 });
+
+test('weekWorkoutLine: האימון הראשון, השני והשלישי של השבוע', () => {
+  // 2026-12-30 הוא יום רביעי, והשבוע התחיל ביום ראשון 27/12
+  const L = (date, day) => ({ log_date: date, day_name: day });
+  const line = (logs, day = 'C', today = '2026-12-30') => A.weekWorkoutLine(logs, today, day);
+  assert.equal(line([]), 'האימון הראשון שלך השבוע');
+  assert.equal(line([L('2026-12-26', 'A'), L('2026-12-24', 'B')]), 'האימון הראשון שלך השבוע');   // שבת ולפניה: שבוע שעבר
+  assert.equal(line([L('2026-12-27', 'A')]), 'האימון השני שלך השבוע');
+  assert.equal(line([L('2026-12-29', 'B'), L('2026-12-27', 'A')]), 'האימון השלישי שלך השבוע');
+  assert.equal(line([L('2026-12-30', 'A')]), 'האימון השני שלך השבוע');                            // שני אימונים שונים באותו יום
+  assert.equal(line([L('2026-12-30', 'C'), L('2026-12-30T08:00:00', 'C')]), 'האימון הראשון שלך השבוע');   // אותו אימון שנשמר שוב
+  assert.equal(line([L('2026-12-31', 'A'), L('2027-01-02', 'B')]), 'האימון הראשון שלך השבוע');   // תאריך עתידי לא נספר
+  assert.equal(line([L('2026-12-30', 'A')], 'B', '2027-01-01'), 'האימון השני שלך השבוע');         // שבוע שחוצה שנה
+  assert.equal(line(Array.from({ length: 10 }, (_, i) => L('2026-12-28', 'D' + i))), 'אימון מספר 11 שלך השבוע');
+  assert.equal(line(null), ''); assert.equal(line([], 'C', ''), '');                               // אין נתונים → בלי שורה
+});
+
+test('סיום אימון: מספר האימון בשבוע, ולא "ביום הזה"', () => {
+  const html = readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8');
+  assert.ok(!/האימון הראשון (שלך )?ביום הזה/.test(html));
+  assert.ok(html.includes("select('exercises, day_name, total_volume, log_date')"));
+  assert.ok(html.includes('AppNav.weekWorkoutLine(histLogs, todayStr(), workoutSession.dayName)'));
+});

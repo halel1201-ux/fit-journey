@@ -3,7 +3,7 @@
 // (שני SW-ים נפרדים על "/" גורמים לבעיות הרשמה ל-Push, בעיקר ב-iOS Safari)
 importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
-const CACHE = 'hf-v76'; // bumped: כרטיס התראת וואטסאפ על הודעה שלא נענתה בפאנל המאמן (coach_wa_settings)
+const CACHE = 'hf-v77'; // bumped: מפת השרירים (בית, אימון חי), אווטאר אישי, קיר המתאמנים בפאנל המאמן, ורצף שבועות במקום רצף ימים
 
 // relative paths — work from root AND from a subpath like /fit-journey/
 const STATIC = [
@@ -34,6 +34,12 @@ const STATIC = [
   './training-guide.js',    // ההסברים המלאים לטכניקות — נטען בדשבורד
   './workout-ui.js',        // תצוגת התוכנית והאימון בעיצוב החוברת — נטען בדשבורד
   './app-nav.js',           // 🧭 הסרגל התחתון של המתאמן: לשוניות, מסכי משנה וכותרות — נטען בדשבורד
+  './muscle-map.js',        // 💪 מפת השרירים: החישוב — במאמן ובמתאמן
+  './muscle-map-ui.js',     // 💪 מפת השרירים: הדמות והקיר
+  './avatar.js',            // 🧍 האווטאר: הבחירות — במאמן ובמתאמן
+  './avatar-data.js',       // 🧍 האווטאר: מידות ועקומות צבע — במאמן ובמתאמן
+  './avatar-art.js',        // 🧍 האווטאר: הציור (התמונות ב-img/avatar נשמרות בצפייה הראשונה)
+  './avatar-ui.js',         // 🧍 האווטאר: מסך היצירה — במתאמן
   './boot-route.js',        // 🚀 פתיחה מהירה: מחובר עם ניתוב שמור → ישר לאפליקציה — במסך הפתיחה ובמסך ההתחברות
   './manifest.json',
   './icon-192.png',

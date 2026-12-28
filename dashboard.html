@@ -31,6 +31,12 @@
   <script src="training-guide.js"></script>  <!-- ההסברים המלאים לטכניקות ולמדריך -->
   <script src="workout-ui.js"></script>      <!-- תצוגת התוכנית והאימון בעיצוב החוברת -->
   <script src="app-nav.js"></script>         <!-- 🧭 הניווט: לשוניות, מסכי משנה וחזרה -->
+  <script src="avatar.js"></script>          <!-- 🧍 האווטאר: הבחירות, מבנה הגוף והסלפי -->
+  <script src="avatar-data.js"></script>     <!-- 🧍 מידות ועקומות הצבע של התמונות (נוצר מהרינדורים) -->
+  <script src="avatar-art.js"></script>      <!-- 🧍 הרכבת הדמות מהשכבות -->
+  <script src="muscle-map.js"></script>      <!-- 💪 מפת השרירים: החישוב ורצף השבועות -->
+  <script src="muscle-map-ui.js"></script>   <!-- 💪 מפת השרירים: הדמות, המסך והאימון -->
+  <script src="avatar-ui.js"></script>       <!-- 🧍 מסך יצירת האווטאר -->
   <script id="fj-early-brand">
   /* 🎨 צבע המאמן לפני הציור הראשון, מהמטמון של הכניסה הקודמת. קודם הצבע הוחל
      רק כשהמיתוג חזר מהשרת, בסוף כל הטעינות, והמתאמן ראה כמה שניות את הכתום
@@ -828,6 +834,7 @@
     font-size: 1rem; font-weight: 700; color: #fff;
     margin-bottom: 10px; line-height: 1.4;
   }
+  .vol-week { font-size: 1.05rem; font-weight: 900; color: #FFD700; margin: 2px 0 14px; line-height: 1.4; }
   .vol-vs-badge {
     display: inline-flex; align-items: center; gap: 6px;
     background: rgba(255,255,255,0.06);
@@ -997,6 +1004,11 @@
        הסדר והמזהים נבדקים ב-tests/dashboard-shell.test.mjs -->
   <style>
     .fjh-card{background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.085); border-radius:22px;}
+    .av-inv{display:flex; align-items:center; gap:12px; margin-bottom:12px; padding:10px 12px;} .av-inv[hidden]{display:none;}
+    .av-inv canvas{flex:none; width:52px; height:52px; border-radius:50%; background:#04070f;}
+    .av-inv-go{flex:1; min-width:0; padding:4px 0; border:0; background:none; color:#fff; font-family:inherit; text-align:start; cursor:pointer;}
+    .av-inv-go b{display:block; font-size:15px; font-weight:800;} .av-inv-go span{display:block; margin-top:1px; font-size:12.5px; color:#9a9ea6;}
+    .av-inv-x{flex:none; width:36px; height:36px; border:0; border-radius:50%; background:none; color:#8a8f98; font-size:14px; cursor:pointer;}
     .fjh-hero{border-radius:26px; padding:18px; margin-bottom:12px; box-shadow:0 14px 34px rgba(0,0,0,.35);
       background:linear-gradient(150deg,rgba(var(--orange-rgb,255,107,0),.24),rgba(var(--orange-rgb,255,107,0),.05) 62%),#131315;
       border:1px solid rgba(var(--orange-rgb,255,107,0),.36);}
@@ -1072,6 +1084,10 @@
     </div>
     <!-- 🏋️ האימון הבא -->
     <div id="hl-next" class="fjh-hero" style="display:none;"></div>
+    <!-- 💪 מפת השרירים של השבוע (muscle-map-ui.js) -->
+    <div id="hl-muscles" style="display:none;"></div>
+    <!-- 🧍 הזמנה ליצור אווטאר, עד שנוצר אחד או שנסגרה (renderAvatarInvite) -->
+    <div id="hl-avatar" class="fjh-card av-inv" hidden><canvas width="1" height="1" aria-hidden="true"></canvas><button type="button" class="av-inv-go" onclick="openAvatar()"><b>שהדמות תיראה כמוך</b><span>יצירת אווטאר אישי</span></button><button type="button" class="av-inv-x" aria-label="הסתרה" onclick="hideAvatarInvite()">✕</button></div>
     <div class="fjh-g2">
       <button type="button" id="hl-kcal" class="fjh-card fjh-tile" onclick="navTo('nutrition')">
         <span class="fjh-top"><span class="fjh-t">תזונה · נותרו היום</span><span class="fjh-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v6a2.5 2.5 0 0 0 5 0V3M7.5 3v18"/><path d="M17.5 21V3c-2.2 1.6-3.5 4.6-3.5 8 0 1.6 1 2.6 3.5 2.6"/></svg></span></span>
@@ -1091,7 +1107,7 @@
     <div id="hl-cardio" style="display:none;margin-bottom:12px;"></div>
     <div class="fjh-g2">
       <button type="button" id="hl-streak" class="fjh-card fjh-tile" onclick="goDetail('history')">
-        <span class="fjh-top"><span class="fjh-t">רצף אימונים</span><span class="fjh-ic" style="color:#FFD700;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c3.600 0 6-2.500 6-6 0-3.500-2.500-5-3.500-8-2 1-3 3-3 5-1.200-.6-1.800-1.700-2-3-1.600 1.500-3.500 3.600-3.500 6 0 3.500 2.400 6 6 6z"/></svg></span></span>
+        <span class="fjh-top"><span class="fjh-t">רצף שבועות</span><span class="fjh-ic" style="color:#FFD700;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c3.600 0 6-2.500 6-6 0-3.500-2.500-5-3.500-8-2 1-3 3-3 5-1.200-.6-1.800-1.700-2-3-1.600 1.500-3.500 3.600-3.500 6 0 3.500 2.400 6 6 6z"/></svg></span></span>
         <span class="fjh-big sm" data-v>—</span>
         <span class="fjh-sub" data-s></span>
       </button>
@@ -1116,6 +1132,7 @@
       .fjp-av{width:64px; height:64px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center;
         background:linear-gradient(140deg,rgba(var(--orange-rgb,255,107,0),.35),rgba(var(--orange-rgb,255,107,0),.12));
         border:1.5px solid rgba(var(--orange-rgb,255,107,0),.55); font-size:23px; font-weight:900; color:var(--fj-ink, var(--orange));}
+      .fjp-av.pic{overflow:hidden; background:#04070f;} .fjp-av.pic canvas{width:100%; height:100%;}
       .fjp-who{min-width:0;}
       .fjp-name{font-size:20px; font-weight:900; line-height:1.2; color:#fff; overflow-wrap:anywhere;}
       .fjp-mail{font-size:12.5px; color:#9a9ea6; direction:ltr; text-align:right; overflow-wrap:anywhere;}
@@ -1193,6 +1210,11 @@
       <button type="button" class="fjp-row" onclick="openProfile()">
         <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2.200"/><path d="M5.800 16c.5-1.500 1.700-2.200 3.200-2.200s2.700.7 3.200 2.200M15 10h3.500M15 13.500h3.500"/></svg></span>
         <span class="fjp-tx"><b>הפרטים שלי</b><span>גיל, גובה, מטרה ופציעות</span></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-avatar" onclick="openAvatar()" hidden>
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.200"/><path d="M4 20.500c.6-4 3.800-6 8-6s7.400 2 8 6"/></svg></span>
+        <span class="fjp-tx"><b>האווטאר שלי</b><span>הדמות שלך במפת השרירים</span></span>
         <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
       </button>
       <button type="button" class="fjp-row" id="prof-row-checkin" onclick="goCheckin()">
@@ -1942,6 +1964,7 @@
     } catch (e) {}
     exerciseByName = {};
     exerciseDB.forEach(ex => { exerciseByName[ex.name.trim().toLowerCase()] = ex; });
+    if (window.MuscleMap) { MuscleMap.setLibrary(exerciseDB); renderHomeMuscles(); }
   }
 
   function findExercise(name) {
@@ -2425,6 +2448,7 @@
     ]);
     renderPackageCard(pkg);
     queueLoad(() => loadDebtCard(email));
+    queueLoad(loadWorkoutDates);   // 🔥 הרצף: כל התאריכים, מעבר ל-30 הרישומים האחרונים
     queueLoad(() => loadPeakWeekClient(email));
 
     trainingPlanLocal  = Array.isArray(tr?.plan) ? (tr.plan || []) : (tr?.plan?.active || []);
@@ -3784,6 +3808,7 @@
       return;
     }
     Object.assign(clientData, patch);
+    syncAvatarBuild();
     if (st) { st.style.color = '#4ade80'; st.textContent = 'נשמר ✓'; }
     setTimeout(closeProfile, 700);
   }
@@ -4399,19 +4424,24 @@
   }
 
   /* ── "היום שלי" — כרטיס פתיחה שמרכז הכל מנתונים קיימים ── */
+  /* 🔥 רצף שבועות (MuscleMap.weekStreak). הספירה הקודמת הייתה של ימים רצופים, ולכן כל יום
+     מנוחה שבתוכנית איפס אותה. workoutDates: כל תאריכי האימונים, כי workoutLogs מוגבל ל-30 */
+  let workoutDates = null;
   function workoutStreak() {
-    // consecutive days (ending today or yesterday) with at least one workout_log
-    const days = new Set((workoutLogs || []).map(l => l.log_date));
-    if (!days.size) return 0;
-    let streak = 0;
-    const d = new Date();
-    // allow the streak to still "count" if today isn't logged yet but yesterday was
-    if (!days.has(todayStr())) d.setDate(d.getDate() - 1);
-    for (;;) {
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      if (days.has(key)) { streak++; d.setDate(d.getDate() - 1); } else break;
-    }
-    return streak;
+    const dates = (workoutLogs || []).concat(workoutDates || []);
+    return MuscleMap.weekStreak(trainingPlanLocal, dates, todayStr());
+  }
+  /* "אימון אחד מתוך 4 השבוע": השורה שמתחת לרצף, בבית ובכרטיס "היום שלי" */
+  function streakSub(st) {
+    const did = st.now === 1 ? 'אימון אחד' : `${st.now} אימונים`;
+    return st.planned ? `השבוע: ${st.now} מתוך ${st.planned} אימונים` : `השבוע: ${did}`;
+  }
+  async function loadWorkoutDates() {
+    const { data } = await sb.from('workout_logs').select('log_date').eq('client_email', currentEmail).order('log_date', { ascending: false }).limit(400);
+    if (!data) return;
+    workoutDates = data;
+    renderLauncher();
+    renderKeepingScope('today-card', renderTodayCard);
   }
 
   /* 📊 WEEKLY SUMMARY — % improvement per parameter vs last week (week starts Sunday) */
@@ -4529,7 +4559,7 @@
       ? tile('🍽️', 'תזונה', '—', calTarget > 0 ? `מתוך ${calTarget.toLocaleString('he-IL')} קק"ל` : 'לא הוגדר יעד', '#aaa')
       : tile('🍽️', 'נותרו היום', `${calLeft.toLocaleString('he-IL')}`, `מתוך ${calTarget.toLocaleString('he-IL')} קק"ל`, calLeft < 0 ? '#f87171' : '#fff');
     const stepsTile = tile('🚶', 'צעדים', steps.toLocaleString('he-IL'), steps >= 10000 ? '🎯 יעד הושג!' : 'יעד: 10,000', steps >= 10000 ? '#4ade80' : '#fff');
-    const streakTile = tile('🔥', 'רצף אימונים', streak > 0 ? `${streak} ימים` : 'אין רצף', streak >= 3 ? 'אלוף! שמור על זה' : 'התחל היום', streak >= 3 ? '#FFD700' : '#fff');
+    const streakTile = tile('🔥', 'רצף שבועות', streak.weeks > 0 ? fjhCount(streak.weeks, 'שבוע אחד', 'שבועות') : 'מתחילים השבוע', streakSub(streak), streak.weeks >= 3 ? '#FFD700' : '#fff');
 
     document.getElementById('today-tiles').innerHTML = workoutTile + nutriTile + stepsTile + streakTile;
 
@@ -4756,6 +4786,7 @@
     if (window.WUI) {
       document.getElementById('session-body').innerHTML = WUI.sessionHtml();
       WUI.updateProgress();
+      if (window.MuscleUI) MuscleUI.sessionStrip(workoutSession, myLook());
       return;
     }
     const exs = workoutSession.exercises;
@@ -4910,6 +4941,7 @@
       const rt = workoutSession.exercises[ei].restTime;
       if (rt > 0) startRest(rt);
     }
+    if (window.MuscleUI) MuscleUI.onSet(workoutSession, ei, set.completed);   // 💪 השריר נדלק
     persistWorkout();
   }
 
@@ -5183,6 +5215,7 @@
     }
     document.getElementById('workout-session').classList.remove('open');
     document.body.style.overflow = '';
+    if (window.MuscleUI) MuscleUI.endSession();
     /* הכפתור ננעל בלחיצה על "סיים ושלח" (finishWorkout). אם השמירה נקטעה —
        רשת שנתקעה ומזעור באמצע — האימון הבא לא יתחיל עם כפתור נעול. */
     const fb = document.getElementById('btn-finish');
@@ -5293,7 +5326,7 @@
 
     // Fetch historical logs BEFORE saving for PR + volume comparison
     const { data: histLogs } = await sb.from('workout_logs')
-      .select('exercises, day_name, total_volume')
+      .select('exercises, day_name, total_volume, log_date')
       .eq('client_email', currentEmail)
       .order('log_date', { ascending: false })
       .limit(100);
@@ -5370,7 +5403,8 @@
 
     // Show volume popup
     const totalSets = exercises.reduce((a, ex) => a + (ex.sets?.length || 0), 0);
-    showVolumeModal(totalVolume, prevVol || 0, totalSets, exercises.length, Math.floor(elapsed / 60), workoutSession.dayName, pace);
+    showVolumeModal(totalVolume, prevVol || 0, totalSets, exercises.length, Math.floor(elapsed / 60), workoutSession.dayName, pace,
+      AppNav.weekWorkoutLine(histLogs, todayStr(), workoutSession.dayName));
 
     if (prs.length) {
       setTimeout(() => celebratePR(prs), 600);   // 💥 full celebration (confetti + share)
@@ -5580,7 +5614,8 @@
     const name = String(c.name || '').trim();
     /* ראשי תיבות: האות הראשונה בשתי המילים הראשונות */
     const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => Array.from(w)[0]).join('');
-    const av = document.getElementById('prof-initials'); if (av) av.innerHTML = esc(ini);
+    const av = document.getElementById('prof-initials'); if (av && !av.classList.contains('pic')) av.innerHTML = esc(ini);
+    drawAvatarPic();
     const nm = document.getElementById('prof-name'); if (nm) nm.innerHTML = esc(name);
     renderProfileCard();
     /* צ'ק-אין: לעצמאי אין מאמן, ולכן אין שורה. התג באותו תנאי של התזכורת בבית */
@@ -6108,14 +6143,15 @@
     const sf = document.getElementById('hl-steps-fill'); if (sf) sf.style.width = Math.min(100, steps / 10000 * 100) + '%';
     const sn = document.getElementById('hl-steps-num'); if (sn) sn.textContent = steps.toLocaleString('he-IL');
     renderHomeNext();
+    renderHomeMuscles();
     // 🍽️ נותרו היום. הציור הקודם נשאר עד שהתשובה מגיעה (מהזיכרון: באותו רגע)
     todayCalLeft().then(drawHomeKcal);
     // 🔥 רצף אימונים
     const streakEl = document.getElementById('hl-streak');
     if (streakEl && _homeReady) {
-      const n = workoutStreak();
-      fjhPut(streakEl, 'v', n > 0 ? fjhCount(n, 'יום אחד', 'ימים') : 'אין רצף');
-      fjhPut(streakEl, 's', n > 0 ? 'ממשיכים גם מחר' : '');
+      const st = workoutStreak();
+      fjhPut(streakEl, 'v', st.weeks > 0 ? fjhCount(st.weeks, 'שבוע אחד', 'שבועות') : 'מתחילים השבוע');
+      fjhPut(streakEl, 's', streakSub(st));
     }
     // 🌐 קהילה. לעצמאי אין פיד (renderCommunity), רק ההרגלים
     const comEl = document.getElementById('hl-community');
@@ -6224,6 +6260,67 @@
     el.innerHTML = (lbl ? `<div class="fjh-lbl">${lbl}</div>` : '') + `<h2>${title}</h2>` +
       (chips.length ? `<div class="fjh-chips">${chips.map(c => `<span class="fjh-chip">${c}</span>`).join('')}</div>` : '') + btn;
     el.style.display = '';
+  }
+
+  /* 💪 השרירים שעבדו השבוע. מחכה למאגר התרגילים (loadExerciseDB מצייר שוב): בלעדיו שם
+     שלא מוכר לכללים לא מדליק כלום. ליווי שהסתיים: הכרטיס יורד יחד עם "האימון הבא" */
+  function muscleData() {
+    return { look: myLook(), plan: trainingPlanLocal, logs: workoutLogs || [], today: todayStr() };
+  }
+  function renderHomeMuscles() {
+    const el = document.getElementById('hl-muscles');
+    if (!el || !window.MuscleUI || !_homeReady || !exerciseDB.length) return;
+    if (!isFreelancer() && clientData?.coaching_end && coachingDaysLeft(clientData.coaching_end) < 0) { el.style.display = 'none'; renderAvatarInvite(); return; }
+    MuscleUI.homeCard(el, { ...muscleData(), onOpen: openMuscleMap, onHide: renderAvatarInvite });
+    renderAvatarInvite();
+  }
+  function openMuscleMap() {
+    MuscleUI.open({ ...muscleData(), title: 'השרירים שלי', actions: avatarOn() ? [{ label: Avatar.own(clientData) ? 'האווטאר שלי' : 'יצירת אווטאר אישי', sec: true, run: openAvatar }] : [] });
+  }
+
+  /* 🧍 האווטאר (avatar.js). עד שהעמודה clients.avatar קיימת במסד הכול מוסתר, ואז מופיע לבד */
+  const avatarOn = () => !!(window.AvatarUI && window.AVATAR_DATA && clientData && 'avatar' in clientData);
+  const myLook = () => Avatar.of(clientData);
+  function avatarMetrics() {
+    const c = clientData || {}, last = k => ((progressEntries || []).find(e => e[k]) || {})[k];
+    return { weight: c.current_weight || last('weight'), height: c.height, fat: last('body_fat_pct') || c.body_fat };
+  }
+  async function saveAvatar(avatar) {
+    const { data, error } = await sb.from('clients').update({ avatar }).eq('email', currentEmail).select('email');
+    if (error || !data || !data.length) return false;
+    clientData.avatar = avatar;
+    renderHomeMuscles(); renderAvatarInvite(); drawAvatarPic();
+    return true;
+  }
+  function openAvatar() {
+    if (!avatarOn()) return;
+    AvatarUI.open({
+      look: myLook(), isNew: !Avatar.own(clientData), metrics: avatarMetrics(), byG,
+      ask: body => aiFetch('', { body: JSON.stringify(body) }).then(r => { if (!r.ok) throw new Error('ai ' + r.status); return r.json(); }),
+      save: a => saveAvatar(a).then(ok => { if (ok) showDashToast('האווטאר נשמר ✓'); return ok; }),
+    });
+  }
+  /* מבנה גוף אוטומטי: המשקל השתנה → הגוף מתעדכן ונשמר, כדי שגם המאמן יראה אותו */
+  function syncAvatarBuild() {
+    if (!avatarOn() || !Avatar.own(clientData) || document.getElementById('av-screen')) return;   // העורך פתוח: הוא שומר
+    const a = myLook(), b = a.auto && Avatar.buildFor({ ...avatarMetrics(), sex: a.sex });
+    if (b && b !== a.build) saveAvatar({ ...a, build: b });
+  }
+  function renderAvatarInvite() {
+    const el = document.getElementById('hl-avatar'); if (!el) return;
+    const map = document.getElementById('hl-muscles');
+    let off = false; try { off = localStorage.getItem('fj_avatar_invite') === 'off'; } catch (e) { }
+    el.hidden = off || !avatarOn() || Avatar.own(clientData) || !map || map.style.display === 'none';
+    if (!el.hidden && !el._on) { el._on = 1; AvatarArt.portrait(el.querySelector('canvas'), myLook(), { close: true, width: 150 }); }
+  }
+  function hideAvatarInvite() { try { localStorage.setItem('fj_avatar_invite', 'off'); } catch (e) { } renderAvatarInvite(); }
+  /* העיגול בפרופיל: הפנים של האווטאר במקום ראשי התיבות */
+  function drawAvatarPic() {
+    const el = document.getElementById('prof-initials'), row = document.getElementById('prof-row-avatar');
+    if (row) row.hidden = !avatarOn();
+    if (!el || !avatarOn() || !Avatar.own(clientData)) return;
+    const c = document.createElement('canvas');
+    AvatarArt.portrait(c, myLook(), { close: true, width: 192 }).then(ok => { if (ok) { el.replaceChildren(c); el.classList.add('pic'); } });
   }
 
   /* 🍽️ אריח התזונה: נותרו היום מתוך היעד. בלי יעד: "—" ו"לא הוגדר יעד" */
@@ -8775,7 +8872,8 @@ ${foodList || 'אין פריטים'}
     up:   ['אתה בדרך הנכונה 👏', 'תמשיך ככה, זה עובד!', 'התקדמות יפה — כל אימון חזק יותר', 'עוד צעד קדימה 🚀', 'ככה בונים תוצאות', 'המשקל עולה, המחויבות ניכרת'],
     same: ['יציבות זו כוח — שמור על הקצב', 'איתן כסלע 🪨 בדיוק כמו שעבר', 'עקביות מנצחת כישרון — כל הכבוד', 'שומר על הרמה, מכאן פורצים'],
     down: ['יום פחות? קורה לאלופים 💪 הבא שלך', 'לא כל יום שיא — העיקר שהגעת', 'התאוששות היא חלק מהתהליך, כבוד שבאת', 'ירידה קטנה, לא נסיגה — נצמד לתוכנית'],
-    first:['התחלה מצוינת! מכאן רק עולים 🚀', 'האימון הראשון ביום הזה — ברוך הבא למסלול!', 'צעד ראשון נעשה — עכשיו בונים מומנטום 🔥'],
+    first:['התחלה מצוינת! מכאן רק עולים 🚀', 'צעד ראשון נעשה — עכשיו בונים מומנטום 🔥'],
+    more: ['ככה בונים תוצאות 💪', 'עוד אימון בפנים, ממשיכים ככה 🔥', 'אימון ועוד אימון, ככה זה עובד 👏'],   // אין למה להשוות, אבל זה לא האימון הראשון השבוע
   };
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
@@ -8793,7 +8891,7 @@ ${foodList || 'אין פריטים'}
     return `⏱ האימון היה איטי מהמתוכנן: ${p.over} דקות מעל הזמן (${p.dur} מתוך ${p.est}). השתדל לעמוד בזמנים בפעם הבאה.`;
   }
 
-  function showVolumeModal(currentVol, prevVol, totalSets, exCount, durationMin, dayName, pace) {
+  function showVolumeModal(currentVol, prevVol, totalSets, exCount, durationMin, dayName, pace, weekLine) {
     const m = getVolMilestone(currentVol);
     const paceEl = document.getElementById('vol-pace');
     if (paceEl) {
@@ -8813,8 +8911,8 @@ ${foodList || 'אין פריטים'}
       vsPct = Math.round(Math.abs(diff) / prevVol * 100);
       vsDir = diff > 0 ? 'up' : (diff < 0 ? 'down' : 'same');
     }
-    const motivation = pick(vsDir === 'up' ? (vsPct >= 10 ? MOTIVATION.big : MOTIVATION.up) : MOTIVATION[vsDir]);
-    lastVolumeShareData = { vol: currentVol, totalSets, exCount, durationMin, dayName: dayName || '', emoji: m.emoji, milestone: m.text, vsDir, vsPct, motivation };
+    const motivation = pick(vsDir === 'up' ? (vsPct >= 10 ? MOTIVATION.big : MOTIVATION.up) : MOTIVATION[vsDir === 'first' && weekLine && !weekLine.includes('הראשון') ? 'more' : vsDir]);
+    lastVolumeShareData = { vol: currentVol, totalSets, exCount, durationMin, dayName: dayName || '', emoji: m.emoji, milestone: m.text, vsDir, vsPct, motivation, weekLine: weekLine || '' };
 
     document.getElementById('vol-emoji').textContent = m.emoji;
     document.getElementById('vol-compare-text').textContent = m.text;
@@ -8826,7 +8924,11 @@ ${foodList || 'אין פריטים'}
     if (vsDir === 'up')        vsEl.innerHTML = `<span style="color:#4ade80">📈 התקדמות ב-${vsPct}%</span> מאימון שעבר`;
     else if (vsDir === 'down') vsEl.innerHTML = `<span style="color:#f87171">↓ ${vsPct}%</span> מאימון שעבר`;
     else if (vsDir === 'same') vsEl.innerHTML = `<span style="color:#aaa">⟷ זהה לאימון שעבר</span>`;
-    else                       vsEl.innerHTML = '⭐ האימון הראשון שלך ביום הזה!';
+    /* איזה אימון זה בשבוע, תמיד; ההשוואה מתחתיו רק כשיש אימון קודם להשוות אליו */
+    vsEl.style.display = vsDir === 'first' ? 'none' : '';
+    const wkEl = document.getElementById('vol-week');
+    wkEl.textContent = weekLine ? `⭐ ${weekLine}!` : '';
+    wkEl.style.display = weekLine ? '' : 'none';
     const motEl = document.getElementById('vol-motivation');
     if (motEl) motEl.textContent = motivation;
 
@@ -9195,9 +9297,9 @@ ${foodList || 'אין פריטים'}
         ctx.fillStyle = bgcol; ctx.fill();
         ctx.lineWidth = 1.5; ctx.strokeStyle = col + '55'; ctx.stroke();
         ctx.fillStyle = col; ctx.fillText(txt, CX, pillY + 4);
-      } else {
+      } else if (d.weekLine) {
         ctx.font = '800 34px Heebo, sans-serif';
-        const txt = '⭐  האימון הראשון ביום הזה';
+        const txt = '⭐  ' + d.weekLine;
         const vw = ctx.measureText(txt).width + 60;
         rr(CX - vw / 2, pillY - 36, vw, 60, 30);
         ctx.fillStyle = 'rgba(255,215,0,0.12)'; ctx.fill();
@@ -10452,6 +10554,7 @@ ${foodList || 'אין פריטים'}
         .select('date,weight,body_fat_pct').eq('client_email', currentEmail)
         .order('date', { ascending: false }).limit(90);
       progressEntries = data || [];
+      syncAvatarBuild();
     } catch(e) { progressEntries = []; }
     renderProgressSection();
   }
@@ -10753,6 +10856,7 @@ ${foodList || 'אין פריטים'}
     <div class="vol-label">נפח אימון כולל</div>
     <div class="vol-number" id="vol-number">0 ק"ג</div>
     <div class="vol-compare-text" id="vol-compare-text"></div>
+    <div class="vol-week" id="vol-week"></div>
     <div class="vol-vs-badge" id="vol-vs-badge"></div>
     <div id="vol-motivation" style="font-size:0.92rem;font-weight:800;color:#FFD700;margin:-6px 0 18px;line-height:1.4;"></div>
     <div id="vol-pace" style="display:none;font-size:0.86rem;font-weight:800;line-height:1.5;margin:-8px 0 16px;padding:9px 12px;border:1px solid;border-radius:12px;"></div>
