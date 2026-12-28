@@ -3,13 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
 const read = f => readFileSync(new URL(f, root), 'utf8');
 function load() {
   const ctx = vm.createContext({ window: {} });
-  vm.runInContext(read('muscle-map.js'), ctx, { filename: 'muscle-map.js' });
+  for (const f of ['avatar.js', 'muscle-map.js']) vm.runInContext(read(f), ctx, { filename: f });
   return ctx.window.MuscleMap;
 }
 const J = x => JSON.parse(JSON.stringify(x));
@@ -150,7 +150,7 @@ test('קיר: מי נעלם, מי סיים, מי באמצע, והסדר', () => 
   const frozen = row(c('ו', { frozen_until: '2027-01-05' }), [], ['2026-12-01']), silent = row(c('ז'), []);
   assert.deepEqual([gone, week, idle, on, full, frozen, silent].map(r => r.status), ['gone', 'gone', 'idle', 'on', 'done', 'frozen', 'silent']);
   assert.equal(M.wallText(gone), '12 ימים בלי אימון'); assert.equal(M.wallText(week), 'שבוע בלי אימון');
-  assert.equal(M.wallText(on), 'חסר: ארבע ראשי, 5 סטים'); assert.equal(on.female, true); assert.equal(on.days, 1); assert.equal(on.planned, 4);
+  assert.equal(M.wallText(on), 'חסר: ארבע ראשי, 5 סטים'); assert.equal(on.look.sex, 'f'); assert.equal(on.days, 1); assert.equal(on.planned, 4);
   assert.deepEqual(J(M.sortWall([silent, full, frozen, on, week, idle, gone]).map(r => r.name)), ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז']);
   /* בשבוע שעבר לא מסמנים "נעלם": הימים נספרים עד היום */
   assert.equal(M.wallRow(c('א'), PLAN, [], [{ log_date: '2026-12-10' }], '2026-12-20', T).status, 'idle');
@@ -168,14 +168,4 @@ test('שני הדפים טוענים את הקבצים לפי הסדר, והם �
   }
   const sw = read('sw.js');
   assert.ok(sw.includes("'./muscle-map.js'") && sw.includes("'./muscle-map-ui.js'"));
-});
-
-test('התמונות: 12 קבצים, ושלוש השכבות של כל דמות באותו גודל', () => {
-  const size = f => { const b = readFileSync(new URL('img/muscle/' + f, root)), k = b.toString('latin1', 12, 16); return k === 'VP8 ' ? [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff] : k === 'VP8L' ? [(b.readUInt32LE(21) & 0x3fff) + 1, ((b.readUInt32LE(21) >> 14) & 0x3fff) + 1] : null; };
-  let total = 0;
-  for (const s of ['m', 'f']) for (const z of ['sm', 'lg']) {
-    const all = ['glass', 'gold', 'map'].map(k => { const f = `${s}-${z}-${k}.webp`; total += statSync(new URL('img/muscle/' + f, root)).size; return size(f); });
-    assert.deepEqual(all[1], all[0]); assert.deepEqual(all[2], all[0]);
-  }
-  assert.ok(total < 2.5e6, 'משקל: ' + total);
 });

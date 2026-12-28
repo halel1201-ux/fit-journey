@@ -1,11 +1,12 @@
 /* ══ 💪 מפת השרירים: הציור והמסכים ══
    משותף למתאמן (dashboard.html) ולמאמן (coach.html). החישוב ב-muscle-map.js.
 
-   הדמות היא שלוש תמונות באותו גודל, שרונדרו מאותו מודל:
-     glass  האדם כמו שהוא, בלי שריר דולק
-     gold   כל השרירים בזהב
+   הדמות היא האווטאר של המתאמן (look, ראו avatar.js). לכל מבנה גוף שלוש
+   שכבות באותו גודל, שרונדרו מאותו מודל:
+     glass  האדם כמו שהוא, בלי שריר דולק. מצויר ב-avatar-art.js
+     gold   כל השרירים בזהב, והשקיפות היא כמה זהב יש בפיקסל
      map    לכל פיקסל: אדום = מספר השריר × 12 (הסדר ב-MuscleMap.KEYS),
-            ירוק = התור של הסיב הזה להידלק
+            ירוק = התור של הסיב הזה להידלק, כחול = עור
    כל מצב מורכב מהן כאן, בקנבס: סיב שהתור שלו הגיע הוא זהב, וסיב בשריר
    שעבד ועוד מחכה לסטים הוא ברונזה כהה. לכן אין תמונה לכל מצב, וכל סט
    ממלא עוד סיבים.
@@ -13,7 +14,7 @@
    sm לבית, לאימון ולקיר. lg רק במסך המפה, ונטען כשפותחים אותו. */
 (function () {
   const M = window.MuscleMap;
-  const DIR = 'img/muscle/';
+  const DIR = 'img/avatar/';
   const CSS = `
 .mm-fig{ position:relative; }
 .mm-fig[hidden]{ display:none !important; }
@@ -102,16 +103,32 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
   const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
-  /* ── התמונות ── טעינה אחת לכל דמות וגודל. טעינה שנכשלה לא נזכרת */
-  const packs = {};
-  function pack(female, size) {
-    const id = (typeof female === 'string' ? female : female ? 'f' : 'm') + '-' + size;   // מחרוזת = אווטאר של מתאמן
-    if (!packs[id]) packs[id] = Promise.all(['glass', 'gold', 'map'].map(k => pixels(DIR + id + '-' + k + '.webp'))).then(index)
-      .catch(e => { delete packs[id]; throw e; });
-    return packs[id];
+  /* ── התמונות ── השרירים (bodies) משותפים לכל מי שיש לו אותו מבנה גוף, והאדם עצמו
+     (packs) הוא של אווטאר אחד. טעינה אחת לכל אחד מהם, וטעינה שנכשלה לא נזכרת */
+  const bodies = {}, packs = {};
+  function body(look, size) {
+    const id = look.sex + '-' + look.build + '-' + size;
+    if (!bodies[id]) bodies[id] = Promise.all(['gold', 'map'].map(k => pixels(DIR + id + '-' + k + '.webp'))).then(index)
+      .catch(e => { delete bodies[id]; throw e; });
+    return bodies[id];
   }
-  /* הגדולה תופסת כ-30MB בזיכרון. משוחררת כשאין מפה פתוחה ואין אימון */
-  function dropLarge() { if (live || document.getElementById('mm-screen')) return; Object.keys(packs).forEach(k => { if (k.endsWith('-lg')) delete packs[k]; }); }
+  const dress = (look, size) => body(look, size).then(B => window.AvatarArt.paint(look, size, { skin: B.skin }).then(p => ({ ...B, glass: p.data, occ: p.occ })));
+  /* once: בקיר כל כרטיס הוא אדם אחר שמצויר פעם אחת, ואין טעם לשמור את כולם */
+  function pack(look, size, once) {
+    const id = window.Avatar.key(look) + '-' + size;
+    if (packs[id]) return packs[id];
+    const p = dress(look, size); if (once) return p;
+    return (packs[id] = p.catch(e => { delete packs[id]; throw e; }));
+  }
+  /* הגדולה תופסת כ-40MB בזיכרון. משוחררת כשאין מפה פתוחה ואין אימון */
+  function dropLarge() {
+    if (live || document.getElementById('mm-screen')) return;
+    drop('lg');
+  }
+  function drop(size) {
+    [bodies, packs].forEach(m => Object.keys(m).forEach(k => { if (k.endsWith('-' + size)) delete m[k]; }));
+    if (window.AvatarArt) window.AvatarArt.drop(size);
+  }
   function pixels(src) {
     return new Promise((ok, bad) => {
       const im = new Image();
@@ -129,12 +146,13 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
   /* רק הפיקסלים של השרירים, ולכל שריר המסגרת שלו (לתקריב): מלפנים או מאחור, ובכל
      אחד מהם 0 = חצי הגוף השמאלי בתמונה, 1 = הימני. במנות קצרות: התמונה הגדולה
      נטענת באמצע אימון, והדף לא צריך לקפוא בשבילה */
-  async function index([glass, gold, map]) {
-    const w = glass.width, H = glass.height, n = w * H, m = map.data, id = new Uint8Array(n), turn = new Uint8Array(n), at = new Uint32Array(n), box = {}, half = w / 4;
+  async function index([gold, map]) {
+    const w = map.width, H = map.height, n = w * H, m = map.data, id = new Uint8Array(n), skin = new Uint8Array(n), turn = new Uint8Array(n), at = new Uint32Array(n), box = {}, half = w / 4;
     let c = 0;
     for (let y = 0; y < H; y++) {
       if (y % 120 === 119) await new Promise(z => setTimeout(z));
       for (let x = 0, i = y * w; x < w; x++, i++) {
+        skin[i] = m[i * 4 + 2];
         const r = m[i * 4]; if (!r) continue;
         const g = (r + 6) / 12 | 0; if (g > M.KEYS.length) continue;
         id[i] = g; turn[i] = m[i * 4 + 1]; at[c++] = i;
@@ -143,14 +161,14 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
         else { if (x < b[0]) b[0] = x; if (x > b[2]) b[2] = x; b[3] = y; b[4]++; }
       }
     }
-    return { w, h: H, glass: glass.data, gold: gold.data, id, turn, at: at.slice(0, c), box, A: new Uint8Array(n), T: new Uint8Array(n) };   // A, T: ראו compose
+    return { w, h: H, gold: gold.data, skin, id, turn, at: at.slice(0, c), box, A: new Uint8Array(n), T: new Uint8Array(n) };   // A, T: ראו compose
   }
 
   /* הרכבה: levels = { שריר: 0..1 }. only: קבוצה שנבחרה, והשאר מתעמעמות.
      flash: { שריר: 0..1 } הבזק של סט חדש. r: מלבן, כדי להרכיב רק תקריב */
   function compose(p, levels, o) {
     o = o || {};
-    const { w, id, turn, gold: G, A, T } = p, r = o.rect || null, W = r ? r[2] : w, out = new ImageData(W, r ? r[3] : p.h), d = out.data;
+    const { w, id, turn, gold: G, occ, A, T } = p, r = o.rect || null, W = r ? r[2] : w, out = new ImageData(W, r ? r[3] : p.h), d = out.data;
     if (r) for (let y = 0; y < r[3]; y++) { const s = ((y + r[1]) * w + r[0]) * 4; d.set(p.glass.subarray(s, s + W * 4), y * W * 4); }
     else d.set(p.glass);
     const act = [], lit = [], mul = [];
@@ -184,8 +202,9 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
         continue;
       }
       const a = (A[i] * 2 + A[i - 1] + A[i + 1] + A[i - w] + A[i + w]) / 1530, t = (T[i] * 2 + T[i - 1] + T[i + 1] + T[i - w] + T[i + w]) / 1530;   // 6 × 255
-      /* הזהב כבר אפוי לתוך העור בתמונה השנייה. סיב שנדלק = כולו, סיב שעוד מחכה = גוון חם וקל */
-      const s = i * 4, j = r ? (((i / w | 0) - r[1]) * W + i % w - r[0]) * 4 : s, F = F0 > 1 ? F0 : 1, k = (t + Math.max(0, a - t) * 0.30) * (F0 < 1 ? F0 : 1), b = 1 - k;
+      /* סיב שנדלק = כל הזהב, סיב שעוד מחכה = גוון חם וקל. שיער ארוך שיורד על הגב מסתיר */
+      const s = i * 4, j = r ? (((i / w | 0) - r[1]) * W + i % w - r[0]) * 4 : s, F = F0 > 1 ? F0 : 1;
+      const k = (t + Math.max(0, a - t) * 0.30) * (F0 < 1 ? F0 : 1) * G[s + 3] / 255 * (occ ? 1 - occ[i] / 255 : 1), b = 1 - k;
       d[j] = d[j] * b + G[s] * k * F; d[j + 1] = d[j + 1] * b + G[s + 1] * k * F; d[j + 2] = d[j + 2] * b + G[s + 2] * k * F;
     }
     return out;
@@ -209,7 +228,8 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
   const raf = (ms, step, end) => { const t0 = performance.now(); (function f(t) { const q = Math.min(1, Math.max(0, (t - t0) / ms)); step(1 - Math.pow(1 - q, 3), q); if (q < 1) requestAnimationFrame(f); else if (end) end(); })(t0); };
 
   /* ── דמות על המסך ── set(levels, { from, only }) מצייר, ועם from ממלא בהדרגה.
-     width: רוחב הקנבס בפיקסלים, כשצריך פחות מגודל התמונה (הקיר) */
+     look: האווטאר.  width: רוחב הקנבס בפיקסלים, כשצריך פחות מגודל התמונה.
+     once: ציור אחד, ואז התמונות משוחררות (הקיר) */
   function figure(el, o) {
     css();
     el.classList.add('mm-fig');
@@ -223,10 +243,10 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
       cv.width = o.width; cv.height = Math.round(o.width * P.h / P.w);
       const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(t, 0, 0, cv.width, cv.height);
     };
-    const ready = pack(o.female, o.size || 'sm').then(p => { P = p; return p; });
+    const ready = pack(o.look, o.size || 'sm', o.once).then(p => { P = p; return p; });
     /* הדמות הגדולה מתמלאת עם התמונה הקטנה, ורק הפריים האחרון בגדולה: בטלפון איטי
        הרכבה אחת של הגדולה לוקחת יותר מפריים */
-    const light = o.size === 'lg' ? pack(o.female, 'sm').catch(() => null) : null;
+    const light = o.size === 'lg' ? pack(o.look, 'sm').catch(() => null) : null;
     const soft = (S, levels, x) => {
       const t = soft.c || (soft.c = document.createElement('canvas')); t.width = S.w; t.height = S.h;
       t.getContext('2d').putImageData(compose(S, levels, x), 0, 0);
@@ -262,7 +282,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
   }
 
   /* ══ מסך המפה ══
-     o: { title, female, plan, logs, today, start, coach, actions: [{ label, run, sec }] } */
+     o: { title, look, plan, logs, today, start, coach, actions: [{ label, run, sec }] } */
   function open(o) {
     css(); close();
     const now = o.today || today(), cur = M.weekStart(now), plan = M.planTally(o.plan);
@@ -278,7 +298,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
       </div></div>`;
     document.body.appendChild(ov);
     const keep = document.body.style.overflow; document.body.style.overflow = 'hidden'; document.body.classList.add('mm-on');
-    const q = s => ov.querySelector(s), fig = figure(q('[data-fig]'), { female: o.female, size: 'lg', alt: 'הגוף מלפנים ומאחור, והשרירים שעבדו בזהב' });
+    const q = s => ov.querySelector(s), fig = figure(q('[data-fig]'), { look: o.look, size: 'lg', alt: 'הגוף מלפנים ומאחור, והשרירים שעבדו בזהב' });
     let start = o.start || cur, sel = null, done, lv = {};
     fig.ready.catch(() => { q('[data-fig]').innerHTML = '<div class="mm-none">התמונה לא נטענה. הרשימה למטה מעודכנת.</div>'; q('[data-fig]').hidden = false; });
 
@@ -336,7 +356,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
     if (!el) return;
     const now = o.today || today(), start = M.weekStart(now), plan = M.planTally(o.plan), done = M.weekTally(o.logs, start);
     if (!plan.total && !done.total) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; return; }
-    const lv = M.levels(done, plan), sig = JSON.stringify([start, o.female || false, lv, done.total, plan.total]);
+    const lv = M.levels(done, plan), who = window.Avatar.key(o.look), sig = JSON.stringify([start, who, lv, done.total, plan.total]);
     el.style.display = '';
     if (el._sig === sig) return;
     css();
@@ -348,7 +368,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
     el.querySelector('button').onclick = o.onOpen;
     el.querySelector('[data-n]').innerHTML = `<b>${done.total}</b>${plan.total ? ' מתוך ' + plan.total : ''} סטים`;
     el.querySelector('[data-g]').textContent = M.gapText(M.gap(done, plan));
-    if (!el._fig || el._fem !== (o.female || false)) { el._fig = figure(el.querySelector('[data-f]'), { female: o.female }); el._fem = o.female || false; }
+    if (!el._fig || el._who !== who) { el._fig = figure(el.querySelector('[data-f]'), { look: o.look }); el._who = who; }
     /* בלי תמונה הכרטיס יורד, והציור הבא של הבית מנסה שוב */
     el._fig.set(lv, { from: el._lv || {} }).then(ok => { if (ok === false) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; el._lv = null; } });
     el._lv = lv;
@@ -357,9 +377,9 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
   /* ══ באימון ══ המלא כאן הוא האימון עצמו: כשכל הסטים שלו סומנו, כל השרירים שלו בזהב */
   /* באימון אחד שריר שרק עוזר מקבל מעט סטים ומתמלא ראשון. לכן הוא נעצר בברונזה */
   const HELPER = 0.4;
-  let live = null;   // { fig, lv, plan, female, sharp }
+  let live = null;   // { fig, lv, plan, look, sharp }
   function sessionTally(ws, doneOnly) { return M.tally(((ws && ws.exercises) || []).map(e => ({ name: e.name, demo_ex_id: e.demo_ex_id, sets: e.sets })), doneOnly); }
-  function sessionStrip(ws, female) {
+  function sessionStrip(ws, look) {
     const body = document.getElementById('session-body');
     if (!body || !ws) return;
     css();
@@ -370,11 +390,11 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
     const prog = body.querySelector('.wui-prog');   // מתחת לכותרת ולפס ההתקדמות
     if (prog) prog.after(el); else body.insertBefore(el, body.firstChild);
     const lv = M.levels(sessionTally(ws, 'ticked'), plan, HELPER);
-    live = { fig: figure(el.firstChild, { female }), lv, plan, female, sharp: null };
+    live = { fig: figure(el.firstChild, { look }), lv, plan, look, sharp: null };
     live.fig.set(lv).then(ok => { if (ok === false) el.classList.add('nofig'); }); chips(sessionTally(ws, 'ticked'));
     /* התקריב של ההבזק מהתמונה הגדולה. נטענת אחרי שהאימון כבר על המסך; עד אז הקטנה */
     const me = live;
-    setTimeout(() => { if (live === me) pack(female, 'lg').then(P => { me.sharp = P; }, () => {}); }, 1500);
+    setTimeout(() => { if (live === me) pack(look, 'lg').then(P => { me.sharp = P; }, () => {}); }, 1500);
   }
   function chips(done) {
     const el = document.querySelector('#mm-strip .mm-chips'); if (!el || !live) return;
@@ -392,7 +412,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
   let popT = 0;
   function pop(gid, keys, from, to, done) {
     const me = live;
-    (me.sharp ? Promise.resolve(me.sharp) : pack(me.female, 'sm')).then(P => {
+    (me.sharp ? Promise.resolve(me.sharp) : pack(me.look, 'sm')).then(P => {
       const r = zoomRect(P, keys, 1.6, SIDES.includes(gid)); if (!r || me !== live) return;
       let el = document.getElementById('mm-pop');
       if (!el) { el = document.createElement('div'); el.id = 'mm-pop'; el.className = 'mm-pop'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el); }
@@ -425,7 +445,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
           : '<div class="mm-none">אין עדיין אימונים רשומים אצל המתאמנים שלך.<br>ברגע שמישהו ירשום אימון, הגוף שלו יידלק כאן.</div>'}
         ${quiet.length ? `<div class="mm-silent"><b>לא רשמו אימון ב-5 השבועות האחרונים (${quiet.length}):</b> ${quiet.map(r => h(r.name)).join(', ')}</div>` : ''}</div>`;
       if (io) io.disconnect();
-      const paint = b => { if (seen.has(b)) return; seen.set(b, 1); const r = show[+b.dataset.i]; figure(b.querySelector('.mm-fig'), { female: r.female, width: 330, alt: 'השרירים שעבדו אצל ' + r.name }).set(r.levels); };
+      const paint = b => { if (seen.has(b)) return; seen.set(b, 1); const r = show[+b.dataset.i]; figure(b.querySelector('.mm-fig'), { look: r.look, width: 330, once: true, alt: 'השרירים שעבדו אצל ' + r.name }).set(r.levels); };
       const cards = el.querySelectorAll('.mm-p');
       if (!window.IntersectionObserver) { cards.forEach(paint); return; }
       /* כרטיס אחד בכל פריים, כדי שהגלילה תישאר חלקה */
@@ -441,5 +461,8 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
     draw();
   }
 
-  window.MuscleUI = Object.freeze({ open, close, homeCard, sessionStrip, onSet, endSession, wall, figure, compose, zoomRect });
+  /* הקיר נסגר: כל מבני הגוף שנטענו בו משתחררים */
+  const endWall = () => { drop('sm'); dropLarge(); };
+
+  window.MuscleUI = Object.freeze({ css, open, close, endWall, homeCard, sessionStrip, onSet, endSession, wall, figure, compose, zoomRect });
 })();

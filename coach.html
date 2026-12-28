@@ -1234,6 +1234,9 @@
 <script src="form-check.js"></script>  <!-- 🔬 ניתוח טכניקה: החישוב (חזרות, טווח, קצב, ציון, דוח) -->
 <script src="form-check-ui.js"></script>  <!-- 🔬 ניתוח טכניקה: המסך; המנוע נטען רק בלחיצה על "התחל ניתוח" -->
 <script src="build-jobs.js"></script>  <!-- בניות במקביל (תוכנית / תפריט ב-AI): רשימה, פס ומגירה -->
+<script src="avatar.js"></script>  <!-- 🧍 האווטאר של כל מתאמן — משותף למתאמן -->
+<script src="avatar-data.js"></script>
+<script src="avatar-art.js"></script>
 <script src="muscle-map.js"></script>  <!-- 💪 מפת השרירים: החישוב — משותף למתאמן -->
 <script src="muscle-map-ui.js"></script>  <!-- 💪 קיר המתאמנים והדמות — משותף למתאמן -->
 <script>
@@ -13196,7 +13199,7 @@ ${buildFoodListForPrompt()}
         today,
         rows: start => list.map(c => MuscleMap.wallRow(c, planOf(c.email), L[c.email] || [], D[c.email] || [], start, today)),
         onOpen: (r, start) => MuscleUI.open({
-          title: r.name, coach: true, female: r.female, plan: planOf(r.email), logs: L[r.email] || [], today, start,
+          title: r.name, coach: true, look: r.look, plan: planOf(r.email), logs: L[r.email] || [], today, start,
           actions: [{ label: 'הודעה בצ\'אט', run: () => wallMessage(r) }, { label: 'לכרטיס המתאמן', sec: true, run: () => { closeMuscleWall(); selectClient(r.email); } }],
         }),
       });
@@ -13223,6 +13226,7 @@ ${buildFoodListForPrompt()}
     document.getElementById('muscle-wall-overlay').classList.remove('open');
     document.body.classList.remove('mm-wall-on');
     document.getElementById('muscle-wall-body').innerHTML = '';
+    if (window.MuscleUI) MuscleUI.endWall();
     document.body.style.overflow = '';
   }
   /* פותח את הצ'אט בכרטיס עם טיוטה. ההודעה נשלחת רק כשהמאמן לוחץ "שלח" */
