@@ -268,7 +268,7 @@
       : planned && days >= planned ? 'done'
       : since >= GONE_FROM && start === weekStart(today) ? 'gone'
       : days ? 'on' : 'idle';
-    return { email: c.email, name: c.name || String(c.email || '').split('@')[0], female: isFemale(c.gender), levels: levels(d, p), days, planned, since, status, gap: gap(d, p), done: d, plan: p };
+    return { email: c.email, name: c.name || String(c.email || '').split('@')[0], female: c.look || isFemale(c.gender), levels: levels(d, p), days, planned, since, status, gap: gap(d, p), done: d, plan: p };
   }
   /* מי שנעלם קודם (הכי הרבה זמן למעלה), אחר כך מי שעוד לא התחיל, באמצע, סיימו והוקפאו */
   const ORDER = { gone: 0, idle: 1, on: 2, done: 3, frozen: 4, silent: 5 };

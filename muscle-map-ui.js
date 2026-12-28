@@ -2,7 +2,7 @@
    משותף למתאמן (dashboard.html) ולמאמן (coach.html). החישוב ב-muscle-map.js.
 
    הדמות היא שלוש תמונות באותו גודל, שרונדרו מאותו מודל:
-     glass  הגוף כזכוכית כחולה עם השלד, בלי שריר דולק
+     glass  האדם כמו שהוא, בלי שריר דולק
      gold   כל השרירים בזהב
      map    לכל פיקסל: אדום = מספר השריר × 12 (הסדר ב-MuscleMap.KEYS),
             ירוק = התור של הסיב הזה להידלק
@@ -105,13 +105,13 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
   /* ── התמונות ── טעינה אחת לכל דמות וגודל. טעינה שנכשלה לא נזכרת */
   const packs = {};
   function pack(female, size) {
-    const id = (female ? 'f-' : 'm-') + size;
+    const id = (typeof female === 'string' ? female : female ? 'f' : 'm') + '-' + size;   // מחרוזת = אווטאר של מתאמן
     if (!packs[id]) packs[id] = Promise.all(['glass', 'gold', 'map'].map(k => pixels(DIR + id + '-' + k + '.webp'))).then(index)
       .catch(e => { delete packs[id]; throw e; });
     return packs[id];
   }
   /* הגדולה תופסת כ-30MB בזיכרון. משוחררת כשאין מפה פתוחה ואין אימון */
-  function dropLarge() { if (live || document.getElementById('mm-screen')) return; delete packs['m-lg']; delete packs['f-lg']; }
+  function dropLarge() { if (live || document.getElementById('mm-screen')) return; Object.keys(packs).forEach(k => { if (k.endsWith('-lg')) delete packs[k]; }); }
   function pixels(src) {
     return new Promise((ok, bad) => {
       const im = new Image();
@@ -180,15 +180,13 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
       const i = list[n], F0 = mul[id[i]];
       if (!F0) {
         /* השריר שנבחר ועוד לא עבד: הזכוכית שלו מוארת, כדי שיראו מה נבחר */
-        if (o.only && M.GROUP_OF[M.KEYS[id[i] - 1]] === o.only) { const j = r ? (((i / w | 0) - r[1]) * W + i % w - r[0]) * 4 : i * 4; d[j] = d[j] * 1.35 + 26; d[j + 1] = d[j + 1] * 1.35 + 44; d[j + 2] = d[j + 2] * 1.2 + 62; }
+        if (o.only && M.GROUP_OF[M.KEYS[id[i] - 1]] === o.only) { const j = r ? (((i / w | 0) - r[1]) * W + i % w - r[0]) * 4 : i * 4; d[j] = d[j] * 1.12 + 22; d[j + 1] = d[j + 1] * 1.12 + 18; d[j + 2] = d[j + 2] * 1.12 + 14; }
         continue;
       }
       const a = (A[i] * 2 + A[i - 1] + A[i + 1] + A[i - w] + A[i + w]) / 1530, t = (T[i] * 2 + T[i - 1] + T[i + 1] + T[i - w] + T[i + w]) / 1530;   // 6 × 255
-      const s = i * 4, j = r ? (((i / w | 0) - r[1]) * W + i % w - r[0]) * 4 : s, b = 1 - a, F = F0 * a;
-      /* ברונזה: אותו זהב, כהה וחם יותר */
-      d[j] = d[j] * b + G[s] * F * (0.46 + 0.54 * t);
-      d[j + 1] = d[j + 1] * b + G[s + 1] * F * (0.37 + 0.63 * t);
-      d[j + 2] = d[j + 2] * b + G[s + 2] * F * (0.30 + 0.70 * t);
+      /* הזהב כבר אפוי לתוך העור בתמונה השנייה. סיב שנדלק = כולו, סיב שעוד מחכה = גוון חם וקל */
+      const s = i * 4, j = r ? (((i / w | 0) - r[1]) * W + i % w - r[0]) * 4 : s, F = F0 > 1 ? F0 : 1, k = (t + Math.max(0, a - t) * 0.30) * (F0 < 1 ? F0 : 1), b = 1 - k;
+      d[j] = d[j] * b + G[s] * k * F; d[j + 1] = d[j + 1] * b + G[s + 1] * k * F; d[j + 2] = d[j + 2] * b + G[s + 2] * k * F;
     }
     return out;
   }
@@ -338,7 +336,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
     if (!el) return;
     const now = o.today || today(), start = M.weekStart(now), plan = M.planTally(o.plan), done = M.weekTally(o.logs, start);
     if (!plan.total && !done.total) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; return; }
-    const lv = M.levels(done, plan), sig = JSON.stringify([start, !!o.female, lv, done.total, plan.total]);
+    const lv = M.levels(done, plan), sig = JSON.stringify([start, o.female || false, lv, done.total, plan.total]);
     el.style.display = '';
     if (el._sig === sig) return;
     css();
@@ -350,7 +348,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
     el.querySelector('button').onclick = o.onOpen;
     el.querySelector('[data-n]').innerHTML = `<b>${done.total}</b>${plan.total ? ' מתוך ' + plan.total : ''} סטים`;
     el.querySelector('[data-g]').textContent = M.gapText(M.gap(done, plan));
-    if (!el._fig || el._fem !== !!o.female) { el._fig = figure(el.querySelector('[data-f]'), { female: o.female }); el._fem = !!o.female; }
+    if (!el._fig || el._fem !== (o.female || false)) { el._fig = figure(el.querySelector('[data-f]'), { female: o.female }); el._fem = o.female || false; }
     /* בלי תמונה הכרטיס יורד, והציור הבא של הבית מנסה שוב */
     el._fig.set(lv, { from: el._lv || {} }).then(ok => { if (ok === false) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; el._lv = null; } });
     el._lv = lv;

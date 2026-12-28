@@ -6244,7 +6244,7 @@
   /* 💪 השרירים שעבדו השבוע. מחכה למאגר התרגילים (loadExerciseDB מצייר שוב): בלעדיו שם
      שלא מוכר לכללים לא מדליק כלום. ליווי שהסתיים: הכרטיס יורד יחד עם "האימון הבא" */
   function muscleData() {
-    return { female: clientIsFemale(), plan: trainingPlanLocal, logs: workoutLogs || [], today: todayStr() };
+    return { female: (clientData && clientData.look) || clientIsFemale(), plan: trainingPlanLocal, logs: workoutLogs || [], today: todayStr() };
   }
   function renderHomeMuscles() {
     const el = document.getElementById('hl-muscles');
