@@ -37,7 +37,7 @@
 .sp-st{ text-align:center; } .sp-h .sp-st b{ font-size:22px; line-height:1; color:var(--sp-l); } .sp-h .sp-st span{ font-size:11.5px; color:#b4b6bd; }
 .sp-note{ margin:10px 0 0; font-size:13.5px; line-height:1.5; color:#e2e3e7; overflow-wrap:anywhere; }
 .sp-wk{ display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin-top:10px; } .sp-wk > *{ min-height:34px; padding:6px 0 0; border:0; background:none; font-size:11.5px; font-weight:700; color:#8f939b; text-align:center; } .sp-wk > *::before{ content:''; display:block; height:8px; margin-bottom:5px; border-radius:5px; background:rgba(255,255,255,.11); } .sp-wk button{ cursor:pointer; } .sp-wk .y::before{ background:linear-gradient(270deg,var(--sp-a),var(--sp-l)); } .sp-wk .t{ color:#fff; } .sp-wk .z::before{ height:6px; margin-top:2px; border-radius:0; border-top:2px dotted rgba(255,255,255,.2); background:none; }
-.sp-hint, .sp-med{ margin:0 4px 10px; font-size:12.5px; line-height:1.55; color:#9a9ea6; }
+.sp-sec{ margin:18px 4px 10px; font-size:15px; font-weight:900; } .sp-hint, .sp-med{ margin:0 4px 10px; font-size:12.5px; line-height:1.55; color:#9a9ea6; }
 .sp-acts{ display:flex; gap:8px; margin-top:12px; } .sp-b{ min-height:40px; padding:9px 16px; border-radius:13px; border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.06); color:#fff; font-size:14px; font-weight:800; cursor:pointer; } .sp-b.p{ border-color:transparent; background:var(--sp-a); color:var(--sp-on); } .sp-b.d{ color:#f87171; border-color:rgba(248,113,113,.35); background:none; } .sp-b:disabled{ opacity:.5; } .sp-b[hidden]{ display:none; }
 .sp-add{ width:100%; min-height:48px; margin-bottom:12px; font-size:15px; }
 .sp-f{ padding:15px; margin-bottom:12px; border-radius:20px; border:1px solid rgba(var(--orange-rgb,255,107,0),.42); background:rgba(var(--orange-rgb,255,107,0),.06); } .sp-f h3{ margin:0 0 10px; font-size:16px; font-weight:900; }
@@ -46,7 +46,7 @@
 .sp-d{ display:flex; gap:6px; margin:5px 0 12px; } .sp-d button{ flex:1; max-width:52px; height:40px; border-radius:11px; border:1px solid rgba(255,255,255,.14); background:none; color:#b4b6bd; font-size:14px; font-weight:800; cursor:pointer; } .sp-d [aria-pressed=true]{ border-color:transparent; background:var(--sp-a); color:var(--sp-on); }
 .sp-lb{ font-size:12.5px; font-weight:700; color:#b4b6bd; } .sp-err{ margin:0 0 10px; font-size:13px; font-weight:700; color:#fca5a5; } .sp-err:empty{ display:none; }
 .sp button:focus-visible{ outline:2px solid var(--sp-l); outline-offset:2px; }
-.sp-c{ display:grid; grid-template-columns:58px minmax(0,1fr) auto 76px auto; gap:14px; align-items:center; padding:10px 14px; margin-bottom:8px; border-radius:16px; border:1px solid rgba(255,255,255,.09); background:rgba(255,255,255,.03); } .sp-c canvas[data-k]{ width:58px; height:58px; } .sp-c b{ display:block; font-size:15.5px; font-weight:900; overflow-wrap:anywhere; } .sp-c div > span{ display:block; font-size:13px; line-height:1.4; color:#a8abb3; overflow-wrap:anywhere; }
+.sp-c{ display:grid; grid-template-columns:58px minmax(0,1fr) auto 84px auto; gap:14px; align-items:center; padding:10px 14px; margin-bottom:8px; border-radius:16px; border:1px solid rgba(255,255,255,.09); background:rgba(255,255,255,.03); } .sp-c canvas[data-k]{ width:58px; height:58px; } .sp-c b{ display:block; font-size:15.5px; font-weight:900; overflow-wrap:anywhere; } .sp-c div > span{ display:block; font-size:13px; line-height:1.4; color:#a8abb3; overflow-wrap:anywhere; }
 .sp-q{ display:flex; gap:4px; } .sp-q i{ width:22px; height:22px; border-radius:7px; background:rgba(255,255,255,.10); display:grid; place-items:center; font-style:normal; font-size:11px; font-weight:800; color:#8f939b; } .sp-q .y{ background:var(--sp-a); color:var(--sp-on); } .sp-q .n{ background:none; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25); } .sp-q .z{ background:none; color:#55585f; }
 .sp-p{ font-size:13.5px; font-weight:800; color:var(--sp-l); white-space:nowrap; } .sp-p.lo{ color:#ffa04d; } .sp-ed{ display:flex; gap:6px; } .sp-ed button{ width:36px; height:36px; border-radius:10px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); color:#ccc; font-size:14px; cursor:pointer; }
 .sp-fil{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; } .sp-fil button{ height:34px; padding:0 13px; border-radius:99px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); color:#c6c8ce; font-size:13px; font-weight:700; cursor:pointer; } .sp-fil [aria-pressed=true]{ background:#fff; border-color:#fff; color:#0a0d14; }
@@ -95,14 +95,16 @@
      o: { list, map, today, fj, onTick(s, on), onOpen } */
   function homeCard(el, o) {
     if (!el) return;
-    if (!o.list || !o.list.length) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; return; }
+    const own = (o.list || []).some(s => !s.shot), d = S.day(o.list || [], o.map, o.today), shot = d.items.some(x => x.s.shot);
+    /* בלי תוספים, ביום שאין בו זריקה: אין כרטיס */
+    if (!own && !d.total) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; return; }
     css();
-    const d = S.day(o.list, o.map, o.today), sp = S.spans(d.total), cs = getComputedStyle(document.documentElement);
-    const sig = JSON.stringify([d.items.map(x => [x.s.id, x.s.kind, x.s.name, x.s.dose, x.s.timing, x.s.remind_at]), !!o.fj, cs.getPropertyValue('--orange-rgb'), cs.getPropertyValue('--orange-light')]);
+    const sp = S.spans(d.total), cs = getComputedStyle(document.documentElement);
+    const sig = JSON.stringify([d.items.map(x => [x.s.id, x.s.kind, x.s.name, x.s.dose, x.s.timing, x.s.remind_at]), own, !!o.fj, cs.getPropertyValue('--orange-rgb'), cs.getPropertyValue('--orange-light')]);
     const fresh = el._sig !== sig; el._sig = sig; el.style.display = '';
     if (fresh) {
-      el.innerHTML = `<div class="sp sp-card"><button type="button" class="sp-top" data-open><b>התוספים שלי</b><span data-n></span></button>${d.total
-        ? `<div class="sp-g">${d.items.map((x, i) => `<button type="button" class="sp-i${sp[i] > 2 ? ' w' : ''}" style="grid-column:span ${sp[i]}" data-id="${h(x.s.id)}"><span class="sp-ck">${CHECK}</span>${pic(x.s.kind)}<strong>${h(x.s.name)}</strong>${x.s.dose ? `<small>${h(x.s.dose)}</small>` : ''}<em></em></button>`).join('')}</div><div class="sp-all" hidden>הכול נלקח להיום</div>`
+      el.innerHTML = `<div class="sp sp-card"><button type="button" class="sp-top" data-open><b>${!shot ? 'התוספים שלי' : own ? 'תוספים וזריקות להיום' : 'הזריקות של היום'}</b><span data-n></span></button>${d.total
+        ? `<div class="sp-g">${d.items.map((x, i) => `<button type="button" class="sp-i${sp[i] > 2 ? ' w' : ''}" style="grid-column:span ${sp[i]}" data-id="${h(x.s.id)}"><span class="sp-ck">${CHECK}</span>${pic(x.s.kind)}<strong>${h(x.s.name)}</strong>${x.s.dose ? `<small>${h(x.s.dose)}</small>` : ''}<em></em></button>`).join('')}</div><div class="sp-all" hidden>${shot ? 'הכול סומן להיום' : 'הכול נלקח להיום'}</div>`
         : '<div class="sp-none">אין תוספים להיום.</div>'}</div>`;
       pics(el, o.fj);
     }
@@ -114,7 +116,7 @@
       if (!fresh && x.on && !b.classList.contains('on')) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
       b.classList.toggle('on', x.on); b.setAttribute('aria-pressed', String(x.on));
       const at = S.hhmm(x.s.remind_at);
-      b.querySelector('em').textContent = x.on ? streakText(S.streak(x.s, o.map, o.today)) : at ? 'ב־' + at : x.s.timing || 'עוד לא סומן';
+      b.querySelector('em').textContent = x.s.shot ? (x.on ? 'סומן היום' : 'זריקה') : x.on ? streakText(S.streak(x.s, o.map, o.today)) : at ? 'ב־' + at : x.s.timing || 'עוד לא סומן';
     });
     el.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -167,30 +169,32 @@
   }
 
   /* ══ המסך המלא של המתאמן ══
-     o: { get() → { list, map, remind }, today(), fj, onTick(s, date, on), onRemind(on),
+     o: { get() → { list, map, remind }, today(), fj, onTick(s, date, on), onRemind(on), onCycle(),
           edit: null | { save(row, id) → Promise<bool>, remove(s) } } */
   let cur = null;
   function open(o) {
     css(); close();
     const ov = document.createElement('div'); ov.className = 'sp sp-open'; ov.id = 'sp-screen';
-    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'התוספים שלי');
-    ov.innerHTML = '<div class="sp-hdr"><h2>התוספים שלי</h2><button type="button" class="sp-x" aria-label="סגירה">✕</button></div><div class="sp-body"><div class="sp-in"><div data-form></div><div data-list></div></div></div>';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); const title = o.get().list.some(s => s.shot) ? 'תוספים וזריקות' : 'התוספים שלי'; ov.setAttribute('aria-label', title);
+    ov.innerHTML = '<div class="sp-hdr"><h2>' + title + '</h2><button type="button" class="sp-x" aria-label="סגירה">✕</button></div><div class="sp-body"><div class="sp-in"><div data-form></div><div data-list></div></div></div>';
     document.body.appendChild(ov);
     /* mm-on: מסתיר את הכפתורים הצפים, כמו במפת השרירים */
     const keep = document.body.style.overflow, was = document.activeElement; document.body.style.overflow = 'hidden'; document.body.classList.add('mm-on');
     const box = ov.querySelector('[data-list]'), fbox = ov.querySelector('[data-form]');
     let editing = false;
     function draw() {
-      const { list, map, remind } = o.get(), today = o.today(), items = S.sorted(list), timed = items.some(s => s.remind_at);
+      const { list, map, remind } = o.get(), today = o.today(), items = S.sorted(list.filter(s => !s.shot)), shots = list.filter(s => s.shot), timed = items.some(s => s.remind_at);
       box.innerHTML = (o.edit && !editing ? '<button type="button" class="sp-b p sp-add" data-new>הוספת תוסף</button>' : '')
         + (timed ? `<button type="button" class="sp-rem" role="switch" aria-checked="${!!remind}"><span><b>תזכורת לטלפון</b><span>בשעה של כל תוסף, רק אם עוד לא סומן</span></span><span class="sp-sw"></span></button>` : '')
-        + (items.length ? items.map(s => {
-          const w = S.week(s, map, today), n = S.streak(s, map, today);
-          return `<div class="sp-row${w[6].on ? ' on' : ''}" data-id="${h(s.id)}"><div class="sp-h">${pic(s.kind)}<div><b>${h(s.name)}</b><span>${meta(s)}</span></div>${n ? `<div class="sp-st"><b>${n}</b><span>${n === 1 ? 'יום ברצף' : 'ימים ברצף'}</span></div>` : ''}</div>${s.note ? `<p class="sp-note">${h(s.note)}</p>` : ''}
+        + (shots.length ? `<h3 class="sp-sec">הזריקות מהסייקל</h3>${shots.map(row).join('')}<p class="sp-med">הימים והכמויות מהסייקל שהמאמן שלך הגדיר, והם לא ייעוץ רפואי. זריקה שפוספסה: לא מכפילים כמות בפעם הבאה, שואלים רופא.</p><button type="button" class="sp-b" data-cycle style="margin:0 4px 6px;">לסייקל המלא</button>${items.length ? '<h3 class="sp-sec">התוספים</h3>' : ''}` : '')
+        + (items.length ? items.map(row).join('') + '<p class="sp-hint">אפשר לסמן כאן את היום וגם את אתמול, בלחיצה על היום בפס.</p>' : editing || shots.length ? '' : '<p class="sp-hint" style="margin-top:14px;">עוד אין תוספים ברשימה.</p>')
+        + (items.length || !shots.length ? `<p class="sp-med">${o.edit ? 'זו רשימה אישית לתזכורת, לא המלצה ולא ייעוץ רפואי.' : 'המאמן שלך קבע את הרשימה. היא לא ייעוץ רפואי.'} אם יש מחלה, תרופה קבועה או היריון, שואלים רופא לפני שמתחילים.</p>` : '');
+      function row(s) {
+          const w = S.week(s, map, today), n = s.shot ? 0 : S.streak(s, map, today);
+          return `<div class="sp-row${w[6].on ? ' on' : ''}" data-id="${h(s.id)}"><div class="sp-h">${pic(s.kind)}<div><b>${h(s.name)}</b><span>${s.shot ? h(S.doseText(s) + ', ' + (S.daysText(s) || 'כל יום')) : meta(s)}</span></div>${n ? `<div class="sp-st"><b>${n}</b><span>${n === 1 ? 'יום ברצף' : 'ימים ברצף'}</span></div>` : ''}</div>${s.note ? `<p class="sp-note">${h(s.note)}</p>` : ''}
             <div class="sp-wk">${w.map(x => { const c = (x.on ? 'y' : x.due ? '' : 'z') + (x.today ? ' t' : ''), t = x.today ? 'היום' : x.letter + "'"; return x.edit ? `<button type="button" class="${c}" data-date="${x.date}" aria-pressed="${x.on}" aria-label="${h(s.name)}, ${x.today ? 'היום' : 'אתמול'}">${t}</button>` : `<span class="${c}">${t}</span>`; }).join('')}</div>
-            ${o.edit ? '<div class="sp-acts"><button type="button" class="sp-b" data-edit>עריכה</button><button type="button" class="sp-b d" data-del>הסרה</button></div>' : ''}</div>`;
-        }).join('') + '<p class="sp-hint">אפשר לסמן כאן את היום וגם את אתמול, בלחיצה על היום בפס.</p>' : editing ? '' : '<p class="sp-hint" style="margin-top:14px;">עוד אין תוספים ברשימה.</p>')
-        + `<p class="sp-med">${o.edit ? 'זו רשימה אישית לתזכורת, לא המלצה ולא ייעוץ רפואי.' : 'המאמן שלך קבע את הרשימה. היא לא ייעוץ רפואי.'} אם יש מחלה, תרופה קבועה או היריון, שואלים רופא לפני שמתחילים.</p>`;
+            ${o.edit && !s.shot ? '<div class="sp-acts"><button type="button" class="sp-b" data-edit>עריכה</button><button type="button" class="sp-b d" data-del>הסרה</button></div>' : ''}</div>`;
+      }
       pics(box, o.fj);
     }
     const shut = () => { editing = false; fbox.innerHTML = ''; fbox.onclick = null; draw(); };
@@ -203,6 +207,7 @@
       const b = e.target.closest('button'); if (!b) return;
       const row = b.closest('[data-id]'), s = row && o.get().list.find(x => String(x.id) === row.dataset.id);
       if (b.hasAttribute('data-new')) edit(null);
+      else if (b.hasAttribute('data-cycle')) { close(); o.onCycle(); }
       else if (b.getAttribute('role') === 'switch') o.onRemind(b.getAttribute('aria-checked') !== 'true');
       else if (s && b.dataset.date) o.onTick(s, b.dataset.date, b.getAttribute('aria-pressed') !== 'true');
       else if (s && b.hasAttribute('data-edit')) edit(s);
@@ -217,7 +222,7 @@
     document.addEventListener('keydown', key);
     ov.querySelector('.sp-x').onclick = close;
     cur = { ov, draw, done() { document.removeEventListener('keydown', key); document.body.style.overflow = keep; document.body.classList.remove('mm-on'); if (was && was.focus) was.focus({ preventScroll: true }); } };
-    if (o.edit && !o.get().list.length) edit(null); else draw();
+    if (o.edit && !o.get().list.length) edit(null); else draw();   // עצמאי בלי כלום: ישר לטופס
     ov.querySelector('.sp-x').focus({ preventScroll: true });
   }
   function refresh() { if (cur) cur.draw(); }
@@ -255,6 +260,21 @@
     };
   }
 
+  /* ══ סימוני הזריקות אצל המאמן, מתחת לעורך הסייקל ══ לצפייה בלבד.
+     o: { list: Supp.shots, map, today, first: היום הראשון שסומן, או ריק, vars, fj } */
+  function shots(el, o) {
+    if (!el) return;
+    css(); el.classList.add('sp'); brand(el, o.vars);
+    if (!o.list.length) { el.innerHTML = ''; return; }
+    el.innerHTML = `<h3 class="sp-sec">סימוני הזריקות של המתאמן, 7 ימים</h3>${o.list.map(s => {
+      const x = { ...s, created_at: o.first ? o.first + 'T12:00:00' : '' }, k = o.first ? S.kept(x, o.map, o.today, 7) : { done: 0, due: 0 };
+      return `<div class="sp-c">${pic('shot')}<div><b>${h(s.name)}</b><span>${h(S.doseText(s) + ', ' + (S.daysText(s) || 'כל יום'))}</span></div>
+        <div class="sp-q" role="img" aria-label="${k.due ? `${k.done} מתוך ${k.due} סומנו` : 'עוד לא סומן'}">${S.week(s, o.map, o.today).map(d => `<i class="${d.on ? 'y' : !d.due ? 'z' : d.today || !k.due ? 'n' : ''}">${d.letter}</i>`).join('')}</div>
+        <div class="sp-p">${k.due ? `${k.done} מתוך ${k.due}` : 'עוד לא סומן'}</div></div>`;
+    }).join('')}`;
+    pics(el, o.fj);
+  }
+
   /* ══ הקיר ══  o: { rows: שורות של Supp.wallRow, fj, vars, onOpen(row), onMessage(row) } */
   const FILTERS = [['all', 'כולם'], ['forgot', 'שכחו'], ['part', 'באמצע'], ['done', 'הכול נלקח']];
   function wall(el, o) {
@@ -280,5 +300,5 @@
     draw();
   }
 
-  window.SuppUI = Object.freeze({ css, homeCard, open, refresh, close, form, coach, wall, brand });
+  window.SuppUI = Object.freeze({ css, homeCard, open, refresh, close, form, coach, shots, wall, brand });
 })();

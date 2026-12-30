@@ -158,6 +158,35 @@ test('קיר: תוסף שנוסף היום לא הופך אף אחד לשכחן,
   assert.equal(r.status, 'part'); assert.equal(r.pct, null);
 });
 
+const CY = { status: 'blast', start_date: '2026-12-01', compounds: [
+  { name: ' חומר א ', unit: 'מ״ג', days: ['', '', '', '100', '', '', '100'] },        // רביעי, שבת
+  { name: 'חומר ב', unit: 'מ״ל', days: ['0.3', '', '', '0.2', '', '', ''] },
+  { name: 'טבליות', unit: 'כדורים', days: ['1', '1', '1', '1', '1', '1', '1'] },
+  { name: 'ישן', dose: '250', inj_per_week: 2 },
+  { name: '', unit: 'מ״ג', days: ['5', '', '', '', '', '', ''] },
+] };
+
+test('זריקות: רק חומר עם ימים, בלי כדורים, ורק ביום שלו', () => {
+  const l = S.shots(CY, T);
+  assert.deepEqual(J(l.map(s => [s.id, s.dose])), [['shot:חומר א', '100 מ״ג'], ['shot:חומר ב', '0.2 מ״ל']]);
+  assert.deepEqual(J(S.shots(CY, '2026-12-31').map(s => s.dose)), ['', '']);
+  assert.equal(S.day(l, S.takenMap([]), '2026-12-31').total, 0);
+  assert.equal(S.day(l, S.takenMap([]), T).total, 2);
+  assert.equal(S.doseText(l[0]), '100 מ״ג');
+  assert.equal(S.doseText(l[1]), "א' 0.3, ד' 0.2 מ״ל");
+  for (const x of [null, {}, { ...CY, status: 'natural' }, { ...CY, status: 'off_cycle' }, { ...CY, start_date: '2027-01-05' }, { ...CY, compounds: null }]) assert.deepEqual(J(S.shots(x, T)), []);
+});
+
+test('זריקות: ראשונות בכרטיס, הסימון נכנס לאותה מפה, ולא נשמרות כתוסף', () => {
+  const l = S.shots(CY, T), map = S.addShots(S.takenMap(rows('a', [T])), [{ date: T, taken: ['חומר א'] }]);
+  const d = S.day([sup('a', { remind_at: '08:00' }), ...l], map, T);
+  assert.deepEqual(J(d.items.map(x => x.s.id)), ['shot:חומר א', 'shot:חומר ב', 'a']);
+  assert.equal(d.done, 2);
+  assert.equal(S.clean({ kind: 'shot', name: 'x' }).row.kind, 'other');
+  assert.equal(S.picFile('shot', true), 'shot');
+  assert.ok(existsSync(new URL('img/supp/shot.webp', root)));
+});
+
 test('צביעה: חלק של המותג מקבל את הצבע, הברק נשאר בהיר, ומה שלא במסכה לא משתנה', () => {
   const px = (v, r, g) => Uint8ClampedArray.from([v, v, v, 255, r, g, 0, 255]);
   const run = (v, r, g, brand = [6, 182, 212], trim = [118, 211, 230]) => { const d = px(v, r, g); S.tint(d, 2, 1, brand, trim); return [...d.slice(0, 4)]; };

@@ -1238,7 +1238,7 @@
       </button>
       <button type="button" class="fjp-row" id="prof-row-supp" onclick="openSupplements()" hidden>
         <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.800" y="8" width="18.400" height="8" rx="4" transform="rotate(-45 12 12)"/><path d="M9.200 9.200l5.600 5.600"/></svg></span>
-        <span class="fjp-tx"><b>התוספים שלי</b><span id="prof-supp-s"></span></span>
+        <span class="fjp-tx"><b id="prof-supp-t">התוספים שלי</b><span id="prof-supp-s"></span></span>
         <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
       </button>
       <button type="button" class="fjp-row" id="prof-row-cycle" onclick="goCycle()">
@@ -5648,9 +5648,10 @@
     fjpText('prof-blood-tag', when ? 'עד ' + when : '');
     fjpShow('prof-blood-tag', !!when);
     /* תוספים: מי שהמאמן הגדיר לו רשימה, ועצמאי תמיד (הוא מוסיף לעצמו) */
-    const sups = _supp.list || [], sd = window.Supp ? Supp.day(sups, _supp.map, todayStr()) : { done: 0, total: 0 };
+    const sups = window.Supp ? suppAll() : [], sd = window.Supp ? Supp.day(sups, _supp.map, todayStr()) : { done: 0, total: 0 };
     fjpShow('prof-row-supp', !!_supp.list && (sups.length > 0 || isFreelancer()));
-    fjpText('prof-supp-s', sd.total ? `${sd.done} מתוך ${sd.total} היום` : sups.length ? 'אין תוספים להיום' : 'רשימה אישית ותזכורות');
+    fjpText('prof-supp-t', sups.some(s => s.shot) ? 'תוספים וזריקות' : 'התוספים שלי');
+    fjpText('prof-supp-s', sd.total ? `${sd.done} מתוך ${sd.total} היום` : sups.length ? 'אין מה לסמן היום' : 'רשימה אישית ותזכורות');
     /* תשלומים: רק כשיש רישומים במצב הכספי (renderDebtCardClient) */
     fjpShow('prof-row-pay', (clientDebtTxnsLocal || []).length > 0);
     /* התראות: רק בדפדפן שיש בו התראות. onNotifToggle מפעיל את OneSignal של הדפדפן,
@@ -6065,7 +6066,7 @@
       ['🏆 שיאים', 'המערכת מזהה שיא אישי מהנתונים שרשמת ומציינת אותו.'],
       ['📊 היסטוריה', 'כל אימון שביצעת, עם הנפח והתרגילים.'],
       ['🚶 צעדים ואירובי', 'יעד יומי שהמאמן קבע. שעון האירובי במסך הבית ממשיך מאיפה שעצרת.'],
-      ['💊 תוספים', 'לחיצה על תוסף במסך הבית מסמנת שהוא נלקח היום. לחיצה על הכותרת פותחת את הרצפים, את הסימון של אתמול ואת התזכורת לטלפון.'],
+      ['💊 תוספים', 'לחיצה על תוסף במסך הבית מסמנת שהוא נלקח היום. לחיצה על הכותרת פותחת את הרצפים, את הסימון של אתמול ואת התזכורת לטלפון. מי שהמאמן הגדיר לו סייקל לפי ימים רואה שם גם את הזריקות, רק ביום שלהן.'],
     ]],
     ['💬', 'תקשורת', [
       ['צ׳אט עם המאמן', 'שיחה פרטית — טקסט, קבצים והודעות קוליות.'],
@@ -6300,23 +6301,30 @@
      הרשימה מהמאמן (או מהעצמאי עצמו), והסימון של המתאמן. הטבלאות וההרשאות:
      supabase/migrations/2026-12-31_supplements.sql. עד שהן קיימות list נשאר null
      והכול מוסתר. ops: מונה סימונים, כדי שטעינה שהתחילה לפני סימון לא תדרוס אותו */
-  const _supp = { list: null, map: new Map(), remind: true, at: 0, ops: 0, busy: new Set(), p: null };
+  const _supp = { list: null, cycle: null, map: new Map(), remind: true, at: 0, ops: 0, busy: new Set(), p: null };
+  /* 💉 הזריקות של הסייקל נכנסות לאותו כרטיס, כל אחת רק בימים שהמאמן מילא לה (Supp.shots).
+     הסימונים בטבלה נפרדת (cycle_days), עם ההרשאות של הסייקל. מתחת לגיל 18 לא מוצג */
+  const suppShots = () => _supp.cycle && !(clientData?.age > 0 && clientData.age < 18) ? Supp.shots(_supp.cycle, todayStr()) : [];
+  const suppAll = () => _supp.list ? suppShots().concat(_supp.list) : [];
   async function loadSupplements() {
     if (!window.Supp || !window.SuppUI || !currentEmail) return;
     const email = currentEmail, ops = _supp.ops;
     _supp.at = Date.now();
-    let a, b, c;
+    let a, b, c, y, z;
     try {
-      [a, b, c] = await Promise.all([
+      [a, b, c, y, z] = await Promise.all([
         sb.from('supplements').select('id,kind,name,dose,timing,remind_at,days,days_since,note,created_at').eq('client_email', email).is('archived_at', null),
         sb.from('supplement_days').select('date,taken').eq('client_email', email).gte('date', Supp.addDays(todayStr(), -400)).order('date', { ascending: false }).limit(410),
         sb.from('supplement_prefs').select('remind').eq('client_email', email).maybeSingle(),
+        sb.from('cycles').select('status,start_date,compounds').eq('client_email', email).maybeSingle(),
+        sb.from('cycle_days').select('date,taken').eq('client_email', email).gte('date', Supp.addDays(todayStr(), -10)),
       ]);
     } catch (e) { a = { error: e }; }
     if (email !== currentEmail) return;
     if (a.error || b.error) { _supp.at = 0; return; }   // אין טבלה או אין חיבור: מה שעל המסך נשאר, ומנסים שוב בחזרה לאפליקציה
     _supp.list = a.data || [];
-    if (ops === _supp.ops && !_supp.busy.size) _supp.map = Supp.takenMap(b.data);
+    if (!y.error && !z.error) _supp.cycle = y.data || null;
+    if (ops === _supp.ops && !_supp.busy.size) _supp.map = Supp.addShots(Supp.takenMap(b.data), z.data);
     if (!c.error) _supp.remind = !c.data || c.data.remind !== false;
     drawSupplements();
   }
@@ -6331,7 +6339,7 @@
     const el = document.getElementById('hl-supp');
     if (!el || !window.SuppUI) return;
     const ended = !isFreelancer() && !!clientData?.coaching_end && coachingDaysLeft(clientData.coaching_end) < 0;
-    SuppUI.homeCard(el, { list: _homeReady && !ended ? _supp.list : null, map: _supp.map, today: todayStr(), fj: suppFj(),
+    SuppUI.homeCard(el, { list: _homeReady && !ended ? suppAll() : null, map: _supp.map, today: todayStr(), fj: suppFj(),
       onTick: (s, on) => tickSupplement(s, todayStr(), on), onOpen: openSupplements });
   }
   /* הסימון מופיע מיד, וחוזר לאחור אם המסד לא קיבל אותו */
@@ -6347,7 +6355,8 @@
     };
     put(on);
     let error;
-    try { ({ error } = await sb.rpc('supplement_tick', { p_id: s.id, p_date: date, p_on: on })); } catch (e) { error = e; }
+    const call = s.shot ? ['cycle_tick', { p_name: s.shot, p_date: date, p_on: on }] : ['supplement_tick', { p_id: s.id, p_date: date, p_on: on }];
+    try { ({ error } = await sb.rpc(...call)); } catch (e) { error = e; }
     _supp.busy.delete(key); _supp.ops++;
     /* טוענים מחדש: אולי המאמן הסיר את התוסף בינתיים */
     if (error) { put(!on); showDashToast('הסימון לא נשמר. כדאי לבדוק את החיבור ולנסות שוב.'); loadSupplements(); }
@@ -6376,8 +6385,8 @@
   function openSupplements() {
     if (!window.SuppUI || !_supp.list) return;
     SuppUI.open({
-      get: () => ({ list: _supp.list, map: _supp.map, remind: _supp.remind }), today: todayStr, fj: suppFj(),
-      onTick: tickSupplement, onRemind: setSuppRemind,
+      get: () => ({ list: suppAll(), map: _supp.map, remind: _supp.remind }), today: todayStr, fj: suppFj(),
+      onTick: tickSupplement, onRemind: setSuppRemind, onCycle: goCycle,
       edit: isFreelancer() ? { save: saveOwnSupplement, remove: removeOwnSupplement } : null,
     });
   }

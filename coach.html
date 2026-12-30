@@ -5920,6 +5920,7 @@ ${exLines || 'אין'}
       <div class="sec-card">
         <div class="sec-card-title">🔄 הסייקל שלי</div>
         <div id="cycle-editor"><div style="color:#444;font-size:0.85rem;padding:10px 0;">טוען...</div></div>
+        <div id="cy-ticks"></div>
       </div>
 
       <div class="sec-card" id="blood-card"${selfMode ? ' style="display:none;"' : ''}>
@@ -14658,6 +14659,26 @@ ${buildFoodListForPrompt()}
       cycleCompounds = [cyEmptyCompound(), cyEmptyCompound()];
     }
     renderCycleEditor();
+    loadShotsForClient(email);
+  }
+
+  /* 💉 מה המתאמן סימן מהזריקות של הסייקל השמור (cycle_days). לצפייה בלבד, ונפרד
+     מהתוספים: לא נספר בקיר ולא ב"שכחו" */
+  async function loadShotsForClient(email) {
+    const box = document.getElementById('cy-ticks');
+    if (!box || !window.SuppUI || selfMode) return;
+    const list = Supp.shots(clientCycle, todayStr());
+    if (!list.length) { box.innerHTML = ''; return; }
+    let res, look;
+    try {
+      [res, look] = await Promise.all([
+        sb.from('cycle_days').select('date,taken').eq('client_email', email).gte('date', Supp.addDays(todayStr(), -30)),
+        suppBrand(threadCoach(email)),
+      ]);
+    } catch (e) { return; }
+    if (email !== activeEmail || res.error || !box.isConnected) return;
+    const first = (res.data || []).filter(r => (r.taken || []).length).map(r => String(r.date).slice(0, 10)).sort()[0] || '';
+    SuppUI.shots(box, { list, map: Supp.addShots(new Map(), res.data), today: todayStr(), first, vars: look.vars, fj: look.fj });
   }
 
   /* טיוטה של עריכה שטרם נשמרה — כדי שהוספת/מחיקת שורת חומר לא תאפס
@@ -14711,7 +14732,7 @@ ${buildFoodListForPrompt()}
           <label style="font-size:0.8rem;font-weight:700;color:var(--muted);">חומרים לפי ימים</label>
           <button class="add-link" onclick="addCompoundRow()">＋ הוסף חומר</button>
         </div>
-        <div style="font-size:0.72rem;color:#666;margin-bottom:10px;">כמה מכל חומר בכל יום, מראשון עד שבת. יום ריק = לא לוקחים.</div>
+        <div style="font-size:0.72rem;color:#666;margin-bottom:10px;">כמה מכל חומר בכל יום, מראשון עד שבת. יום ריק = לא לוקחים. ביום שיש בו כמות הזריקה מופיעה למתאמן במסך הבית, לסימון. חומר ביחידה "כדורים" לא מופיע שם.</div>
         ${cycleCompounds.map((c,i)=>`
         <div style="padding:10px;margin-bottom:8px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);border-radius:10px;">
           <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
@@ -14811,6 +14832,7 @@ ${buildFoodListForPrompt()}
     _cycleDraft = null;   // נשמר — הטיוטה כבר לא רלוונטית
     cycleCompounds = compounds.length > 0 ? compounds : [cyEmptyCompound()];
     renderCycleEditor();
+    loadShotsForClient(email);
     toast('סייקל נשמר ✓','ok');
   }
 
@@ -14829,6 +14851,7 @@ ${buildFoodListForPrompt()}
     _cycleDraft = null;
     cycleCompounds = [cyEmptyCompound(), cyEmptyCompound()];
     renderCycleEditor();
+    loadShotsForClient(activeEmail);
     toast('סייקל הועבר להיסטוריה ✓','ok');
   }
 

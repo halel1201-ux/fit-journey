@@ -20,7 +20,9 @@
     { id: 'zinc', label: 'אבץ', name: 'אבץ', img: 'zinc' },
     { id: 'other', label: 'אחר', name: '', img: 'jar', fj: true },
   ]);
-  const kind = id => KINDS.find(k => k.id === id) || KINDS[KINDS.length - 1];
+  /* זריקה מהסייקל: לא בטופס, ולא נשמרת בטבלת התוספים */
+  const SHOT = Object.freeze({ id: 'shot', label: 'זריקה', name: '', img: 'shot' });
+  const kind = id => id === 'shot' ? SHOT : KINDS.find(k => k.id === id) || KINDS[KINDS.length - 1];
   const picFile = (id, fj) => { const k = kind(id); return k.img + (fj && k.fj ? '-fj' : ''); };
 
   /* מתי לוקחים, והשעה שהטופס מציע לתזכורת */
@@ -42,7 +44,7 @@
   /* הטופס → שורה למסד. error: 'name' בלי שם, 'days' בלי אף יום */
   function clean(o) {
     const days = o.days == null ? [...ALL_DAYS] : [...new Set([].concat(o.days).map(Number))].filter(n => ALL_DAYS.includes(n)).sort();
-    const row = { kind: kind(o.kind).id, name: cut(o.name, 60), dose: cut(o.dose, 60), timing: cut(o.timing, 40), remind_at: hhmm(o.remind_at), days, note: cut(o.note, 300) };
+    const row = { kind: (KINDS.find(k => k.id === o.kind) || KINDS[KINDS.length - 1]).id, name: cut(o.name, 60), dose: cut(o.dose, 60), timing: cut(o.timing, 40), remind_at: hhmm(o.remind_at), days, note: cut(o.note, 300) };
     return { row, error: !row.name ? 'name' : !days.length ? 'days' : null };
   }
 
@@ -90,7 +92,36 @@
     return 'ימים ' + ALL_DAYS.filter(x => d.includes(x)).map(x => LETTERS[x] + "'").join(', ');
   }
 
-  const byTime = (a, b) => (hhmm(a.remind_at) || '99') < (hhmm(b.remind_at) || '99') ? -1 : (hhmm(a.remind_at) || '99') > (hhmm(b.remind_at) || '99') ? 1 : String(a.created_at || '') < String(b.created_at || '') ? -1 : 1;
+  /* ── הזריקות מהסייקל ── שורת cycles → פריטים שהכרטיס יודע להציג, כל אחד רק בימים
+     שהמאמן מילא לו כמות. כדורים, חומר שעוד לא חולק לימים, טבעי, אוף סייקל וסייקל שעוד
+     לא התחיל: לא מוצגים. אין להם רצף ואין תזכורת, ולא ממליצים כאן על כלום */
+  const isNum = v => /^\d+([.,]\d+)?$|^\d{1,3}(,\d{3})+$/.test(v);
+  const doseOn = (s, d) => { const v = s.doses[dow(d)]; return v ? v + (isNum(v) && s.unit ? ' ' + s.unit : '') : ''; };
+  function shots(cycle, today) {
+    const c = cycle || {}, start = String(c.start_date || '').slice(0, 10), seen = new Set();
+    if (!c.status || c.status === 'natural' || c.status === 'off_cycle' || start > today || !Array.isArray(c.compounds)) return [];
+    return c.compounds.map(x => {
+      const name = String((x && x.name) || '').trim(), doses = ALL_DAYS.map(i => String((x && Array.isArray(x.days) ? x.days[i] : '') ?? '').trim());
+      const days = ALL_DAYS.filter(i => doses[i]), unit = String((x && x.unit) || '');
+      if (!name || !days.length || unit === 'כדורים' || seen.has(name)) return null;
+      seen.add(name);
+      const s = { id: 'shot:' + name, shot: name, kind: 'shot', name, doses, unit, days, timing: '', remind_at: null, note: '', created_at: start ? start + 'T12:00:00' : '' };
+      return { ...s, dose: doseOn(s, today) };
+    }).filter(Boolean);
+  }
+  /* כמות אחת לכל הימים, או כמות לכל יום */
+  function doseText(s) {
+    const v = [...new Set(s.days.map(i => s.doses[i]))];
+    if (v.length === 1) return v[0] + (isNum(v[0]) && s.unit ? ' ' + s.unit : '');
+    return s.days.map(i => `${LETTERS[i]}' ${s.doses[i]}`).join(', ') + (v.every(isNum) && s.unit ? ' ' + s.unit : '');
+  }
+  /* סימוני הזריקות נכנסים לאותה מפה של התוספים */
+  function addShots(map, rows) {
+    (rows || []).forEach(r => { const d = String(r.date).slice(0, 10), t = new Set(map.get(d) || []); (r.taken || []).forEach(n => t.add('shot:' + n)); map.set(d, t); });
+    return map;
+  }
+
+  const byTime = (a, b) => a.shot || b.shot ? (b.shot ? 1 : 0) - (a.shot ? 1 : 0) : (hhmm(a.remind_at) || '99') < (hhmm(b.remind_at) || '99') ? -1 : (hhmm(a.remind_at) || '99') > (hhmm(b.remind_at) || '99') ? 1 : String(a.created_at || '') < String(b.created_at || '') ? -1 : 1;
   const sorted = list => (list || []).slice().sort(byTime);
   function day(list, map, today) {
     const items = sorted(list).filter(s => dueOn(s, today)).map(s => ({ s, on: isOn(s, map, today) }));
@@ -173,7 +204,7 @@
   }
 
   window.Supp = Object.freeze({
-    KINDS, WHEN, LETTERS, ALL_DAYS, kind, picFile, addDays, dow, localYmd, hhmm, clean, takenMap, isOn, dueOn, daysText, streak, week, sorted, day, spans, kept,
+    KINDS, WHEN, LETTERS, ALL_DAYS, kind, picFile, addDays, dow, localYmd, hhmm, clean, takenMap, isOn, dueOn, daysText, shots, doseOn, doseText, addShots, streak, week, sorted, day, spans, kept,
     wallRow, sortWall, wallText, missedText, colors, tint,
   });
 })();

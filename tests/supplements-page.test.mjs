@@ -47,6 +47,16 @@ test('הקיר: לחיצות ישנות מתנקות, ומי שבהקפאה לא
   assert.match(coach, /list\.filter\(c => !\(c\.frozen_until && c\.frozen_until >= today\)\)\.map\(c => Supp\.wallRow/);
 });
 
+test('זריקות: נפרדות מהתוספים, בלי התראה עם שם של חומר ובלי כתיבה ישירה', () => {
+  const cy = read('supabase/migrations/2026-12-31b_cycle_days.sql'), push = read('supabase/functions/supplement-remind/index.ts');
+  assert.match(cy, /REVOKE ALL ON public\.cycle_days FROM anon, authenticated;/);
+  assert.doesNotMatch(cy, /GRANT[^;]*(INSERT|UPDATE|DELETE)[^;]*TO authenticated/);
+  assert.match(cy, /status NOT IN \('natural', 'off_cycle'\)/);
+  assert.doesNotMatch(push + sql, /cycle_days|FROM cycles|from\('cycles'\)/);
+  assert.match(dash, /clientData\.age < 18/);
+  assert.doesNotMatch(coach.slice(coach.indexOf('async function wallSupplements'), coach.indexOf('function wallTabs')), /cycle/);
+});
+
 test('אין מפתח או מספר טלפון בקבצים (הריפו ציבורי)', () => {
   for (const s of [ui, sql, read('supplements.js'), read('supabase/functions/supplement-remind/index.ts')]) {
     assert.doesNotMatch(s, /eyJ[A-Za-z0-9_-]{20,}|sb_secret|os_v2_/);
