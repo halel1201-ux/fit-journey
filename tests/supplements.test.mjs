@@ -96,10 +96,11 @@ test('פריסת האריחים: תמיד שורות מלאות', () => {
   assert.deepEqual(J(S.spans(5)), [3, 3, 2, 2, 2]);
 });
 
-test('התמדה: מיום ההוספה, והיום נספר רק אם סומן', () => {
+test('התמדה: מיום ההוספה, והיום ויום ההוספה נספרים רק אם סומנו', () => {
   const s = sup('a', { created_at: '2026-12-27T10:00:00Z' });
-  assert.deepEqual(J(S.kept(s, S.takenMap(rows('a', ['2026-12-28', '2026-12-29'])), T)), { done: 2, due: 3 });
-  assert.deepEqual(J(S.kept(s, S.takenMap(rows('a', ['2026-12-28', T])), T)), { done: 2, due: 4 });
+  assert.deepEqual(J(S.kept(s, S.takenMap(rows('a', ['2026-12-28', '2026-12-29'])), T)), { done: 2, due: 2 });
+  assert.deepEqual(J(S.kept(s, S.takenMap(rows('a', ['2026-12-28', T])), T)), { done: 2, due: 3 });
+  assert.deepEqual(J(S.kept(s, S.takenMap(rows('a', ['2026-12-27'])), T)), { done: 1, due: 3 });
   assert.deepEqual(J(S.kept(sup('a'), S.takenMap(rows('a', back(20))), T)), { done: 14, due: 14 });
   assert.deepEqual(J(S.kept(sup('a', { created_at: T + 'T07:00:00Z' }), S.takenMap([]), T)), { done: 0, due: 0 });
 });
@@ -129,6 +130,27 @@ test('קיר: מי ששכח ראשון, מי שסיים אחרון, והטקסט
   assert.equal(rest.status, 'rest'); assert.equal(S.wallText(rest), 'אין תוספים להיום');
   assert.deepEqual(J(S.sortWall([done, rest, part, forgot]).map(r => r.status)), ['forgot', 'part', 'done', 'rest']);
   assert.equal(S.wallRow(c('ים', 'male'), [], [], T), null);
+});
+
+test('תוסף שנוסף אתמול בערב: היום אף אחד עוד לא שכח', () => {
+  const s = sup('a', { created_at: '2026-12-29T19:30:00Z' }), r = S.wallRow({ email: 'x', name: 'x' }, [s], [], T);
+  assert.equal(r.status, 'part'); assert.equal(r.pct, null); assert.equal(r.missed, 0);
+  assert.equal(S.wallRow({ email: 'x', name: 'x' }, [s], [], S.addDays(T, 1)).status, 'forgot');
+});
+
+test('שינוי ימי השבוע: הרצף והאחוז לא נהרסים, ומי שלקח לא הופך לשכחן', () => {
+  const sundays = ['2026-12-27', '2026-12-20', '2026-12-13', '2026-12-06'];
+  const s = sup('a', { days_since: T });                          // היה רק ימי ראשון, והיום שונה לכל יום
+  const map = S.takenMap(rows('a', sundays));
+  assert.equal(S.streak(s, map, T), 4);
+  assert.deepEqual(J(S.kept(s, map, T)), { done: 0, due: 0 });
+  assert.equal(S.wallRow({ email: 'x', name: 'x' }, [s], rows('a', sundays), T).status, 'part');
+  assert.equal(S.streak(sup('a', { days_since: T }), S.takenMap(rows('a', back(5, 10))), T), 0);   // הפסקה של יותר משבוע
+});
+
+test('מי שלא סימן יותר ממה שהדף טוען: "כבר חודש", ולא מספר מומצא', () => {
+  const r = S.wallRow({ email: 'x', name: 'x' }, [sup('a')], [], T);
+  assert.equal(r.missed, 30); assert.equal(S.wallText(r), 'לא סימן כבר חודש');
 });
 
 test('קיר: תוסף שנוסף היום לא הופך אף אחד לשכחן, ואין לו עדיין אחוז', () => {

@@ -38,8 +38,13 @@ test('המסד: אין גישה בלי התחברות, אין מחיקה ואי�
   assert.equal(count(sql, 'ENABLE ROW LEVEL SECURITY'), 3);
   assert.doesNotMatch(sql, /GRANT[^;]*DELETE[^;]*TO authenticated/);
   assert.doesNotMatch(sql, /GRANT[^;]*(INSERT|UPDATE)[^;]*supplement_days[^;]*TO authenticated/);
-  assert.doesNotMatch(sql, /GRANT[^;]*(INSERT|UPDATE) \([^)]*reminded_on/);
+  assert.doesNotMatch(sql, /GRANT[^;]*(INSERT|UPDATE) \([^)]*(reminded_on|days_since)/);
   for (const f of ['supplement_reminders_list()', 'supplement_reminders_claim()']) assert.ok(sql.includes(`FUNCTION public.${f}`) && new RegExp(`REVOKE ALL ON FUNCTION public\\.${f.replace(/[()]/g, '\\$&')}\\s+FROM public, anon, authenticated`).test(sql), f);
+});
+
+test('הקיר: לחיצות ישנות מתנקות, ומי שבהקפאה לא נספר כשכחן', () => {
+  assert.match(coach, /body\.innerHTML = '';\n    body\.onclick = null;/);
+  assert.match(coach, /list\.filter\(c => !\(c\.frozen_until && c\.frozen_until >= today\)\)\.map\(c => Supp\.wallRow/);
 });
 
 test('אין מפתח או מספר טלפון בקבצים (הריפו ציבורי)', () => {

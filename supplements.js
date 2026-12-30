@@ -55,11 +55,17 @@
   const isOn = (s, map, d) => { const t = map.get(d); return !!t && t.has(s.id); };
   const dueOn = (s, d) => (Array.isArray(s.days) && s.days.length ? s.days : ALL_DAYS).map(Number).includes(dow(d));
 
-  /* ימים רצופים, רק מהימים שבהם התוסף מתוכנן. היום שעוד לא סומן לא שובר */
+  /* מאיזה יום הרשימה הנוכחית תקפה: יום ההוספה, או היום שבו שינו את ימי השבוע
+     (days_since, נכתב במסד). לפני זה לא יודעים מה היה מתוכנן, ולכן לא קוראים לזה שכחה */
+  const since = s => { const a = localYmd(s.created_at), b = String(s.days_since || '').slice(0, 10); return b > a ? b : a; };
+
+  /* ימים רצופים, רק מהימים שבהם התוסף מתוכנן. היום שעוד לא סומן לא שובר.
+     לפני שינוי הימים: סימון נספר, ורק שבוע שלם בלי סימון שובר */
   function streak(s, map, today) {
-    let n = 0;
+    const from = String(s.days_since || '').slice(0, 10); let n = 0, gap = 0;
     for (let i = 0; i < 400; i++) {
       const d = addDays(today, -i);
+      if (from && d < from) { if (isOn(s, map, d)) { n++; gap = 0; } else if (++gap >= 7) break; continue; }
       if (!dueOn(s, d)) continue;
       if (isOn(s, map, d)) n++; else if (i > 0) break;
     }
@@ -99,15 +105,15 @@
   }
 
   /* כמה נלקח מתוך מה שהיה מתוכנן ב-n הימים האחרונים, מיום ההוספה.
-     היום נספר רק אם סומן, כדי שהבוקר לא ייראה כמו שכחה */
+     היום ויום ההוספה נספרים רק אם סומנו: הבוקר, ותוסף שנוסף בערב, הם לא שכחה */
   function kept(s, map, today, n) {
-    const from = localYmd(s.created_at), days = n || 14; let done = 0, due = 0;
+    const from = since(s), days = n || 14; let done = 0, due = 0;
     for (let i = 0; i < days; i++) {
       const d = addDays(today, -i);
       if (from && d < from) break;
       if (!dueOn(s, d)) continue;
       const on = isOn(s, map, d);
-      if (i === 0 && !on) continue;
+      if ((i === 0 || d === from) && !on) continue;
       due++; if (on) done++;
     }
     return { done, due };
@@ -119,11 +125,11 @@
     const map = takenMap(rows), d = day(list, map, today);
     let done = 0, due = 0;
     list.forEach(s => { const k = kept(s, map, today); done += k.done; due += k.due; });
-    /* ימים רצופים לפני היום שהיה בהם מה לקחת ולא סומן כלום */
+    /* ימים רצופים לפני היום שהיה בהם מה לקחת ולא סומן כלום. הדף טוען חודש אחורה */
     let missed = 0;
-    for (let i = 1; i <= 60; i++) {
-      const y = addDays(today, -i), had = list.filter(s => dueOn(s, y) && localYmd(s.created_at) <= y);
-      if (list.every(s => localYmd(s.created_at) > y)) break;
+    for (let i = 1; i <= 30; i++) {
+      const y = addDays(today, -i), had = list.filter(s => dueOn(s, y) && since(s) < y);
+      if (list.every(s => since(s) >= y)) break;
       if (!had.length) continue;
       if (had.some(s => isOn(s, map, y))) break;
       missed++;
@@ -133,8 +139,9 @@
   }
   const ORDER = ['forgot', 'part', 'done', 'rest'];
   const sortWall = rows => rows.slice().sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (b.missed - a.missed) || ((a.pct == null ? 101 : a.pct) - (b.pct == null ? 101 : b.pct)) || String(a.name).localeCompare(String(b.name), 'he'));
+  const missedText = n => n === 1 ? 'אתמול' : n >= 30 ? 'כבר חודש' : `כבר ${n} ימים`;
   function wallText(r) {
-    if (r.status === 'forgot') return (r.female ? 'לא סימנה ' : 'לא סימן ') + (r.missed === 1 ? 'אתמול' : `כבר ${r.missed} ימים`);
+    if (r.status === 'forgot') return (r.female ? 'לא סימנה ' : 'לא סימן ') + missedText(r.missed);
     if (r.status === 'rest') return 'אין תוספים להיום';
     if (r.status === 'done') return 'הכול נלקח היום';
     const left = r.total - r.done;
@@ -167,6 +174,6 @@
 
   window.Supp = Object.freeze({
     KINDS, WHEN, LETTERS, ALL_DAYS, kind, picFile, addDays, dow, localYmd, hhmm, clean, takenMap, isOn, dueOn, daysText, streak, week, sorted, day, spans, kept,
-    wallRow, sortWall, wallText, colors, tint,
+    wallRow, sortWall, wallText, missedText, colors, tint,
   });
 })();

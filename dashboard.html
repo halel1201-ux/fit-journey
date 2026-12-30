@@ -6308,14 +6308,15 @@
     let a, b, c;
     try {
       [a, b, c] = await Promise.all([
-        sb.from('supplements').select('id,kind,name,dose,timing,remind_at,days,note,created_at').eq('client_email', email).is('archived_at', null),
+        sb.from('supplements').select('id,kind,name,dose,timing,remind_at,days,days_since,note,created_at').eq('client_email', email).is('archived_at', null),
         sb.from('supplement_days').select('date,taken').eq('client_email', email).gte('date', Supp.addDays(todayStr(), -400)).order('date', { ascending: false }).limit(410),
         sb.from('supplement_prefs').select('remind').eq('client_email', email).maybeSingle(),
       ]);
-    } catch (e) { return; }
-    if (email !== currentEmail || a.error || b.error) return;   // אין טבלה או אין חיבור: מה שעל המסך נשאר
+    } catch (e) { a = { error: e }; }
+    if (email !== currentEmail) return;
+    if (a.error || b.error) { _supp.at = 0; return; }   // אין טבלה או אין חיבור: מה שעל המסך נשאר, ומנסים שוב בחזרה לאפליקציה
     _supp.list = a.data || [];
-    if (ops === _supp.ops) _supp.map = Supp.takenMap(b.data);
+    if (ops === _supp.ops && !_supp.busy.size) _supp.map = Supp.takenMap(b.data);
     if (!c.error) _supp.remind = !c.data || c.data.remind !== false;
     drawSupplements();
   }
@@ -6347,8 +6348,9 @@
     put(on);
     let error;
     try { ({ error } = await sb.rpc('supplement_tick', { p_id: s.id, p_date: date, p_on: on })); } catch (e) { error = e; }
-    _supp.busy.delete(key);
-    if (error) { put(!on); showDashToast('הסימון לא נשמר. כדאי לבדוק את החיבור ולנסות שוב.'); }
+    _supp.busy.delete(key); _supp.ops++;
+    /* טוענים מחדש: אולי המאמן הסיר את התוסף בינתיים */
+    if (error) { put(!on); showDashToast('הסימון לא נשמר. כדאי לבדוק את החיבור ולנסות שוב.'); loadSupplements(); }
   }
   async function setSuppRemind(on) {
     const was = _supp.remind;

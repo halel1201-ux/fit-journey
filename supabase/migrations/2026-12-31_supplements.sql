@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS public.supplements (
   remind_at    time,                                                    -- ריק = בלי תזכורת
   days         smallint[] NOT NULL DEFAULT '{0,1,2,3,4,5,6}'            -- 0 = ראשון
                CHECK (cardinality(days) BETWEEN 1 AND 7 AND days <@ '{0,1,2,3,4,5,6}'::smallint[]),
+  days_since   date,                                                    -- מתי שינו את ימי השבוע (הטריגר כותב)
   note         text NOT NULL DEFAULT '' CHECK (char_length(note) <= 300),
   reminded_on  date,                                                    -- היום שהתזכורת שלו כבר יצאה
   archived_at  timestamptz,                                             -- הוסר מהרשימה; הסימונים נשמרים
@@ -26,6 +27,19 @@ CREATE TABLE IF NOT EXISTS public.supplements (
 );
 CREATE INDEX IF NOT EXISTS idx_supplements_client ON public.supplements (client_email) WHERE archived_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_supplements_remind ON public.supplements (remind_at) WHERE archived_at IS NULL AND remind_at IS NOT NULL;
+
+-- שינוי ימי השבוע לא הופך ימים קודמים לשכחה ולא מאפס רצף, ושינוי שעת התזכורת
+-- אחרי שכבר יצאה תזכורת מאפשר תזכורת נוספת באותו יום.
+CREATE OR REPLACE FUNCTION public.supplements_touch() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $fn$
+BEGIN
+  IF NEW.days IS DISTINCT FROM OLD.days THEN NEW.days_since := (now() AT TIME ZONE 'Asia/Jerusalem')::date; END IF;
+  IF NEW.remind_at IS DISTINCT FROM OLD.remind_at THEN NEW.reminded_on := NULL; END IF;
+  RETURN NEW;
+END $fn$;
+REVOKE ALL ON FUNCTION public.supplements_touch() FROM public, anon, authenticated;
+CREATE OR REPLACE TRIGGER trg_supplements_touch BEFORE UPDATE ON public.supplements
+  FOR EACH ROW EXECUTE FUNCTION public.supplements_touch();
 
 -- ── הסימונים: שורה אחת למתאמן ליום ──
 CREATE TABLE IF NOT EXISTS public.supplement_days (
@@ -47,7 +61,7 @@ ALTER TABLE public.supplement_days  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.supplement_prefs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.supplements, public.supplement_days, public.supplement_prefs FROM anon, authenticated;
 GRANT SELECT ON public.supplements TO authenticated;
--- לפי עמודה: reminded_on כותב רק השרת, ותוסף לא עובר ממתאמן למתאמן
+-- לפי עמודה: reminded_on ו-days_since כותב רק השרת, ותוסף לא עובר ממתאמן למתאמן
 GRANT INSERT (client_email, kind, name, dose, timing, remind_at, days, note) ON public.supplements TO authenticated;
 GRANT UPDATE (kind, name, dose, timing, remind_at, days, note, archived_at) ON public.supplements TO authenticated;
 GRANT SELECT ON public.supplement_days TO authenticated;                 -- כתיבה רק דרך supplement_tick
@@ -154,17 +168,18 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $fn$
                     WHERE x.client_email = s.client_email AND x.date = v.day AND s.id = ANY (x.taken))
 $fn$;
 
--- תופס ומסמן באותה פעולה: שתי ריצות חופפות לא ישלחו פעמיים
+-- תופס ומסמן באותה פעולה: שתי ריצות חופפות לא ישלחו פעמיים. ids: כדי שהשרת
+-- ישחרר תזכורת שהשליחה שלה נכשלה, והריצה הבאה תנסה שוב
 CREATE OR REPLACE FUNCTION public.supplement_reminders_claim()
-RETURNS TABLE (client_email text, names text[])
+RETURNS TABLE (client_email text, names text[], ids uuid[])
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $fn$
   WITH up AS (
     UPDATE supplements s SET reminded_on = l.day
     FROM supplement_reminders_list() l
     WHERE s.id = l.id AND s.reminded_on IS DISTINCT FROM l.day
-    RETURNING s.client_email, s.name, s.remind_at
+    RETURNING s.id, s.client_email, s.name, s.remind_at
   )
-  SELECT up.client_email, array_agg(up.name ORDER BY up.remind_at, up.name) FROM up GROUP BY up.client_email
+  SELECT up.client_email, array_agg(up.name ORDER BY up.remind_at, up.name), array_agg(up.id) FROM up GROUP BY up.client_email
 $fn$;
 
 REVOKE ALL ON FUNCTION public.supplement_reminders_list()  FROM public, anon, authenticated;

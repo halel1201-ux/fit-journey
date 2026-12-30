@@ -13197,12 +13197,13 @@ ${buildFoodListForPrompt()}
     const emails = list.map(c => c.email);
     try {
       await _libsReady;
+      const suppLoad = wallSupplements(emails, list, today);   // במקביל; תקלה שם לא מפילה את הקיר
       const [logs, dates, plans] = await Promise.all([
         wallFetch(emails, 'workout_logs', 'client_email,log_date,exercises', MuscleMap.addDays(week, -7)),
         wallFetch(emails, 'workout_logs', 'client_email,log_date', MuscleMap.addDays(week, -28)),
         wallFetch(emails, 'training_plans', 'client_email,plan'),
       ]);
-      const supp = await wallSupplements(emails, list, today);
+      const supp = await suppLoad;
       if (seq !== _wallSeq || !ov.classList.contains('open')) return;
       const by = rows => rows.reduce((m, r) => { (m[r.client_email] = m[r.client_email] || []).push(r); return m; }, {});
       const L = by(logs), D = by(dates), P = by(plans), planOf = e => (P[e] ? P[e][0].plan : null);
@@ -13220,7 +13221,7 @@ ${buildFoodListForPrompt()}
       body.innerHTML = '<div style="text-align:center;padding:50px;color:#f87171;">הטעינה נכשלה. <button class="btn-sm btn-outline" onclick="openMuscleWall()">ניסיון נוסף</button></div>';
     }
   }
-  /* לשונית "תוספים" בקיר. בלי הטבלאות (או כשהטעינה נכשלה) הקיר נשאר כמו שהיה */
+  /* לשונית "תוספים" בקיר, בלי מי שבהקפאה. בלי הטבלאות (או כשהטעינה נכשלה) הקיר נשאר כמו שהיה */
   async function wallSupplements(emails, list, today) {
     if (!window.SuppUI) return null;
     try {
@@ -13231,11 +13232,12 @@ ${buildFoodListForPrompt()}
       ]);
       const by = rows => rows.reduce((m, r) => { (m[r.client_email] = m[r.client_email] || []).push(r); return m; }, {});
       const S = by(sups), D = by(days);
-      return { rows: list.map(c => Supp.wallRow(c, S[c.email], D[c.email] || [], today)).filter(Boolean), look };
+      return { rows: list.filter(c => !(c.frozen_until && c.frozen_until >= today)).map(c => Supp.wallRow(c, S[c.email], D[c.email] || [], today)).filter(Boolean), look };
     } catch (e) { return null; }
   }
   function wallTabs(body, muscles, supp) {
     body.innerHTML = '';
+    body.onclick = null;   // פתיחה קודמת בלי לשוניות השאירה כאן את הלחיצות של קיר השרירים
     if (!supp) { muscles(body); return; }
     const tabs = document.createElement('div'); tabs.className = 'mm-seg'; tabs.style.cssText = 'width:min(100%,260px);margin:0 auto 14px;';
     tabs.innerHTML = '<button type="button" data-t="m">שרירים</button><button type="button" data-t="s">תוספים</button>';
@@ -13283,7 +13285,7 @@ ${buildFoodListForPrompt()}
       const inp = document.getElementById('coach-chat-inp');
       if (inp) {
         const first = String(r.name).split(' ')[0];
-        if (!inp.value) inp.value = r.status === 'gone' ? `היי ${first}, לא ראיתי אימון כבר ${r.since} ימים. הכול בסדר?` : r.status === 'forgot' ? `היי ${first}, ראיתי שהתוספים לא סומנו ${r.missed === 1 ? 'אתמול' : `כבר ${r.missed} ימים`}. הכול בסדר?` : r.status === 'done' ? `${first}, שבוע מלא. כל הכבוד!` : `היי ${first}, `;
+        if (!inp.value) inp.value = r.status === 'gone' ? `היי ${first}, לא ראיתי אימון כבר ${r.since} ימים. הכול בסדר?` : r.status === 'forgot' ? `היי ${first}, ראיתי שהתוספים לא סומנו ${Supp.missedText(r.missed)}. הכול בסדר?` : r.status === 'done' ? `${first}, שבוע מלא. כל הכבוד!` : `היי ${first}, `;
         inp.scrollIntoView({ block: 'center' });
         inp.focus({ preventScroll: true });
         return;
@@ -14194,7 +14196,7 @@ ${buildFoodListForPrompt()}
      המאמן קובע מה, כמה ומתי, והמתאמן מסמן במסך הבית שלו. סגן ומאמן בלי הרשאת
      עריכה רואים בלבד. במצב עצמאי הרשימה מנוהלת באפליקציה, ולא כאן.
      טבלאות והרשאות: supabase/migrations/2026-12-31_supplements.sql */
-  const SUPP_COLS = 'id,client_email,kind,name,dose,timing,remind_at,days,note,created_at';
+  const SUPP_COLS = 'id,client_email,kind,name,dose,timing,remind_at,days,days_since,note,created_at';
   let _suppBrands = {};
   /* הצבע והלוגו של המאמן של המתאמן (אצל סגן: של הבכיר), כדי שהתוספים ייראו כמו אצל המתאמן */
   function suppBrand(co) {

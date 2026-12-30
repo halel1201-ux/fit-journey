@@ -27,10 +27,11 @@ const listText = (n: string[]) => n.length < 2 ? n.join('') : `${n.slice(0, -1).
 
 /* OneSignal מחזיר 200 גם כשאף מכשיר לא מנוי. מזהים לא קיימים יוצאים מהרשימה,
    כמו ב-checkin-reminder */
-async function push(email: string, names: string[]): Promise<boolean> {
-  const { data } = await sb.from('push_devices').select('onesignal_player_id').eq('user_email', email)
+async function push(email: string, names: string[]): Promise<'sent' | 'none' | 'fail'> {
+  const { data, error } = await sb.from('push_devices').select('onesignal_player_id').eq('user_email', email)
+  if (error) { console.error('supplement-remind: push_devices', error.message); return 'fail' }
   const ids = [...new Set((data ?? []).map((r: { onesignal_player_id?: string }) => r.onesignal_player_id).filter(Boolean))]
-  if (!ids.length) return false
+  if (!ids.length) return 'none'
   const body = listText(names)
   const res = await fetch('https://onesignal.com/api/v1/notifications', {
     method: 'POST',
@@ -46,8 +47,8 @@ async function push(email: string, names: string[]): Promise<boolean> {
   try { j = await res.json() } catch { /* גוף ריק */ }
   const bad = j?.errors?.invalid_player_ids
   if (Array.isArray(bad) && bad.length) await sb.from('push_devices').delete().in('onesignal_player_id', bad.slice(0, 200)).then(() => {}, () => {})
-  if (!res.ok) console.error('supplement-remind: פוש נכשל', res.status)
-  return res.ok && !!j?.id
+  if (!res.ok) { console.error('supplement-remind: פוש נכשל', res.status); return res.status === 429 || res.status >= 500 ? 'fail' : 'none' }
+  return j?.id ? 'sent' : 'none'
 }
 
 Deno.serve(async (req) => {
@@ -62,13 +63,17 @@ Deno.serve(async (req) => {
     if (!ONESIGNAL_KEY) return json({ error: 'NO ONESIGNAL KEY' }, 503)
     const { data, error } = await sb.rpc('supplement_reminders_claim')
     if (error) throw error
-    const rows = (data ?? []) as { client_email: string; names: string[] }[]
+    const rows = (data ?? []) as { client_email: string; names: string[]; ids: string[] }[]
     let sent = 0
+    const retry: string[] = []
     for (let i = 0; i < rows.length; i += 10) {
-      const r = await Promise.all(rows.slice(i, i + 10).map(x => push(x.client_email, x.names).catch(() => false)))
-      sent += r.filter(Boolean).length
+      const part = rows.slice(i, i + 10)
+      const r = await Promise.all(part.map(x => push(x.client_email, x.names).catch(() => 'fail' as const)))
+      r.forEach((v, k) => { if (v === 'sent') sent++; else if (v === 'fail') retry.push(...part[k].ids) })
     }
-    return json({ ok: true, due: rows.length, sent })
+    /* תקלה זמנית: משחררים, והריצה הבאה (עד חצי שעה מהשעה שנקבעה) מנסה שוב */
+    if (retry.length) await sb.from('supplements').update({ reminded_on: null }).in('id', retry)
+    return json({ ok: true, due: rows.length, sent, retry: retry.length })
   } catch (e) {
     console.error('supplement-remind', (e as Error).message)
     return json({ error: 'failed' }, 500)
