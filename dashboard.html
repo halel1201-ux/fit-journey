@@ -37,6 +37,8 @@
   <script src="muscle-map.js"></script>      <!-- 💪 מפת השרירים: החישוב ורצף השבועות -->
   <script src="muscle-map-ui.js"></script>   <!-- 💪 מפת השרירים: הדמות, המסך והאימון -->
   <script src="avatar-ui.js"></script>       <!-- 🧍 מסך יצירת האווטאר -->
+  <script src="supplements.js"></script>     <!-- 💊 תוספים: רצפים, ימים וצביעת התמונות -->
+  <script src="supplements-ui.js"></script>  <!-- 💊 תוספים: הכרטיס בבית והמסך המלא -->
   <script id="fj-early-brand">
   /* 🎨 צבע המאמן לפני הציור הראשון, מהמטמון של הכניסה הקודמת. קודם הצבע הוחל
      רק כשהמיתוג חזר מהשרת, בסוף כל הטעינות, והמתאמן ראה כמה שניות את הכתום
@@ -1088,6 +1090,8 @@
     <div id="hl-muscles" style="display:none;"></div>
     <!-- 🧍 הזמנה ליצור אווטאר, עד שנוצר אחד או שנסגרה (renderAvatarInvite) -->
     <div id="hl-avatar" class="fjh-card av-inv" hidden><canvas width="1" height="1" aria-hidden="true"></canvas><button type="button" class="av-inv-go" onclick="openAvatar()"><b>שהדמות תיראה כמוך</b><span>יצירת אווטאר אישי</span></button><button type="button" class="av-inv-x" aria-label="הסתרה" onclick="hideAvatarInvite()">✕</button></div>
+    <!-- 💊 התוספים של היום. מוצג רק למי שיש לו רשימה (renderHomeSupp) -->
+    <div id="hl-supp" style="display:none;"></div>
     <div class="fjh-g2">
       <button type="button" id="hl-kcal" class="fjh-card fjh-tile" onclick="navTo('nutrition')">
         <span class="fjh-top"><span class="fjh-t">תזונה · נותרו היום</span><span class="fjh-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v6a2.5 2.5 0 0 0 5 0V3M7.5 3v18"/><path d="M17.5 21V3c-2.2 1.6-3.5 4.6-3.5 8 0 1.6 1 2.6 3.5 2.6"/></svg></span></span>
@@ -1231,6 +1235,11 @@
         <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4 6 7 6 10.500a6 6 0 0 1-12 0C6 10 9 7 12 3z"/></svg></span>
         <span class="fjp-tx"><b>בדיקות דם</b><span id="prof-blood-s">העלאת תוצאות ורשימת הבדיקות</span></span>
         <span class="fjp-end"><span class="fjp-pill rd" id="prof-blood-tag" hidden></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </button>
+      <button type="button" class="fjp-row" id="prof-row-supp" onclick="openSupplements()" hidden>
+        <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.800" y="8" width="18.400" height="8" rx="4" transform="rotate(-45 12 12)"/><path d="M9.200 9.200l5.600 5.600"/></svg></span>
+        <span class="fjp-tx"><b id="prof-supp-t">התוספים שלי</b><span id="prof-supp-s"></span></span>
+        <span class="fjp-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span>
       </button>
       <button type="button" class="fjp-row" id="prof-row-cycle" onclick="goCycle()">
         <span class="fjp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.700 5.600M4 12a8 8 0 0 1 13.700-5.600"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></span>
@@ -2439,6 +2448,7 @@
       'מ-' + fmt(start) + ' עד ' + fmt(end);
     document.getElementById('plan-badge').textContent = client.plan_type || 'ליווי אישי';
 
+    _supp.p = loadSupplements();   // 💊 במקביל לתוכנית, כדי שהכרטיס יהיה בבית מהציור הראשון
     // Plans + history + package
     const [{ data: tr }, { data: nu }, { data: logs }, { data: pkg }] = await Promise.all([
       sb.from('training_plans').select('plan').eq('client_email', email).single(),
@@ -2482,6 +2492,7 @@
     /* 🏠 נחיתה במסך הבית, אלא אם המתאמן כבר עבר ללשונית אחרת בזמן הטעינה (הסרגל מוצג מההתחלה),
        או שקישור עמוק (?go=checkin) פתח מסך משנה. הבית מצויר אז בפעם הראשונה שעוברים אליו */
     if (_nav === 'home' && !_navSub) goHomeScreen();
+    suppFromPush();
   }
 
   function renderPackageCard(pkg) {
@@ -5132,6 +5143,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushWorkout();
     if (document.visibilityState === 'visible') refreshChatMessages();
+    if (document.visibilityState === 'visible' && clientData && Date.now() - _supp.at > 300000) loadSupplements();   // 💊 המאמן אולי שינה את הרשימה
     if (document.visibilityState === 'visible' && _cardio) renderCardio();
     /* נפתח בבוקר וחזרו אליו בערב: הברכה בכותרת לפי השעה עכשיו */
     if (document.visibilityState === 'visible' && _nav === 'home' && document.body.classList.contains('fj-app')) renderScreenTitle();
@@ -5635,6 +5647,11 @@
     const when = req && req.due_date && window.BloodTests ? BloodTests.dateTxt(req.due_date) : '';
     fjpText('prof-blood-tag', when ? 'עד ' + when : '');
     fjpShow('prof-blood-tag', !!when);
+    /* תוספים: מי שהמאמן הגדיר לו רשימה, ועצמאי תמיד (הוא מוסיף לעצמו) */
+    const sups = window.Supp ? suppAll() : [], sd = window.Supp ? Supp.day(sups, _supp.map, todayStr()) : { done: 0, total: 0 };
+    fjpShow('prof-row-supp', !!_supp.list && (sups.length > 0 || isFreelancer()));
+    fjpText('prof-supp-t', sups.some(s => s.shot) ? 'תוספים וזריקות' : 'התוספים שלי');
+    fjpText('prof-supp-s', sd.total ? `${sd.done} מתוך ${sd.total} היום` : sups.length ? 'אין מה לסמן היום' : 'רשימה אישית ותזכורות');
     /* תשלומים: רק כשיש רישומים במצב הכספי (renderDebtCardClient) */
     fjpShow('prof-row-pay', (clientDebtTxnsLocal || []).length > 0);
     /* התראות: רק בדפדפן שיש בו התראות. onNotifToggle מפעיל את OneSignal של הדפדפן,
@@ -6049,6 +6066,7 @@
       ['🏆 שיאים', 'המערכת מזהה שיא אישי מהנתונים שרשמת ומציינת אותו.'],
       ['📊 היסטוריה', 'כל אימון שביצעת, עם הנפח והתרגילים.'],
       ['🚶 צעדים ואירובי', 'יעד יומי שהמאמן קבע. שעון האירובי במסך הבית ממשיך מאיפה שעצרת.'],
+      ['💊 תוספים', 'לחיצה על תוסף במסך הבית מסמנת שהוא נלקח היום. לחיצה על הכותרת פותחת את הרצפים, את הסימון של אתמול ואת התזכורת לטלפון. מי שהמאמן הגדיר לו סייקל לפי ימים רואה שם גם את הזריקות, רק ביום שלהן.'],
     ]],
     ['💬', 'תקשורת', [
       ['צ׳אט עם המאמן', 'שיחה פרטית — טקסט, קבצים והודעות קוליות.'],
@@ -6144,6 +6162,7 @@
     const sn = document.getElementById('hl-steps-num'); if (sn) sn.textContent = steps.toLocaleString('he-IL');
     renderHomeNext();
     renderHomeMuscles();
+    renderHomeSupp();
     // 🍽️ נותרו היום. הציור הקודם נשאר עד שהתשובה מגיעה (מהזיכרון: באותו רגע)
     todayCalLeft().then(drawHomeKcal);
     // 🔥 רצף אימונים
@@ -6276,6 +6295,109 @@
   }
   function openMuscleMap() {
     MuscleUI.open({ ...muscleData(), title: 'השרירים שלי', actions: avatarOn() ? [{ label: Avatar.own(clientData) ? 'האווטאר שלי' : 'יצירת אווטאר אישי', sec: true, run: openAvatar }] : [] });
+  }
+
+  /* ══ 💊 תוספים ══
+     הרשימה מהמאמן (או מהעצמאי עצמו), והסימון של המתאמן. הטבלאות וההרשאות:
+     supabase/migrations/2026-12-31_supplements.sql. עד שהן קיימות list נשאר null
+     והכול מוסתר. ops: מונה סימונים, כדי שטעינה שהתחילה לפני סימון לא תדרוס אותו */
+  const _supp = { list: null, cycle: null, map: new Map(), remind: true, at: 0, ops: 0, busy: new Set(), p: null };
+  /* 💉 הזריקות של הסייקל נכנסות לאותו כרטיס, כל אחת רק בימים שהמאמן מילא לה (Supp.shots).
+     הסימונים בטבלה נפרדת (cycle_days), עם ההרשאות של הסייקל. מתחת לגיל 18 לא מוצג */
+  const suppShots = () => _supp.cycle && !(clientData?.age > 0 && clientData.age < 18) ? Supp.shots(_supp.cycle, todayStr()) : [];
+  const suppAll = () => _supp.list ? suppShots().concat(_supp.list) : [];
+  async function loadSupplements() {
+    if (!window.Supp || !window.SuppUI || !currentEmail) return;
+    const email = currentEmail, ops = _supp.ops;
+    _supp.at = Date.now();
+    let a, b, c, y, z;
+    try {
+      [a, b, c, y, z] = await Promise.all([
+        sb.from('supplements').select('id,kind,name,dose,timing,remind_at,days,days_since,note,created_at').eq('client_email', email).is('archived_at', null),
+        sb.from('supplement_days').select('date,taken').eq('client_email', email).gte('date', Supp.addDays(todayStr(), -400)).order('date', { ascending: false }).limit(410),
+        sb.from('supplement_prefs').select('remind').eq('client_email', email).maybeSingle(),
+        sb.from('cycles').select('status,start_date,compounds').eq('client_email', email).maybeSingle(),
+        sb.from('cycle_days').select('date,taken').eq('client_email', email).gte('date', Supp.addDays(todayStr(), -10)),
+      ]);
+    } catch (e) { a = { error: e }; }
+    if (email !== currentEmail) return;
+    if (a.error || b.error) { _supp.at = 0; return; }   // אין טבלה או אין חיבור: מה שעל המסך נשאר, ומנסים שוב בחזרה לאפליקציה
+    _supp.list = a.data || [];
+    if (!y.error && !z.error) _supp.cycle = y.data || null;
+    if (ops === _supp.ops && !_supp.busy.size) _supp.map = Supp.addShots(Supp.takenMap(b.data), z.data);
+    if (!c.error) _supp.remind = !c.data || c.data.remind !== false;
+    drawSupplements();
+  }
+  function drawSupplements() {
+    renderHomeSupp();
+    SuppUI.refresh();
+    if (_nav === 'profile' && !_navSub) renderProfile();
+  }
+  /* FJ על הצנצנת רק כשגם בראש האפליקציה כתוב FJ: למאמן אין לוגו משלו */
+  const suppFj = () => !!coachBrand && !coachBrand.logo_url;
+  function renderHomeSupp() {
+    const el = document.getElementById('hl-supp');
+    if (!el || !window.SuppUI) return;
+    const ended = !isFreelancer() && !!clientData?.coaching_end && coachingDaysLeft(clientData.coaching_end) < 0;
+    SuppUI.homeCard(el, { list: _homeReady && !ended ? suppAll() : null, map: _supp.map, today: todayStr(), fj: suppFj(),
+      onTick: (s, on) => tickSupplement(s, todayStr(), on), onOpen: openSupplements });
+  }
+  /* הסימון מופיע מיד, וחוזר לאחור אם המסד לא קיבל אותו */
+  async function tickSupplement(s, date, on) {
+    const key = s.id + date;
+    if (_supp.busy.has(key)) return;
+    _supp.busy.add(key);
+    const put = v => {
+      const t = new Set(_supp.map.get(date) || []);
+      if (v) t.add(s.id); else t.delete(s.id);
+      _supp.map.set(date, t); _supp.ops++;
+      drawSupplements();
+    };
+    put(on);
+    let error;
+    const call = s.shot ? ['cycle_tick', { p_name: s.shot, p_date: date, p_on: on }] : ['supplement_tick', { p_id: s.id, p_date: date, p_on: on }];
+    try { ({ error } = await sb.rpc(...call)); } catch (e) { error = e; }
+    _supp.busy.delete(key); _supp.ops++;
+    /* טוענים מחדש: אולי המאמן הסיר את התוסף בינתיים */
+    if (error) { put(!on); showDashToast('הסימון לא נשמר. כדאי לבדוק את החיבור ולנסות שוב.'); loadSupplements(); }
+  }
+  async function setSuppRemind(on) {
+    const was = _supp.remind;
+    _supp.remind = on; SuppUI.refresh();
+    let error;
+    try { ({ error } = await sb.from('supplement_prefs').upsert({ client_email: currentEmail, remind: on }, { onConflict: 'client_email' })); } catch (e) { error = e; }
+    if (error) { _supp.remind = was; SuppUI.refresh(); showDashToast('השינוי לא נשמר. כדאי לנסות שוב.'); }
+  }
+  /* עצמאי: אין מאמן, ולכן הרשימה בידיים שלו */
+  async function saveOwnSupplement(row, id) {
+    const q = id ? sb.from('supplements').update(row).eq('id', id) : sb.from('supplements').insert({ client_email: currentEmail, ...row });
+    const { data, error } = await q.select('id');
+    if (error || !data || !data.length) return false;
+    await loadSupplements();
+    return true;
+  }
+  async function removeOwnSupplement(s) {
+    if (!confirm(`להסיר את ${s.name} מהרשימה?`)) return;
+    const { data, error } = await sb.from('supplements').update({ archived_at: new Date().toISOString() }).eq('id', s.id).select('id');
+    if (error || !data || !data.length) { showDashToast('ההסרה לא הצליחה. כדאי לנסות שוב.'); return; }
+    await loadSupplements();
+  }
+  function openSupplements() {
+    if (!window.SuppUI || !_supp.list) return;
+    SuppUI.open({
+      get: () => ({ list: suppAll(), map: _supp.map, remind: _supp.remind }), today: todayStr, fj: suppFj(),
+      onTick: tickSupplement, onRemind: setSuppRemind, onCycle: goCycle,
+      edit: isFreelancer() ? { save: saveOwnSupplement, remove: removeOwnSupplement } : null,
+    });
+  }
+  /* לחיצה על תזכורת: הבית, עם הכרטיס באמצע המסך */
+  async function suppFromPush() {
+    if (new URLSearchParams(location.search).get('go') !== 'supplements') return;
+    try { history.replaceState(null, '', location.pathname); } catch (e) { }
+    await _supp.p;
+    if (_nav !== 'home' || _navSub) return;
+    renderHomeSupp();
+    document.getElementById('hl-supp')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   /* 🧍 האווטאר (avatar.js). עד שהעמודה clients.avatar קיימת במסד הכול מוסתר, ואז מופיע לבד */
@@ -10292,6 +10414,7 @@ ${foodList || 'אין פריטים'}
 
     // 5. 📱 Branded PWA — dynamic manifest so installing gives "the coach's app"
     applyPwaBranding(b);
+    renderHomeSupp();   // 💊 התמונות והכרטיס נצבעים בצבע המאמן
   }
 
   /* 📱 build a per-coach PWA manifest at runtime (name, theme color, icon) so the
