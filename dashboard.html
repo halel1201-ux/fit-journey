@@ -6066,7 +6066,7 @@
       ['🏆 שיאים', 'המערכת מזהה שיא אישי מהנתונים שרשמת ומציינת אותו.'],
       ['📊 היסטוריה', 'כל אימון שביצעת, עם הנפח והתרגילים.'],
       ['🚶 צעדים ואירובי', 'יעד יומי שהמאמן קבע. שעון האירובי במסך הבית ממשיך מאיפה שעצרת.'],
-      ['💊 תוספים', 'לחיצה על תוסף במסך הבית מסמנת שהוא נלקח היום. לחיצה על הכותרת פותחת את הרצפים, את הסימון של אתמול ואת התזכורת לטלפון. מי שהמאמן הגדיר לו סייקל לפי ימים רואה שם גם את הזריקות, רק ביום שלהן.'],
+      ['💊 תוספים', 'לחיצה על תוסף במסך הבית מסמנת שהוא נלקח היום. לחיצה על הכותרת פותחת את הרצפים, את הסימון של אתמול ואת התזכורת לטלפון. מי שהמאמן הגדיר לו סייקל לפי ימים רואה שם גם את הזריקות, רק ביום שלהן. נגמר תוסף? "הזמנת תוספים מהמאמן" שולחת לו הודעה מוכנה.'],
     ]],
     ['💬', 'תקשורת', [
       ['צ׳אט עם המאמן', 'שיחה פרטית — טקסט, קבצים והודעות קוליות.'],
@@ -6340,7 +6340,24 @@
     if (!el || !window.SuppUI) return;
     const ended = !isFreelancer() && !!clientData?.coaching_end && coachingDaysLeft(clientData.coaching_end) < 0;
     SuppUI.homeCard(el, { list: _homeReady && !ended ? suppAll() : null, map: _supp.map, today: todayStr(), fj: suppFj(),
-      onTick: (s, on) => tickSupplement(s, todayStr(), on), onOpen: openSupplements });
+      onTick: (s, on) => tickSupplement(s, todayStr(), on), onOpen: openSupplements, onOrder: suppCanOrder() ? openSuppOrder : null });
+  }
+  /* ── הזמנה מהמאמן ── ההודעה בצ'אט נשלחת לבד ומקפיצה למאמן התראה, ובאותה לחיצה
+     נפתח ווצאפ עם אותו טקסט. מאמן בלי מספר: רק הצ'אט. לעצמאי אין ממי להזמין. */
+  const suppCanOrder = () => !isFreelancer() && !!clientData?.coach_email && (_supp.list || []).some(Supp.canOrder);
+  function openSuppOrder() {
+    if (coachFreezeBlocked()) return;
+    coachWaNumber().then(() => SuppUI.refresh());
+    SuppUI.order({ list: Supp.sorted(_supp.list.filter(Supp.canOrder)), fj: suppFj(), wa: () => !!_coachWa, onSend: sendSuppOrder,
+      coach: (coachBrand && coachBrand.name) || '', name: clientData.name || '' });
+  }
+  async function sendSuppOrder(items, again) {
+    /* קודם הווצאפ, לפני כל המתנה: אייפון פותח חלון רק מתוך הלחיצה עצמה */
+    if (_coachWa && !again) window.open('https://wa.me/' + _coachWa + '?text=' + encodeURIComponent(Supp.orderText(items, { coach: coachBrand && coachBrand.name, name: clientData.name })), '_blank');
+    try {
+      const { error } = await sb.from('messages').insert({ coach_email: clientData.coach_email, client_email: currentEmail, sender_email: currentEmail, content: Supp.orderChat(items) });
+      return !error;
+    } catch (e) { return false; }
   }
   /* הסימון מופיע מיד, וחוזר לאחור אם המסד לא קיבל אותו */
   async function tickSupplement(s, date, on) {
@@ -6386,7 +6403,7 @@
     if (!window.SuppUI || !_supp.list) return;
     SuppUI.open({
       get: () => ({ list: suppAll(), map: _supp.map, remind: _supp.remind }), today: todayStr, fj: suppFj(),
-      onTick: tickSupplement, onRemind: setSuppRemind, onCycle: goCycle,
+      onTick: tickSupplement, onRemind: setSuppRemind, onCycle: goCycle, onOrder: suppCanOrder() ? openSuppOrder : null,
       edit: isFreelancer() ? { save: saveOwnSupplement, remove: removeOwnSupplement } : null,
     });
   }

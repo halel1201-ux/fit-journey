@@ -203,8 +203,24 @@
     }
   }
 
+  /* ══ הזמנה מהמאמן ══ רק תוספי תזונה. זריקה מהסייקל, הורמון, תרופה או פפטיד לא
+     נכנסים להזמנה, גם אם מישהו רשם אותם ברשימה תחת "אחר". */
+  const NOT_FOOD = /פפטיד|הורמון|סטרואיד|סארמ|טסט(?![א-ת])|טסטוס|רטא(?![א-ת])|סמגלוטיד|טירזפטיד|אוזמפיק|מונג'?רו|אינסולין|קלנבוטרול|peptid|hormon|steroid|sarm|testo|ghk|bpc|tb-?500|semaglu|tirzep|retatru|ozempic|mounjaro|insulin|clenbut|\b(?:hgh|gh|reta|npp|igf)\b/i;
+  const canOrder = s => !s.shot && !NOT_FOOD.test(s.name || '');
+  const ORDER_TAG = '🛒 הזמנת תוספים', MAX_QTY = 9;
+  /* items: [{ name, qty }] */
+  const orderLines = items => items.map(x => '• ' + x.name + (x.qty > 1 ? ' (' + x.qty + ' יחידות)' : '')).join('\n');
+  const orderChat = items => ORDER_TAG + ':\n' + orderLines(items);
+  /* שם פרטי רק כשהוא באמת נראה כמו שם: אצל חלק מהמאמנים השדה מתחיל בשם העסק */
+  function orderText(items, o) {
+    const first = String((o && o.coach) || '').trim().split(/\s+/)[0], hi = /^[א-ת]{2,}$/.test(first) ? 'היי ' + first + ', ' : 'היי, ';
+    return hi + 'אשמח להזמין תוספים:\n' + orderLines(items) + (o && o.name ? '\n\n' + o.name : '');
+  }
+  /* ההודעה בצ'אט → שורה אחת לכרטיס של המאמן */
+  const orderItems = text => String(text || '').startsWith(ORDER_TAG) ? String(text).split('\n').slice(1).map(x => x.replace(/^•\s*/, '').trim()).filter(Boolean).join(', ') : '';
+
   window.Supp = Object.freeze({
     KINDS, WHEN, LETTERS, ALL_DAYS, kind, picFile, addDays, dow, localYmd, hhmm, clean, takenMap, isOn, dueOn, daysText, shots, doseOn, doseText, addShots, streak, week, sorted, day, spans, kept,
-    wallRow, sortWall, wallText, missedText, colors, tint,
+    wallRow, sortWall, wallText, missedText, colors, tint, canOrder, orderChat, orderText, orderItems, ORDER_TAG, MAX_QTY,
   });
 })();

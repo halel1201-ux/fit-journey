@@ -63,3 +63,12 @@ test('אין מפתח או מספר טלפון בקבצים (הריפו ציבו
     assert.doesNotMatch(s, /05\d-?\d{3}-?\d{4}|9725\d{8}/);
   }
 });
+
+test('הזמנה: הווצאפ נפתח לפני כל המתנה, ההודעה בצ\'אט נשלחת תמיד, ולעצמאי אין כפתור', () => {
+  const fn = dash.slice(dash.indexOf('async function sendSuppOrder'), dash.indexOf('/* הסימון מופיע מיד, וחוזר לאחור'));
+  assert.ok(fn.indexOf('window.open(') > 0 && fn.indexOf('window.open(') < fn.indexOf('await '));
+  assert.match(fn, /if \(_coachWa && !again\) window\.open/);
+  assert.match(fn, /from\('messages'\)\.insert\(\{ coach_email: clientData\.coach_email, client_email: currentEmail, sender_email: currentEmail/);
+  assert.match(dash, /const suppCanOrder = \(\) => !isFreelancer\(\)/);
+  assert.match(ui, /const p = o\.onSend\(it, tried\);[^\n]*\n\s*busy = true/);
+});

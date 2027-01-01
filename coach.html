@@ -14207,14 +14207,16 @@ ${buildFoodListForPrompt()}
   }
   async function loadSuppForClient(email) {
     if (!window.SuppUI || selfMode) return;
-    let a, b, look;
+    let a, b, look, m;
     try {
-      [a, b, look] = await Promise.all([
+      [a, b, look, m] = await Promise.all([
         sb.from('supplements').select(SUPP_COLS).eq('client_email', email).is('archived_at', null),
         sb.from('supplement_days').select('date,taken').eq('client_email', email).gte('date', Supp.addDays(todayStr(), -30)),
         suppBrand(threadCoach(email)),
+        sb.from('messages').select('content,created_at').eq('client_email', email).eq('sender_email', email).like('content', Supp.ORDER_TAG + '%').order('created_at', { ascending: false }).limit(1),
       ]);
     } catch (e) { return; }
+    const ord = !m.error && (m.data || [])[0], last = ord && Supp.orderItems(ord.content);
     const card = document.getElementById('supp-card');
     if (email !== activeEmail || !card || a.error || b.error) return;   // לפני שהטבלה נוצרה הכרטיס לא מוצג
     card.style.display = '';
@@ -14223,6 +14225,8 @@ ${buildFoodListForPrompt()}
       list: a.data || [], map: Supp.takenMap(b.data), today: todayStr(), fj: look.fj, vars: look.vars,
       readOnly: !canEdit || isDeputyFor(email),
       save: (row, id) => saveSupplement(email, row, id), remove: s => removeSupplement(email, s),
+      last: last ? { text: last, when: new Date(ord.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' }) } : null,
+      onChat: () => document.getElementById('sec-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
     });
   }
   async function saveSupplement(email, row, id) {
