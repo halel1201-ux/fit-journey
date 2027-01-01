@@ -21,7 +21,7 @@ const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: fal
 const json = (o: unknown, s = 200) =>
   new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } })
 
-const TITLE = '💊 הגיע הזמן לתוספים'
+const TITLE = '💊 לא לשכוח תוספים'
 /* "קריאטין, אומגה 3 ומגנזיום" */
 const listText = (n: string[]) => n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} ו${/^[א-ת]/.test(n[n.length - 1]) ? '' : '-'}${n[n.length - 1]}`
 
