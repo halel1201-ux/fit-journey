@@ -11,13 +11,19 @@
    ניתנים בפועל הוא המסד (freelancer_plan_spec), ולא הדפדפן. */
 
 const FL_PLANS = [
-  { key: 'm1', days: 30,  tokens: 250,  price: 60,  was: null,
-    label: 'חודש',         dur: 'חודש אחד',     period: 'לחודש' },
   { key: 'm3', days: 90,  tokens: 750,  price: 150, was: null,
     label: 'שלושה חודשים', dur: 'שלושה חודשים', period: 'ל-3 חודשים' },
   { key: 'm6', days: 180, tokens: 1500, price: 250, was: null,
     label: 'חצי שנה',      dur: 'שישה חודשים',  period: 'ל-6 חודשים' },
+  { key: 'life', days: 36500, tokens: 3000, price: 500, was: null, life: true,
+    label: 'לכל החיים',    dur: 'לכל החיים',    period: 'תשלום אחד, בלי חידוש' },
 ];
+
+/* "לכל החיים" נשמר במסד כתאריך סיום רחוק (100 שנה), כדי שכל בדיקות הגישה
+   יעבדו בלי מקרה מיוחד. מעל הסף הזה מציגים מילים ולא מספר ימים. */
+const FL_LIFE_FROM = 9000;
+function flIsLife(daysLeft) { return daysLeft > FL_LIFE_FROM; }
+function flDaysText(daysLeft) { return flIsLife(daysLeft) ? 'לכל החיים' : daysLeft + ' ימים'; }
 
 const FL_DEFAULT_PLAN = 'm3';
 
@@ -66,8 +72,13 @@ function flTerms(key) {
     /* הסעיף היחיד שנבדל בין שלושת התקנונים. התקופה, מספר הטוקנים
        והמחיר מרוכזים כאן דווקא כדי שכל שאר הנוסח יישאר זהה מילה
        במילה — סעיף התשלום מפנה לכאן ואינו חוזר על המחיר. */
-    ['1. המסלול, תקופתו ומחירו',
-      'המסלול העצמאי מקנה גישה אישית לכלים לבניית תוכנית אימונים ותפריט תזונה למשך ' +
+    ['1. המסלול, תקופתו ומחירו', p.life
+      ? 'המסלול העצמאי מקנה גישה אישית לכלים לבניית תוכנית אימונים ותפריט תזונה לכל החיים: ' +
+        'בלי תאריך סיום, החל ממועד אישור הגישה על ידי מפעילי השירות וכל עוד השירות פועל. ' +
+        'התשלום חד-פעמי, ואין חידוש או חיוב נוסף על הגישה. המסלול כולל ' + p.tokens + ' טוקנים ' +
+        'הניתנים פעם אחת, עם אישור הגישה, ואינם מתחדשים, ומחירו ' + p.price + ' ש"ח. ' +
+        'טוקנים נוספים ניתן לרכוש בנפרד.'
+      : 'המסלול העצמאי מקנה גישה אישית לכלים לבניית תוכנית אימונים ותפריט תזונה למשך ' +
       p.dur + ' (' + p.days + ' ימים) ממועד אישור הגישה על ידי מפעילי השירות — ולא ממועד ' +
       'ההרשמה או התשלום. המסלול כולל ' + p.tokens + ' טוקנים, ומחירו ' + p.price + ' ש"ח' +
       (p.was ? ' (מחיר מלא ' + p.was + ' ש"ח, במבצע)' : '') + '. בתום התקופה נסגרת הגישה ' +
@@ -156,6 +167,6 @@ function flTerms(key) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { FL_PLANS, FL_DEFAULT_PLAN, FL_TERMS_VERSION, FL_COST_PLAN, FL_COST_NUTRI, FL_PACK_TOKENS, FL_PACK_PRICE,
+  module.exports = { flIsLife, flDaysText, FL_PLANS, FL_DEFAULT_PLAN, FL_TERMS_VERSION, FL_COST_PLAN, FL_COST_NUTRI, FL_PACK_TOKENS, FL_PACK_PRICE,
                      flPlan, flTerms, flTermsVersion, flBuilds, flBlurb };
 }

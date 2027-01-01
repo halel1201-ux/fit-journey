@@ -3553,7 +3553,7 @@
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
         '<div style="font-size:0.95rem;font-weight:900;color:var(--orange);">⚡ בנה לעצמך</div>' +
         '<div style="font-size:0.76rem;font-weight:800;color:' + (live ? '#4ade80' : '#f87171') + ';">' +
-          (live ? '🎟️ ' + bal + ' טוקנים · ' + days + ' ימים' : '🔒 הגישה הסתיימה · ' + bal + ' טוקנים שמורים') +
+          (live ? '🎟️ ' + bal + ' טוקנים · ' + flDaysText(days) : '🔒 הגישה הסתיימה · ' + bal + ' טוקנים שמורים') +
         '</div>' +
       '</div>' +
       (live
@@ -5645,7 +5645,8 @@
     if (isFreelancer()) {
       const n = flDaysLeft(), bal = +c.tokens_balance || 0;
       el.innerHTML = `<div class="fjh-lbl">המנוי שלי</div>` + (n >= 0
-        ? fjpDays(n, ' · ' + fjhCount(bal, 'טוקן אחד', 'טוקנים'))
+        ? flIsLife(n) ? `<div class="fjp-days"><span class="fjp-unit">לכל החיים · ${fjhCount(bal, 'טוקן אחד', 'טוקנים')}</span></div>`
+        : fjpDays(n, ' · ' + fjhCount(bal, 'טוקן אחד', 'טוקנים'))
         : `<div class="fjp-days"><span class="fjp-unit">🔒 הגישה הסתיימה · ${fjhCount(bal, 'טוקן אחד', 'טוקנים שמורים')}</span></div>`);
       return;
     }
