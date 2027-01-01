@@ -92,13 +92,13 @@
     }).catch(() => {}));
   }
 
-  const ORDER = '<button type="button" class="sp-b sp-ord" data-order>הזמנת תוספים מהמאמן</button>';
+  const orderBtn = o => o.onOrder ? `<button type="button" class="sp-b sp-ord" data-order>${o.orderText || 'הזמנת תוספים מהמאמן'}</button>` : '';
   const streakText = n => n <= 1 ? 'נלקח היום' : `${n} ימים ברצף`;
   const meta = s => [s.dose, s.timing, S.hhmm(s.remind_at), S.daysText(s)].filter(Boolean).map(h).join(', ');
 
   /* ══ הכרטיס בבית ══ נקרא מ-renderLauncher, שרץ הרבה: כשרק סימון השתנה מעדכנים במקום,
      כדי שהמעבר מכהה לצבע ייראה.
-     o: { list, map, today, fj, onTick(s, on), onOpen, onOrder: ריק כשאין ממי להזמין } */
+     o: { list, map, today, fj, onTick(s, on), onOpen, onOrder: ריק כשאין ממי להזמין, orderText: כיתוב אחר לכפתור } */
   function homeCard(el, o) {
     if (!el) return;
     const own = (o.list || []).some(s => !s.shot), d = S.day(o.list || [], o.map, o.today), shot = d.items.some(x => x.s.shot);
@@ -111,7 +111,7 @@
     if (fresh) {
       el.innerHTML = `<div class="sp sp-card"><button type="button" class="sp-top" data-open><b>${!shot ? 'התוספים שלי' : own ? 'תוספים וזריקות להיום' : 'הזריקות של היום'}</b><span data-n></span></button>${d.total
         ? `<div class="sp-g">${d.items.map((x, i) => `<button type="button" class="sp-i${sp[i] > 2 ? ' w' : ''}" style="grid-column:span ${sp[i]}" data-id="${h(x.s.id)}"><span class="sp-ck">${CHECK}</span>${pic(x.s.kind)}<strong>${h(x.s.name)}</strong>${x.s.dose ? `<small>${h(x.s.dose)}</small>` : ''}<em></em></button>`).join('')}</div><div class="sp-all" hidden>${shot ? 'הכול סומן להיום' : 'הכול נלקח להיום'}</div>`
-        : '<div class="sp-none">אין תוספים להיום.</div>'}${o.onOrder ? ORDER : ''}</div>`;
+        : '<div class="sp-none">אין תוספים להיום.</div>'}${orderBtn(o)}</div>`;
       pics(el, o.fj);
     }
     el.querySelector('[data-n]').innerHTML = d.total ? `<b>${d.done}</b> מתוך ${d.total} היום` : '';
@@ -208,7 +208,7 @@
         + (timed ? `<button type="button" class="sp-rem" role="switch" aria-checked="${!!remind}"><span><b>תזכורת לטלפון</b><span>בשעה של כל תוסף, רק אם עוד לא סומן</span></span><span class="sp-sw"></span></button>` : '')
         + (shots.length ? `<h3 class="sp-sec">הזריקות מהסייקל</h3>${shots.map(row).join('')}<p class="sp-med">הימים והכמויות מהסייקל שהמאמן שלך הגדיר, והם לא ייעוץ רפואי. זריקה שפוספסה: לא מכפילים כמות בפעם הבאה, שואלים רופא.</p><button type="button" class="sp-b" data-cycle style="margin:0 4px 6px;">לסייקל המלא</button>${items.length ? '<h3 class="sp-sec">התוספים</h3>' : ''}` : '')
         + (items.length ? items.map(row).join('') + '<p class="sp-hint">אפשר לסמן כאן את היום וגם את אתמול, בלחיצה על היום בפס.</p>' : editing || shots.length ? '' : '<p class="sp-hint" style="margin-top:14px;">עוד אין תוספים ברשימה.</p>')
-        + (o.onOrder && items.length ? ORDER + '<div style="height:14px"></div>' : '')
+        + (o.onOrder && items.length ? orderBtn(o) + '<div style="height:14px"></div>' : '')
         + (items.length || !shots.length ? `<p class="sp-med">${o.edit ? 'זו רשימה אישית לתזכורת, לא המלצה ולא ייעוץ רפואי.' : 'המאמן שלך קבע את הרשימה. היא לא ייעוץ רפואי.'} אם יש מחלה, תרופה קבועה או היריון, שואלים רופא לפני שמתחילים.</p>` : '');
       function row(s) {
           const w = S.week(s, map, today), n = s.shot ? 0 : S.streak(s, map, today);
@@ -352,5 +352,5 @@
     draw();
   }
 
-  window.SuppUI = Object.freeze({ css, homeCard, open, order, refresh, close, form, coach, shots, wall, brand });
+  window.SuppUI = Object.freeze({ css, homeCard, shell, open, order, refresh, close, form, coach, shots, wall, brand });
 })();

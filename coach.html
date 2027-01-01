@@ -1062,6 +1062,12 @@
     </div>
     <button class="btn-sm btn-orange" style="width:100%;padding:11px;font-size:0.88rem;margin-bottom:28px;" id="cp-save-btn" onclick="saveCoachPersonalInfo()">💾 שמור פרטים אישיים</button>
 
+    <!-- 📍 מוצג רק אחרי שהטבלה נטענה (loadCoachListing) -->
+    <div id="cn-wrap" hidden style="margin-bottom:28px;">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;"><div style="width:8px;height:8px;border-radius:50%;background:#FFD700;"></div><div style="font-size:0.85rem;font-weight:900;">מתאמנים חדשים מהאזור שלך</div></div>
+      <div id="cn-settings"></div>
+    </div>
+
     <!-- LIVE PREVIEW -->
     <div style="font-size:0.78rem;font-weight:700;color:var(--muted);margin-bottom:10px;">תצוגה מקדימה</div>
     <div class="brand-preview-box" style="margin-bottom:24px;overflow:hidden;border-radius:14px;">
@@ -1241,6 +1247,7 @@
 <script src="muscle-map-ui.js"></script>  <!-- 💪 קיר המתאמנים והדמות — משותף למתאמן -->
 <script src="app-nav.js"></script>  <!-- 🎨 כאן רק brandVars: צבע המאמן על התוספים — משותף למתאמן -->
 <script src="supplements.js"></script>  <!-- 💊 תוספים: החישוב — משותף למתאמן -->
+<script src="coach-near.js"></script>  <!-- 📍 מי מופיע למתאמנים עצמאיים: ההגדרה במסך המיתוג -->
 <script src="supplements-ui.js"></script>  <!-- 💊 תוספים: הכרטיס, הטופס והקיר — משותף למתאמן -->
 <script>
   const URL_ = 'https://luwknflmhvcxgifzxgrk.supabase.co';
@@ -13885,6 +13892,7 @@ ${buildFoodListForPrompt()}
     document.getElementById('cp-name').value  = coachName  || '';
     document.getElementById('cp-phone').value = coachPhone || '';
     document.getElementById('cp-email').value = coachEmail || '';
+    loadCoachListing();
     document.getElementById('brand-color-pick').value = _brandColor;
     document.getElementById('brand-color-hex').textContent = _brandColor;
     document.getElementById('brand-tagline').value = data.tagline || '';
@@ -14008,6 +14016,16 @@ ${buildFoodListForPrompt()}
     return pub.publicUrl + '?t=' + Date.now();
   }
 
+  /* 📍 מאמן באזור שלי: המאמן בוחר אם להופיע למתאמנים עצמאיים, ובאילו ערים */
+  async function loadCoachListing() {
+    const wrap = document.getElementById('cn-wrap');
+    if (!wrap || !window.CoachNear || selfMode) return;
+    let r; try { r = await sb.from('coach_listing').select('active,online,cities').eq('coach_email', coachEmail).maybeSingle(); } catch (e) { return; }
+    if (r.error) return;                     // לפני שהטבלה נוצרה החלק הזה לא מוצג
+    wrap.hidden = false;
+    CoachNear.settings(document.getElementById('cn-settings'), { row: r.data || {}, phone: () => coachPhone,
+      save: async row => { if (!requireEdit()) return false; const { error } = await sb.from('coach_listing').upsert({ coach_email: coachEmail, ...row }, { onConflict: 'coach_email' }); return !error; } });
+  }
   async function saveCoachPersonalInfo() {
     if (!requireEdit()) return;
     const newName  = document.getElementById('cp-name').value.trim();
