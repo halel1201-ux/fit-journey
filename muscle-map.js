@@ -220,6 +220,14 @@
       .filter(r => r.done || r.plan);
   }
 
+  /* אחוזי הטעינה: כמה מהסטים של השבוע נעשו בכל קבוצה שיש לה סטים בתוכנית. מעוגל
+     למטה, כדי ש-100 יופיע רק כשבאמת נעשו כולם */
+  function percents(done, plan) {
+    const out = {};
+    GROUPS.forEach(g => { const p = (plan && plan.groups[g.id]) || 0; if (p) out[g.id] = Math.min(100, Math.floor((done.groups[g.id] || 0) / p * 100 + 1e-6)); });
+    return out;
+  }
+
   /* הקבוצה שהכי חסרים לה סטים. מצבים: 'empty' (עוד לא התחיל השבוע), 'done'
      (הכול הושלם), 'gap', או null כשאין תוכנית */
   function gap(done, plan) {
@@ -288,6 +296,6 @@
 
   window.MuscleMap = Object.freeze({
     KEYS, GROUPS, GROUP_OF, groupById, setLibrary, resolve, countSets, tally, planDays, planTally, weekStart, addDays,
-    inWeek, weekTally, trainedDays, levels, rows, gap, gapText, setsWord, weekNeed, weekStreak, wallRow, sortWall, wallText, isFemale,
+    inWeek, weekTally, trainedDays, levels, rows, percents, gap, gapText, setsWord, weekNeed, weekStreak, wallRow, sortWall, wallText, isFemale,
   });
 })();

@@ -18,6 +18,8 @@
   const CSS = `
 .mm-fig{ position:relative; }
 .mm-fig[hidden]{ display:none !important; }
+.mm-pc{ --p:0%; position:absolute; z-index:1; transform:translate(-50%,-50%); min-width:35px; padding:1px 5px 2px; border-radius:8px; border:1px solid rgba(255,211,107,.55); background:linear-gradient(90deg,rgba(226,140,20,.92) var(--p),rgba(4,7,15,.78) var(--p)); color:#fff; font:900 11px/1.35 'Heebo',sans-serif; text-align:center; text-shadow:0 1px 2px rgba(0,0,0,.75); direction:ltr; pointer-events:none; transition:opacity .2s; }
+.mm-pc.zero{ border-color:rgba(255,255,255,.20); color:#aab2c2; } .mm-pc.full{ border-color:#ffe3a0; background:#ffd36b; color:#1a1204; text-shadow:none; } .mm-pc.dim{ opacity:.28; } .mm-open .mm-pc{ min-width:42px; padding:2px 7px 3px; border-radius:10px; font-size:13px; }
 .mm-fig canvas{ display:block; width:100%; height:auto; -webkit-mask-image:linear-gradient(transparent,#000 5%,#000 90%,transparent),linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent); -webkit-mask-composite:source-in; mask-image:linear-gradient(transparent,#000 5%,#000 90%,transparent),linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent); mask-composite:intersect; }
 .mm-card{ display:block; width:100%; padding:14px 14px 12px; margin-bottom:12px; border-radius:26px; border:1px solid rgba(255,200,90,.22); background:radial-gradient(90% 60% at 50% 45%,#081226,#06080e 78%); color:#fff; font-family:'Heebo',sans-serif; text-align:start; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .12s; }
 .mm-card:active{ transform:scale(.985); }
@@ -230,6 +232,9 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
   /* ── דמות על המסך ── set(levels, { from, only }) מצייר, ועם from ממלא בהדרגה.
      look: האווטאר.  width: רוחב הקנבס בפיקסלים, כשצריך פחות מגודל התמונה.
      once: ציור אחד, ואז התמונות משוחררות (הקיר) */
+  /* איפה כל מספר: השריר, מלפנים או מאחור, וצד אחד (0 שמאל בתמונה, 1 ימין) או באמצע */
+  const SPOT = { chest: [['chest'], 'f'], delts: [['deltS', 'deltF'], 'f', 1], biceps: [['biceps'], 'f', 0], abs: [['abs'], 'f'], quads: [['quads'], 'f', 1],
+    back: [['lats', 'traps'], 'b'], triceps: [['triceps'], 'b', 1], glutes: [['glutes'], 'b'], hams: [['hams'], 'b', 0], calves: [['calves'], 'b', 1] };
   function figure(el, o) {
     css();
     el.classList.add('mm-fig');
@@ -243,6 +248,43 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
       cv.width = o.width; cv.height = Math.round(o.width * P.h / P.w);
       const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(t, 0, 0, cv.width, cv.height);
     };
+    /* המספרים על הגוף. המקום נלקח מהמסגרת של השריר במפה, ולכן מתאים לכל מבנה גוף */
+    let pcs = null, pcRun = 0;
+    function spot([keys, view, side]) {
+      const q0 = view === 'f' ? 0 : 2;
+      for (const k of keys) {
+        const g = (M.KEYS.indexOf(k) + 1) * 4, b = (side == null ? [q0, q0 + 1] : [q0 + side]).map(q => P.box[g + q]).filter(Boolean);
+        if (b.length) return [(Math.min(...b.map(x => x[0])) + Math.max(...b.map(x => x[2]))) / 2 / P.w * 100, (Math.min(...b.map(x => x[1])) + Math.max(...b.map(x => x[3]))) / 2 / P.h * 100];
+      }
+      return null;
+    }
+    /* בגוף צר או במסך קטן מספרים שכנים נוגעים זה בזה: מרחיקים אותם, כל אחד חצי מהדרך */
+    function apart(list) {
+      const W = el.clientWidth || 310, H = W * P.h / P.w, big = o.size === 'lg', w = (big ? 52 : 42) / W * 100, t = (big ? 24 : 20) / H * 100;
+      for (let n = 0; n < 24; n++) {
+        let hit = false;
+        for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+          const a = list[i], b = list[j], dx = w - Math.abs(a.x - b.x), dy = t - Math.abs(a.y - b.y); if (dx <= 0.01 || dy <= 0.01) continue;
+          hit = true; const k = dx / w < dy / t ? 'x' : 'y', d = (k === 'x' ? dx : dy) / 2 + 0.05, sign = a[k] <= b[k] ? 1 : -1; a[k] -= d * sign; b[k] += d * sign;
+        }
+        if (!hit) break;
+      }
+      list.forEach(x => { x.x = Math.max(w / 2, Math.min(100 - w / 2, x.x)); });
+    }
+    function percents(pct, from, only) {
+      if (pct) {
+        el.querySelectorAll('.mm-pc').forEach(x => x.remove());      // גם של דמות קודמת באותו מקום: האווטאר נטען אחרי הכרטיס
+        pcs = Object.keys(SPOT).filter(id => pct[id] != null).map(id => {
+          const at = spot(SPOT[id]); if (!at) return null;
+          const s = document.createElement('span'); s.className = 'mm-pc'; s.setAttribute('aria-hidden', 'true'); el.appendChild(s);
+          return { id, el: s, x: at[0], y: at[1], a: from ? from[id] || 0 : pct[id], b: pct[id] };
+        }).filter(Boolean);
+        apart(pcs); pcs.forEach(x => { x.el.style.left = x.x.toFixed(2) + '%'; x.el.style.top = x.y.toFixed(2) + '%'; });
+        const me = ++pcRun, paint = t => pcs.forEach(x => { const v = Math.floor(x.a + (x.b - x.a) * t + 1e-6); x.el.textContent = v + '%'; x.el.style.setProperty('--p', v + '%'); x.el.classList.toggle('full', v >= 100); x.el.classList.toggle('zero', !v); });
+        if (!from || calm()) paint(1); else raf(1100, t => { if (me === pcRun) paint(t); });
+      }
+      if (pcs) pcs.forEach(x => x.el.classList.toggle('dim', !!only && only !== x.id));
+    }
     const ready = pack(o.look, o.size || 'sm', o.once).then(p => { P = p; return p; });
     /* הדמות הגדולה מתמלאת עם התמונה הקטנה, ורק הפריים האחרון בגדולה: בטלפון איטי
        הרכבה אחת של הגדולה לוקחת יותר מפריים */
@@ -260,7 +302,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
         const me = ++run;
         return Promise.all([ready, light]).then(([, S]) => {
           if (me !== run) return;
-          el.hidden = false;
+          el.hidden = false; percents(x.pct, x.pctFrom, x.only);
           if (!x.from || calm()) { put(levels, x); return true; }
           raf(1100, (t, q) => { if (me !== run) return; if (S && q < 1) soft(S, mix(x.from, levels, t), x); else put(mix(x.from, levels, t), x); });
           return true;
@@ -299,7 +341,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
     document.body.appendChild(ov);
     const keep = document.body.style.overflow; document.body.style.overflow = 'hidden'; document.body.classList.add('mm-on');
     const q = s => ov.querySelector(s), fig = figure(q('[data-fig]'), { look: o.look, size: 'lg', alt: 'הגוף מלפנים ומאחור, והשרירים שעבדו בזהב' });
-    let start = o.start || cur, sel = null, done, lv = {};
+    let start = o.start || cur, sel = null, done, lv = {}, pcts = {};
     fig.ready.catch(() => { q('[data-fig]').innerHTML = '<div class="mm-none">התמונה לא נטענה. הרשימה למטה מעודכנת.</div>'; q('[data-fig]').hidden = false; });
 
     function week(from) {
@@ -309,7 +351,7 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
       q('[data-gap]').textContent = !last ? M.gapText(g, o.coach) : !g ? '' : g.state === 'done' ? 'שבוע מלא. כל הסטים נעשו.' : g.state === 'empty' ? 'לא נרשמו אימונים בשבוע הזה.' : `נשאר חסר: ${g.label}, ${M.setsWord(g.left)}`;
       const days = M.trainedDays(o.logs, start), pd = M.planDays(o.plan).length;
       q('[data-meta]').textContent = (plan.total ? `${done.total} מתוך ${plan.total} סטים` : M.setsWord(done.total)) + ' · ' + (pd ? `${days} מתוך ${pd} אימונים` : days === 1 ? 'אימון אחד' : days + ' אימונים');
-      fig.set(next, { from: from || lv, only: sel }); lv = next; list(); detail();
+      const pct = M.percents(done, plan); fig.set(next, { from: from || lv, only: sel, pct, pctFrom: pcts }); lv = next; pcts = pct; list(); detail();
     }
     function list() {
       q('[data-rows]').innerHTML = M.rows(done, plan).map(r => `<button type="button" class="mm-row" data-g="${r.id}" aria-pressed="${sel === r.id}"><b>${r.label}</b>
@@ -370,8 +412,9 @@ body.mm-on #nav-toggle-btn, body.mm-on #scroll-top-btn, body.mm-wall-on #nav-tog
     el.querySelector('[data-g]').textContent = M.gapText(M.gap(done, plan));
     if (!el._fig || el._who !== who) { el._fig = figure(el.querySelector('[data-f]'), { look: o.look }); el._who = who; }
     /* בלי תמונה הכרטיס יורד, והציור הבא של הבית מנסה שוב */
-    el._fig.set(lv, { from: el._lv || {} }).then(ok => { if (ok === false) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; el._lv = null; if (o.onHide) o.onHide(); } });
-    el._lv = lv;
+    const pct = M.percents(done, plan);
+    el._fig.set(lv, { from: el._lv || {}, pct, pctFrom: el._pct || {} }).then(ok => { if (ok === false) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; el._lv = null; if (o.onHide) o.onHide(); } });
+    el._lv = lv; el._pct = pct;
   }
 
   /* ══ באימון ══ המלא כאן הוא האימון עצמו: כשכל הסטים שלו סומנו, כל השרירים שלו בזהב */
