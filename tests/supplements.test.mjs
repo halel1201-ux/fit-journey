@@ -203,3 +203,19 @@ test('צבעים מה-CSS: "6,182,212" ו-#hex, ובלי צבע מאמן הכת�
   assert.deepEqual(J(S.colors('', '')), { brand: [255, 107, 0], trim: [255, 198, 92] });
   assert.deepEqual(J(S.colors('abc', 'red')), { brand: [255, 107, 0], trim: [255, 198, 92] });
 });
+
+test('הזמנה: רק תוספי תזונה. זריקות, הורמונים, תרופות ופפטידים לא נכנסים', () => {
+  for (const name of ['קריאטין', 'אבקת חלבון', 'אומגה 3', 'מגנזיום גליצינט', 'אבץ', 'ויטמין D', 'אשווגנדה KSM-66', 'גלוטמין', 'קפאין', 'כורכום', 'clean whey', 'Omega']) assert.ok(S.canOrder({ name }), name);
+  for (const name of ['פפטיד רטא', 'פפטיד GHK-Cu', 'GHK-Cu', 'BPC-157', 'הורמון גדילה', 'טסט אנטט', 'טסטוסטרון', 'npp', 'HGH', 'Reta', 'אוזמפיק', 'סארמס', 'קלנבוטרול', 'insulin']) assert.ok(!S.canOrder({ name }), name);
+  assert.ok(!S.canOrder({ name: 'קריאטין', shot: 'x' }));
+});
+
+test('הזמנה: אותו תוכן בווצאפ ובצ\'אט, ושורה אחת למאמן', () => {
+  const it = [{ name: 'קריאטין', qty: 1 }, { name: 'אומגה 3', qty: 2 }];
+  assert.equal(S.orderText(it, { coach: 'הלל שלי', name: 'נועם ברק' }), 'היי הלל, אשמח להזמין תוספים:\n• קריאטין\n• אומגה 3 (2 יחידות)\n\nנועם ברק');
+  assert.ok(S.orderText(it, { coach: 'FJ — הלל שלי', name: '' }).startsWith('היי, אשמח'));
+  assert.ok(S.orderText(it).startsWith('היי, אשמח'));
+  assert.equal(S.orderChat(it), S.ORDER_TAG + ':\n• קריאטין\n• אומגה 3 (2 יחידות)');
+  assert.equal(S.orderItems(S.orderChat(it)), 'קריאטין, אומגה 3 (2 יחידות)');
+  assert.equal(S.orderItems('מה קורה'), '');
+});

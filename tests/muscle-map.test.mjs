@@ -169,3 +169,10 @@ test('שני הדפים טוענים את הקבצים לפי הסדר, והם �
   const sw = read('sw.js');
   assert.ok(sw.includes("'./muscle-map.js'") && sw.includes("'./muscle-map-ui.js'"));
 });
+
+test('אחוזי טעינה: רק קבוצות שיש להן סטים בתוכנית, ו-100 רק כשנעשו כולם', () => {
+  const M = load(), g = o => ({ groups: o });
+  assert.deepEqual(JSON.parse(JSON.stringify(M.percents(g({ chest: 8, back: 12, biceps: 3, abs: 199 }), g({ chest: 11, back: 12, quads: 10, abs: 200 })))), { chest: 72, back: 100, quads: 0, abs: 99 });
+  assert.equal(M.percents(g({ chest: 20 }), g({ chest: 10 })).chest, 100);
+  assert.equal(Object.keys(M.percents(g({ chest: 3 }), null)).length, 0);
+});

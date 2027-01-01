@@ -52,6 +52,11 @@
 .sp-fil{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; } .sp-fil button{ height:34px; padding:0 13px; border-radius:99px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); color:#c6c8ce; font-size:13px; font-weight:700; cursor:pointer; } .sp-fil [aria-pressed=true]{ background:#fff; border-color:#fff; color:#0a0d14; }
 .sp-w{ display:grid; grid-template-columns:52px minmax(0,1fr) 230px 62px 132px; gap:16px; align-items:center; padding:9px 16px; margin-bottom:8px; border-radius:18px; border:1px solid rgba(255,255,255,.09); background:rgba(255,255,255,.03); } .sp-w.forgot{ border-color:rgba(255,140,40,.60); } .sp-w > canvas{ width:52px; height:52px; border-radius:50%; background:#04070f; } .sp-w strong{ display:block; font-size:16px; font-weight:900; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .sp-w small{ font-size:13px; color:#a8abb3; } .sp-w.forgot small{ color:#ffa04d; font-weight:700; }
 .sp-im{ display:flex; flex-wrap:wrap; gap:5px; } .sp-im canvas[data-k]{ width:38px; height:38px; } .sp-im canvas[data-k].off{ filter:grayscale(1) brightness(.42); } .sp-w .sp-p{ text-align:center; } .sp-w .sp-p i{ display:block; font-style:normal; font-size:11px; font-weight:600; color:#8f939b; } .sp-w .sp-b{ min-height:36px; padding:6px 10px; font-size:13px; }
+.sp-ord{ display:block; width:100%; min-height:46px; margin-top:11px; border-color:rgba(var(--orange-rgb,255,107,0),.55); background:rgba(var(--orange-rgb,255,107,0),.12); color:var(--sp-l); font-size:14.5px; }
+.sp-o{ cursor:pointer; } .sp-qt{ display:flex; align-items:center; gap:4px; } .sp-h .sp-qt b{ min-width:24px; text-align:center; font-size:18px; } .sp-qt button{ width:42px; height:42px; border-radius:50%; border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.07); color:#fff; font-size:21px; font-weight:800; line-height:1; cursor:pointer; } .sp-qt button:disabled{ opacity:.35; }
+.sp-msg{ margin:4px 0 14px; padding:13px 15px; border-radius:18px; background:rgba(255,255,255,.07); color:#e8e9ec; font-size:14px; line-height:1.6; white-space:pre-line; overflow-wrap:anywhere; } .sp-msg:empty{ display:none; }
+.sp-ok{ padding:46px 10px 20px; text-align:center; } .sp-ok i{ display:grid; place-items:center; width:74px; height:74px; margin:0 auto 16px; border-radius:50%; background:var(--sp-a); } .sp-ok svg{ width:40px; height:40px; fill:none; stroke:var(--sp-on); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; } .sp-ok b{ display:block; font-size:22px; font-weight:900; } .sp-ok p{ margin:8px auto 22px; max-width:330px; font-size:14.5px; line-height:1.6; color:#c6c8ce; overflow-wrap:anywhere; }
+.sp-last{ display:flex; align-items:center; gap:12px; padding:11px 14px; margin-bottom:10px; border-radius:16px; border:1px solid rgba(var(--orange-rgb,255,107,0),.50); background:rgba(var(--orange-rgb,255,107,0),.10); } .sp-last div{ flex:1; min-width:0; } .sp-last b{ display:block; font-size:14px; font-weight:900; } .sp-last span{ font-size:13.5px; line-height:1.45; color:#d6d7db; overflow-wrap:anywhere; }
 @media (max-width:760px){
   .sp-c{ grid-template-columns:52px minmax(0,1fr) auto; gap:8px 12px; } .sp-c canvas[data-k]{ width:52px; height:52px; } .sp-c .sp-q{ grid-column:1 / 3; grid-row:2; } .sp-c .sp-p{ grid-column:3; grid-row:2; text-align:end; } .sp-c .sp-ed{ grid-column:3; grid-row:1; }
   .sp-w{ grid-template-columns:48px minmax(0,1fr) auto; gap:8px 12px; padding:11px 12px; } .sp-w > canvas{ width:48px; height:48px; } .sp-w .sp-im{ grid-column:1 / 3; grid-row:2; } .sp-w .sp-p{ grid-column:3; grid-row:1; } .sp-w .sp-b{ grid-column:3; grid-row:2; }
@@ -87,12 +92,13 @@
     }).catch(() => {}));
   }
 
+  const orderBtn = o => o.onOrder ? `<button type="button" class="sp-b sp-ord" data-order>${o.orderText || 'הזמנת תוספים מהמאמן'}</button>` : '';
   const streakText = n => n <= 1 ? 'נלקח היום' : `${n} ימים ברצף`;
   const meta = s => [s.dose, s.timing, S.hhmm(s.remind_at), S.daysText(s)].filter(Boolean).map(h).join(', ');
 
   /* ══ הכרטיס בבית ══ נקרא מ-renderLauncher, שרץ הרבה: כשרק סימון השתנה מעדכנים במקום,
      כדי שהמעבר מכהה לצבע ייראה.
-     o: { list, map, today, fj, onTick(s, on), onOpen } */
+     o: { list, map, today, fj, onTick(s, on), onOpen, onOrder: ריק כשאין ממי להזמין, orderText: כיתוב אחר לכפתור } */
   function homeCard(el, o) {
     if (!el) return;
     const own = (o.list || []).some(s => !s.shot), d = S.day(o.list || [], o.map, o.today), shot = d.items.some(x => x.s.shot);
@@ -100,12 +106,12 @@
     if (!own && !d.total) { el.style.display = 'none'; el.innerHTML = ''; el._sig = ''; return; }
     css();
     const sp = S.spans(d.total), cs = getComputedStyle(document.documentElement);
-    const sig = JSON.stringify([d.items.map(x => [x.s.id, x.s.kind, x.s.name, x.s.dose, x.s.timing, x.s.remind_at]), own, !!o.fj, cs.getPropertyValue('--orange-rgb'), cs.getPropertyValue('--orange-light')]);
+    const sig = JSON.stringify([d.items.map(x => [x.s.id, x.s.kind, x.s.name, x.s.dose, x.s.timing, x.s.remind_at]), own, !!o.fj, !!o.onOrder, cs.getPropertyValue('--orange-rgb'), cs.getPropertyValue('--orange-light')]);
     const fresh = el._sig !== sig; el._sig = sig; el.style.display = '';
     if (fresh) {
       el.innerHTML = `<div class="sp sp-card"><button type="button" class="sp-top" data-open><b>${!shot ? 'התוספים שלי' : own ? 'תוספים וזריקות להיום' : 'הזריקות של היום'}</b><span data-n></span></button>${d.total
         ? `<div class="sp-g">${d.items.map((x, i) => `<button type="button" class="sp-i${sp[i] > 2 ? ' w' : ''}" style="grid-column:span ${sp[i]}" data-id="${h(x.s.id)}"><span class="sp-ck">${CHECK}</span>${pic(x.s.kind)}<strong>${h(x.s.name)}</strong>${x.s.dose ? `<small>${h(x.s.dose)}</small>` : ''}<em></em></button>`).join('')}</div><div class="sp-all" hidden>${shot ? 'הכול סומן להיום' : 'הכול נלקח להיום'}</div>`
-        : '<div class="sp-none">אין תוספים להיום.</div>'}</div>`;
+        : '<div class="sp-none">אין תוספים להיום.</div>'}${orderBtn(o)}</div>`;
       pics(el, o.fj);
     }
     el.querySelector('[data-n]').innerHTML = d.total ? `<b>${d.done}</b> מתוך ${d.total} היום` : '';
@@ -121,6 +127,7 @@
     el.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.hasAttribute('data-open')) { o.onOpen(); return; }
+      if (b.hasAttribute('data-order')) { o.onOrder(); return; }
       const x = d.items.find(v => String(v.s.id) === b.dataset.id); if (x) o.onTick(x.s, !b.classList.contains('on'));
     };
   }
@@ -169,17 +176,30 @@
   }
 
   /* ══ המסך המלא של המתאמן ══
-     o: { get() → { list, map, remind }, today(), fj, onTick(s, date, on), onRemind(on), onCycle(),
+     o: { get() → { list, map, remind }, today(), fj, onTick(s, date, on), onRemind(on), onCycle(), onOrder,
           edit: null | { save(row, id) → Promise<bool>, remove(s) } } */
   let cur = null;
-  function open(o) {
+  /* החלון: כותרת, סגירה, מקלדת והחזרת הפוקוס. המסך המלא וההזמנה יושבים בתוכו */
+  function shell(title, inner) {
     css(); close();
     const ov = document.createElement('div'); ov.className = 'sp sp-open'; ov.id = 'sp-screen';
-    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); const title = o.get().list.some(s => s.shot) ? 'תוספים וזריקות' : 'התוספים שלי'; ov.setAttribute('aria-label', title);
-    ov.innerHTML = '<div class="sp-hdr"><h2>' + title + '</h2><button type="button" class="sp-x" aria-label="סגירה">✕</button></div><div class="sp-body"><div class="sp-in"><div data-form></div><div data-list></div></div></div>';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', title);
+    ov.innerHTML = '<div class="sp-hdr"><h2>' + title + '</h2><button type="button" class="sp-x" aria-label="סגירה">✕</button></div><div class="sp-body"><div class="sp-in">' + inner + '</div></div>';
     document.body.appendChild(ov);
     /* mm-on: מסתיר את הכפתורים הצפים, כמו במפת השרירים */
     const keep = document.body.style.overflow, was = document.activeElement; document.body.style.overflow = 'hidden'; document.body.classList.add('mm-on');
+    const key = e => {
+      if (e.key === 'Escape') { close(); return; }
+      if (e.key !== 'Tab') return;
+      const f = [...ov.querySelectorAll('button:not(:disabled),input,select')].filter(x => x.offsetParent); if (!f.length) return;
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    };
+    document.addEventListener('keydown', key);
+    ov.querySelector('.sp-x').onclick = close;
+    return cur = { ov, draw() { }, done() { document.removeEventListener('keydown', key); document.body.style.overflow = keep; document.body.classList.remove('mm-on'); if (was && was.focus) was.focus({ preventScroll: true }); } };
+  }
+  function open(o) {
+    const me = shell(o.get().list.some(s => s.shot) ? 'תוספים וזריקות' : 'התוספים שלי', '<div data-form></div><div data-list></div>'), ov = me.ov;
     const box = ov.querySelector('[data-list]'), fbox = ov.querySelector('[data-form]');
     let editing = false;
     function draw() {
@@ -188,6 +208,7 @@
         + (timed ? `<button type="button" class="sp-rem" role="switch" aria-checked="${!!remind}"><span><b>תזכורת לטלפון</b><span>בשעה של כל תוסף, רק אם עוד לא סומן</span></span><span class="sp-sw"></span></button>` : '')
         + (shots.length ? `<h3 class="sp-sec">הזריקות מהסייקל</h3>${shots.map(row).join('')}<p class="sp-med">הימים והכמויות מהסייקל שהמאמן שלך הגדיר, והם לא ייעוץ רפואי. זריקה שפוספסה: לא מכפילים כמות בפעם הבאה, שואלים רופא.</p><button type="button" class="sp-b" data-cycle style="margin:0 4px 6px;">לסייקל המלא</button>${items.length ? '<h3 class="sp-sec">התוספים</h3>' : ''}` : '')
         + (items.length ? items.map(row).join('') + '<p class="sp-hint">אפשר לסמן כאן את היום וגם את אתמול, בלחיצה על היום בפס.</p>' : editing || shots.length ? '' : '<p class="sp-hint" style="margin-top:14px;">עוד אין תוספים ברשימה.</p>')
+        + (o.onOrder && items.length ? orderBtn(o) + '<div style="height:14px"></div>' : '')
         + (items.length || !shots.length ? `<p class="sp-med">${o.edit ? 'זו רשימה אישית לתזכורת, לא המלצה ולא ייעוץ רפואי.' : 'המאמן שלך קבע את הרשימה. היא לא ייעוץ רפואי.'} אם יש מחלה, תרופה קבועה או היריון, שואלים רופא לפני שמתחילים.</p>` : '');
       function row(s) {
           const w = S.week(s, map, today), n = s.shot ? 0 : S.streak(s, map, today);
@@ -207,23 +228,52 @@
       const b = e.target.closest('button'); if (!b) return;
       const row = b.closest('[data-id]'), s = row && o.get().list.find(x => String(x.id) === row.dataset.id);
       if (b.hasAttribute('data-new')) edit(null);
+      else if (b.hasAttribute('data-order')) o.onOrder();
       else if (b.hasAttribute('data-cycle')) { close(); o.onCycle(); }
       else if (b.getAttribute('role') === 'switch') o.onRemind(b.getAttribute('aria-checked') !== 'true');
       else if (s && b.dataset.date) o.onTick(s, b.dataset.date, b.getAttribute('aria-pressed') !== 'true');
       else if (s && b.hasAttribute('data-edit')) edit(s);
       else if (s && b.hasAttribute('data-del')) o.edit.remove(s);
     };
-    const key = e => {
-      if (e.key === 'Escape') { close(); return; }
-      if (e.key !== 'Tab') return;
-      const f = [...ov.querySelectorAll('button:not(:disabled),input,select')].filter(x => x.offsetParent); if (!f.length) return;
-      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
-    };
-    document.addEventListener('keydown', key);
-    ov.querySelector('.sp-x').onclick = close;
-    cur = { ov, draw, done() { document.removeEventListener('keydown', key); document.body.style.overflow = keep; document.body.classList.remove('mm-on'); if (was && was.focus) was.focus({ preventScroll: true }); } };
+    me.draw = draw;
     if (o.edit && !o.get().list.length) edit(null); else draw();   // עצמאי בלי כלום: ישר לטופס
     ov.querySelector('.sp-x').focus({ preventScroll: true });
+  }
+  /* ══ הזמנה מהמאמן ══ המתאמן בוחר מה נגמר, ולחיצה אחת שולחת.
+     o: { list, fj, wa() → יש למאמן מספר לווצאפ, onSend(items, again) → Promise<bool>.
+          again: ניסיון חוזר, בלי לפתוח שוב את הווצאפ } */
+  function order(o) {
+    const me = shell('הזמנת תוספים', '<div data-o></div>'), box = me.ov.querySelector('[data-o]'), qty = new Map(o.list.length === 1 ? [[String(o.list[0].id), 1]] : []);
+    let tried = false, busy = false;
+    const items = () => o.list.filter(s => qty.get(String(s.id))).map(s => ({ name: s.name, qty: qty.get(String(s.id)) }));
+    box.innerHTML = `<p class="sp-hint" style="margin-top:4px;font-size:14px;">מה נגמר? בוחרים כאן, והמאמן מקבל את ההזמנה.</p>${o.list.map(s => `<div class="sp-row sp-o" data-id="${h(s.id)}"><div class="sp-h">${pic(s.kind)}<div><b>${h(s.name)}</b>${s.dose ? `<span>${h(s.dose)}</span>` : ''}</div>
+      <div class="sp-qt"><button type="button" data-d="-1" aria-label="פחות ${h(s.name)}">−</button><b aria-live="polite">0</b><button type="button" data-d="1" aria-label="עוד ${h(s.name)}">+</button></div></div></div>`).join('')}
+      <div class="sp-msg" data-msg></div><p class="sp-err" role="alert"></p><button type="button" class="sp-b p sp-add" data-send></button>
+      <p class="sp-hint" data-how></p>`;
+    pics(box, o.fj);
+    const send = box.querySelector('[data-send]'), err = box.querySelector('.sp-err');
+    function draw() {
+      box.querySelectorAll('.sp-o').forEach(r => { const n = qty.get(r.dataset.id) || 0; r.classList.toggle('on', n > 0); r.querySelector('.sp-qt b').textContent = n; r.querySelector('[data-d="-1"]').disabled = !n; r.querySelector('[data-d="1"]').disabled = n >= S.MAX_QTY; });
+      const it = items(), wa = o.wa() && !tried;
+      box.querySelector('[data-msg]').textContent = it.length ? S.orderText(it, o) : '';
+      send.disabled = busy || !it.length; send.textContent = busy ? 'שולח...' : tried ? 'ניסיון נוסף' : wa ? 'שליחה בווצאפ' : 'שליחה למאמן';
+      box.querySelector('[data-how]').textContent = (o.wa() ? "הווצאפ נפתח עם ההודעה מוכנה, ונשאר רק ללחוץ על שליחה. ההזמנה נכנסת לבד גם לצ'אט באפליקציה." : "ההזמנה נשלחת למאמן בצ'אט באפליקציה.") + ' המחיר והמשלוח מסוכמים איתו.';
+    }
+    box.onclick = async e => {
+      const b = e.target.closest('button'), r = e.target.closest('.sp-o');
+      if (busy) return;
+      if (r) { const id = r.dataset.id, n = qty.get(id) || 0; qty.set(id, Math.max(0, Math.min(S.MAX_QTY, b ? n + Number(b.dataset.d) : n ? 0 : 1))); draw(); return; }
+      if (!b || !b.hasAttribute('data-send') || !items().length) return;
+      const it = items(), wa = o.wa() && !tried; err.textContent = '';
+      const p = o.onSend(it, tried);                          // באותה לחיצה: אחרת אייפון חוסם את פתיחת הווצאפ
+      busy = true; draw();
+      let ok = false; try { ok = await p; } catch (x) { ok = false; }
+      busy = false; if (!me.ov.isConnected) return;
+      if (!ok) { tried = true; err.textContent = wa ? "ההזמנה לא נכנסה לצ'אט. אם שלחת אותה בווצאפ, היא אצל המאמן." : 'ההזמנה לא נשלחה. כדאי לבדוק את החיבור ולנסות שוב.'; draw(); return; }
+      box.innerHTML = `<div class="sp-ok"><i>${CHECK}</i><b>ההזמנה נשלחה</b><p>${h(S.orderItems(S.orderChat(it)))}</p><button type="button" class="sp-b p" data-done>סגירה</button></div>`;
+      box.onclick = ev => { if (ev.target.closest('[data-done]')) close(); }; me.draw = () => { }; box.querySelector('[data-done]').focus({ preventScroll: true });
+    };
+    me.draw = draw; draw(); me.ov.querySelector('.sp-x').focus({ preventScroll: true });
   }
   function refresh() { if (cur) cur.draw(); }
   function close() { if (!cur) return; const c = cur; cur = null; c.done(); c.ov.remove(); }
@@ -234,12 +284,13 @@
   }
 
   /* ══ הכרטיס אצל המאמן ══
-     o: { list, map, today, fj, vars, readOnly, save(row, id) → Promise<bool>, remove(s) } */
+     o: { list, map, today, fj, vars, readOnly, save(row, id) → Promise<bool>, remove(s),
+          last: { text, when } ההזמנה האחרונה של המתאמן, onChat() } */
   function coach(el, o) {
     if (!el) return;
     css(); el.classList.add('sp'); brand(el, o.vars);
     const items = S.sorted(o.list);
-    el.innerHTML = `<div data-list>${items.map(s => {
+    el.innerHTML = `${o.last ? `<div class="sp-last"><div><b>הזמנה אחרונה, ${h(o.last.when)}</b><span>${h(o.last.text)}</span></div><button type="button" class="sp-b" data-chat>לצ'אט</button></div>` : ''}<div data-list>${items.map(s => {
       const k = S.kept(s, o.map, o.today, 7), w = S.week(s, o.map, o.today);
       return `<div class="sp-c" data-id="${h(s.id)}">${pic(s.kind)}<div><b>${h(s.name)}</b><span>${meta(s)}</span>${s.note ? `<span>${h(s.note)}</span>` : ''}</div>
         <div class="sp-q" role="img" aria-label="${k.due ? `${k.done} מתוך ${k.due} בשבעת הימים האחרונים` : 'עוד אין סימונים'}">${w.map(x => `<i class="${x.on ? 'y' : !x.due ? 'z' : x.today ? 'n' : ''}">${x.letter}</i>`).join('')}</div>
@@ -248,12 +299,13 @@
     }).join('')}</div>${items.length ? '' : `<p class="sp-hint">${o.readOnly ? 'לא הוגדרו תוספים.' : 'עוד לא הוגדרו תוספים. מה שמוסיפים כאן מופיע למתאמן במסך הבית, והסימונים שלו חוזרים לכאן.'}</p>`}
       ${o.readOnly ? '' : '<div data-form></div><button type="button" class="sp-b p" data-new>הוספת תוסף</button>'}`;
     pics(el, o.fj);
-    if (o.readOnly) { el.onclick = null; return; }
+    const chat = e => { if (!e.target.closest('[data-chat]')) return false; o.onChat(); return true; };
+    if (o.readOnly) { el.onclick = chat; return; }
     const fbox = el.querySelector('[data-form]'), add = el.querySelector('[data-new]');
     const shut = () => { fbox.innerHTML = ''; fbox.onclick = null; add.hidden = false; add.focus({ preventScroll: true }); };
     const edit = row => { add.hidden = true; form(fbox, { row, fj: o.fj, onCancel: shut, onSave: r => o.save(r, row && row.id) }); fbox.scrollIntoView({ block: 'nearest' }); };
     el.onclick = e => {
-      const b = e.target.closest('button'); if (!b || fbox.contains(b)) return;
+      const b = e.target.closest('button'); if (!b || fbox.contains(b) || chat(e)) return;
       if (b === add) { edit(null); return; }
       const row = b.closest('[data-id]'), s = row && items.find(x => String(x.id) === row.dataset.id); if (!s) return;
       if (b.hasAttribute('data-edit')) edit(s); else if (b.hasAttribute('data-del')) o.remove(s);
@@ -300,5 +352,5 @@
     draw();
   }
 
-  window.SuppUI = Object.freeze({ css, homeCard, open, refresh, close, form, coach, shots, wall, brand });
+  window.SuppUI = Object.freeze({ css, homeCard, shell, open, order, refresh, close, form, coach, shots, wall, brand });
 })();

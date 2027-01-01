@@ -3,7 +3,7 @@
 // (שני SW-ים נפרדים על "/" גורמים לבעיות הרשמה ל-Push, בעיקר ב-iOS Safari)
 importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
-const CACHE = 'hf-v78'; // bumped: תוספים (כרטיס בבית, מסך מלא, כרטיס אצל המאמן ולשונית בקיר), בצבע של המאמן
+const CACHE = 'hf-v79'; // bumped: אחוזי טעינה על השרירים, הזמנת תוספים מהמאמן, מאמן באזור שלי
 
 // relative paths — work from root AND from a subpath like /fit-journey/
 const STATIC = [
@@ -40,6 +40,7 @@ const STATIC = [
   './avatar-data.js',       // 🧍 האווטאר: מידות ועקומות צבע — במאמן ובמתאמן
   './avatar-art.js',        // 🧍 האווטאר: הציור (התמונות ב-img/avatar נשמרות בצפייה הראשונה)
   './avatar-ui.js',         // 🧍 האווטאר: מסך היצירה — במתאמן
+  './coach-near.js',         // 📍 מאמן באזור שלי — לעצמאי, וההגדרה אצל המאמן
   './supplements.js',       // 💊 תוספים: החישוב — במאמן ובמתאמן
   './supplements-ui.js',    // 💊 תוספים: המסכים (התמונות ב-img/supp נשמרות בצפייה הראשונה)
   './boot-route.js',        // 🚀 פתיחה מהירה: מחובר עם ניתוב שמור → ישר לאפליקציה — במסך הפתיחה ובמסך ההתחברות
