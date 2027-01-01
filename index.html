@@ -2462,8 +2462,8 @@
     <div class="modal-header">
       <button class="modal-close" onclick="closePayment()" aria-label="סגור">✕</button>
       <div class="modal-plan-label">מסלול נבחר</div>
-      <div class="modal-plan-name" id="modal-plan-name">ליווי חודשי</div>
-      <div class="modal-plan-price"><span id="modal-plan-price">400</span> ₪<small id="modal-plan-sub"></small></div>
+      <div class="modal-plan-name" id="modal-plan-name"></div>
+      <div class="modal-plan-price"><span id="modal-plan-price"></span><small id="modal-plan-sub"></small></div>
     </div>
 
     <div class="modal-body">
@@ -2487,7 +2487,7 @@
         <div id="bit-qr-section" style="display:none;text-align:center;padding:18px 0 8px;">
           <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:12px 16px;margin-bottom:14px;text-align:right;">
             <div style="font-size:0.8rem;color:#aaa;margin-bottom:6px;font-weight:700;">מלא בביט:</div>
-            <div style="font-size:0.85rem;margin-bottom:5px;">💰 <span style="color:#aaa;">בסכום:</span> <strong id="bit-amount" style="color:#E5E8E8;">400 ₪</strong></div>
+            <div style="font-size:0.85rem;margin-bottom:5px;">💰 <span style="color:#aaa;">בסכום:</span> <strong id="bit-amount" style="color:#E5E8E8;"></strong></div>
             <div style="font-size:0.85rem;">✉️ <span style="color:#aaa;">בסיבה:</span> <strong style="color:#60a5fa;">כתובת המייל שלך</strong></div>
           </div>
           <img id="bit-qr-img" src="bit-qr.png" loading="lazy" alt="QR ביט" style="width:190px;height:190px;border-radius:12px;border:2px solid rgba(0,180,255,0.3);"/>
@@ -2687,17 +2687,8 @@
   /* ─── PAYMENT MODAL ─── */
   const PAYPAL_EMAIL = 'halel1201@gmail.com';
 
-  const plans = {
-    'חודשי':           { price: '400',   amount: '400.00',  sub: ' / חודש' },
-    '4 חודשים':        { price: '1,500', amount: '1500.00', sub: ' / 4 חודשים' },
-    'חצי שנה':         { price: '2,200', amount: '2200.00', sub: ' / 6 חודשים' },
-    'שנתי':            { price: '4,000', amount: '4000.00', sub: ' / 12 חודשים' },
-    /* נשים */
-    'חודשי-נשים':      { price: '400',   amount: '400.00',  sub: ' / חודש' },
-    '4 חודשים-נשים':   { price: '1,500', amount: '1500.00', sub: ' / 4 חודשים' },
-    'חצי שנה-נשים':    { price: '2,200', amount: '2200.00', sub: ' / 6 חודשים' },
-    'שנתי-נשים':       { price: '4,000', amount: '4000.00', sub: ' / 12 חודשים' },
-  };
+  /* בלי מחירים באתר (01/01/2027): המחיר נקבע בשיחה. חלון התשלום סגור, ואין כפתור שפותח אותו */
+  const plans = {};
 
   /* ── gender tab switcher ── */
   /* ── השארת פרטים: במקום מחירים — שם וטלפון, ונחזור תוך 24 שעות ──
@@ -2765,6 +2756,7 @@
 
   const PLAN_MAP = { 'חודשי': 'monthly', '4 חודשים': '4months', 'חצי שנה': '6months', 'שנתי': 'yearly' };
   function openPayment(planName) {
+    if (!plans[planName]) return;
     const plan = plans[planName];
     if (!plan) return;
     /* display name — strip gender suffix for modal header */

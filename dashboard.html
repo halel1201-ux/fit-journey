@@ -2686,6 +2686,7 @@
     const plans    = coach?.plans || {};
     const phone    = (coach?.phone || '').replace(/\D/g, '') || '972586931163';
     const bitLink  = plans.bit_link || '';
+    const hide     = !!plans.hide_prices;      // מאמן שבחר לא להציג מחירים: המתאמן רואה מסלולים, והמחיר נסגר בשיחה
     const myGender = clientData?.gender || 'male';
     const planDefs = [
       { key: 'plan_1', months: 1, label: 'חודש אחד' },
@@ -2697,7 +2698,7 @@
       ...planDefs.map(pd => ({ ...(plans[pd.key] || {}), months: pd.months, label: pd.label })),
       ...(plans.extra_plans || []).map(ep => ({ ...ep, label: ep.months === 1 ? 'חודש אחד' : `${ep.months} חודשים` })),
     ].filter(p => {
-      if (!p.price || !p.months) return false;
+      if (!p.months || !(p.price || (hide && p.desc))) return false;
       // סנן לפי מין: כולם / גבר / אישה
       const pg = p.gender || 'all';
       return pg === 'all' || pg === myGender;
@@ -2705,10 +2706,10 @@
     const allCards = entries.map(p => `
         <div class="renewal-card${p.featured ? ' featured' : ''}">
           ${p.featured ? '<div class="renewal-featured-badge">הכי פופולרי</div>' : ''}
-          <div class="renewal-price">${p.price} ₪</div>
-          <div class="renewal-period">${p.label}</div>
+          ${hide ? `<div class="renewal-price">${p.label}</div>` : `<div class="renewal-price">${p.price} ₪</div>
+          <div class="renewal-period">${p.label}</div>`}
           ${p.desc ? `<div class="renewal-desc">${esc(p.desc)}</div>` : ''}
-          <button class="btn-renewal" onclick="selectRenewalPlan(${p.months}, ${p.price}, '${coachEmail}', '${phone}', '${bitLink.replace(/'/g,'')}', this, '${p.label}')">💳 בחר מסלול</button>
+          <button class="btn-renewal" onclick="selectRenewalPlan(${p.months}, ${hide ? 0 : p.price}, '${coachEmail}', '${phone}', '${hide ? '' : bitLink.replace(/'/g,'')}', this, '${p.label}')">${hide ? '💬 לתיאום בווצאפ' : '💳 בחר מסלול'}</button>
         </div>`).join('');
     document.getElementById('renewal-cards').innerHTML =
       allCards || '<div class="empty" style="padding:20px 0;">המאמן עדיין לא הגדיר מסלולים — צור קשר ישירות.</div>';
@@ -2732,7 +2733,7 @@
       window.open(bitLink, '_blank');
     } else {
       // fallback — WhatsApp
-      const msg = encodeURIComponent(`שלום, אני ${clientName} ומעוניין לחדש מנוי ל${planLabel} (${price} ₪). אשמח לתיאום 🙏`);
+      const msg = encodeURIComponent(`שלום, אני ${clientName} ומעוניין לחדש מנוי ל${planLabel}${price ? ` (${price} ₪)` : ''}. אשמח לתיאום 🙏`);
       window.open(`https://wa.me/${phone}?text=${msg}`, '_blank');
     }
     btn.textContent = '✓ נשלח';
