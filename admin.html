@@ -2463,7 +2463,7 @@
       const bl = st === 'pending' ? bizDaysLeft(c.pending_since, 3) : null;
 
       const badge = active
-        ? ['✅ פעיל · ' + daysLeft + ' ימים נותרו', '#4ade80']
+        ? ['✅ פעיל · ' + (flIsLife(daysLeft) ? 'לכל החיים' : daysLeft + ' ימים נותרו'), '#4ade80']
         : st === 'pending'
           ? (bl !== null && bl < 0 ? ['⌛ פג — הבקשה מתבטלת', '#f87171']
                                    : ['⏳ ממתין לאישור · ' + bl + ' ימי עסקים', '#facc15'])
@@ -2487,10 +2487,11 @@
           '<div style="font-size:0.72rem;font-weight:800;color:' + badge[1] + ';white-space:nowrap;">' + badge[0] + '</div>' +
         '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;">' +
-          '<button onclick="approveFreelancer(\'' + c.email + '\')" style="background:rgba(74,222,128,0.15);' +
+          /* מנוי לכל החיים לא מחדשים: לחיצה הייתה מוסיפה לו עוד 3,000 טוקנים */
+          (flIsLife(daysLeft) ? '' : '<button onclick="approveFreelancer(\'' + c.email + '\')" style="background:rgba(74,222,128,0.15);' +
           'border:1px solid rgba(74,222,128,0.45);color:#4ade80;border-radius:7px;padding:4px 10px;' +
           'font-size:0.72rem;font-weight:800;cursor:pointer;font-family:Heebo,sans-serif;">' +
-          (active ? '↻ חדש ' + flPlan(c.freelancer_plan).label : '✓ אשר והפעל') + '</button>' +
+          (active ? '↻ חדש ' + flPlan(c.freelancer_plan).label : '✓ אשר והפעל') + '</button>') +
           '<button onclick="grantFreelancerTokens(\'' + c.email + '\')" style="background:rgba(255,255,255,0.06);' +
           'border:1px solid rgba(255,255,255,0.15);color:#ccc;border-radius:7px;padding:4px 10px;' +
           'font-size:0.72rem;font-weight:700;cursor:pointer;font-family:Heebo,sans-serif;">🎟️ טען טוקנים</button>' +
@@ -2507,12 +2508,12 @@
     const renew = c.client_type === 'freelancer';
     const pl = flPlan(c.freelancer_plan);
     if (!confirm((renew ? 'לחדש ל-' : 'לאשר גישה ל-') + email + '?\n\n' +
-      '· מסלול ' + pl.label + ' — ' + pl.days + ' ימים מהיום' + (renew ? ' (או מסוף התקופה הנוכחית)' : '') + '\n' +
+      '· מסלול ' + pl.label + ' — ' + (pl.life ? 'בלי תאריך סיום' : pl.days + ' ימים מהיום' + (renew ? ' (או מסוף התקופה הנוכחית)' : '')) + '\n' +
       '· ' + pl.tokens + ' טוקנים מתווספים ליתרה הקיימת\n' +
       '· הספירה מתחילה עכשיו')) return;
     const { data, error } = await sb.rpc('approve_freelancer', { p_client: email });
     if (error) { toast('נכשל: ' + error.message, 'err'); return; }
-    toast('הופעל עד ' + ((data && data.until) || '—') + ' · ' + ((data && data.balance) || 0) + ' טוקנים', 'ok');
+    toast((data && data.plan === 'life' ? 'הופעל לכל החיים' : 'הופעל עד ' + ((data && data.until) || '—')) + ' · ' + ((data && data.balance) || 0) + ' טוקנים', 'ok');
     loadFreelancers();
   }
 

@@ -3752,7 +3752,7 @@
     if (!el || !selfRow) return;
     const days = selfDaysLeft(), bal = selfRow.tokens_balance || 0;
     el.innerHTML = days >= 0
-      ? '<span style="color:#4ade80;">🎟️ ' + bal + ' טוקנים</span><br><span style="color:#8a8f95;font-weight:700;">' + days + ' ימים</span>'
+      ? '<span style="color:#4ade80;">🎟️ ' + bal + ' טוקנים</span><br><span style="color:#8a8f95;font-weight:700;">' + (days > 9000 ? 'לכל החיים' : days + ' ימים') + '</span>'
       : '<span style="color:#f87171;">🔒 הגישה הסתיימה</span><br><span style="color:#8a8f95;font-weight:700;">' + bal + ' טוקנים שמורים</span>';
   }
 
