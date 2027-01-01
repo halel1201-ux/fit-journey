@@ -519,6 +519,7 @@
       <button class="btn-sm btn-outline" onclick="openBranding()" style="border-color:rgba(255,215,0,0.35);color:#FFD700;">🎨 מיתוג</button>
       <button id="btn-blood-panel" class="btn-sm btn-outline" onclick="openBloodPanelEditor()" style="border-color:rgba(248,113,113,0.4);color:#f87171;">📋 בדיקות דם</button>
       <button id="btn-deputies" class="btn-sm btn-outline" onclick="openDeputies()" style="border-color:rgba(196,165,255,0.45);color:#c4a5ff;">👥 סגנים</button>
+      <button class="btn-sm btn-outline" onclick="openMuscleWall()" style="border-color:rgba(255,215,0,0.35);color:#FFD700;">💪 קיר מתאמנים</button>
       <button class="btn-sm btn-outline" onclick="openRecords()" style="border-color:rgba(255,215,0,0.35);color:#FFD700;">🏆 שיאים</button>
       <button class="btn-sm btn-outline" onclick="openPlans()" style="border-color:rgba(255,107,0,0.4);color:var(--orange);">💰 מסלולים</button>
       <button class="btn-sm btn-outline" onclick="openPushOverlay()" style="border-color:rgba(255,107,0,0.4);color:var(--orange);">📣 הודעות</button>
@@ -610,6 +611,7 @@
         <div class="kpi-card" style="--kc:#fb923c;"><div class="kpi-val" id="kpi-debt-clients">—</div><div class="kpi-label">מתאמנים עם חוב</div></div>
       </div>
       <button onclick="openAccounting()" style="width:100%;margin-bottom:14px;padding:10px;background:linear-gradient(135deg,rgba(74,222,128,0.15),rgba(255,215,0,0.08));border:1px solid rgba(74,222,128,0.4);border-radius:12px;color:#86efac;font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:800;cursor:pointer;transition:all 0.15s;" onmouseover="this.style.borderColor='rgba(74,222,128,0.7)'" onmouseout="this.style.borderColor='rgba(74,222,128,0.4)'">📒 ניהול חשבונות — מאזן רווח והפסד</button>
+      <button onclick="openMuscleWall()" style="width:100%;margin-bottom:14px;padding:12px;background:linear-gradient(135deg,rgba(60,120,255,0.18),rgba(255,211,107,0.14));border:1px solid rgba(255,211,107,0.5);border-radius:12px;color:#ffd97c;font-family:'Heebo',sans-serif;font-size:0.9rem;font-weight:900;cursor:pointer;">💪 קיר המתאמנים: מי התאמן השבוע ומה חסר לו</button>
       <button onclick="openLtvReport()" style="width:100%;margin-bottom:14px;padding:10px;background:linear-gradient(135deg,rgba(167,139,250,0.15),rgba(255,107,0,0.1));border:1px solid rgba(167,139,250,0.4);border-radius:12px;color:#c4b5fd;font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:800;cursor:pointer;transition:all 0.15s;" onmouseover="this.style.borderColor='rgba(167,139,250,0.7)'" onmouseout="this.style.borderColor='rgba(167,139,250,0.4)'">📊 דוח LTV + שימור לקוחות (קוהורט)</button>
       <button onclick="openCoachCommunity()" style="width:100%;margin-bottom:14px;padding:10px;background:linear-gradient(135deg,rgba(139,92,246,0.15),rgba(167,139,250,0.08));border:1px solid rgba(139,92,246,0.4);border-radius:12px;color:#c4b5fd;font-family:'Heebo',sans-serif;font-size:0.85rem;font-weight:800;cursor:pointer;">🌐 קהילת המתאמנים שלי — פרסם ונהל</button>
       <!-- הגדרת חבר מביא חבר למתאמנים (מופעל ע״י המאמן + הטבה שהוא קובע) -->
@@ -1060,6 +1062,12 @@
     </div>
     <button class="btn-sm btn-orange" style="width:100%;padding:11px;font-size:0.88rem;margin-bottom:28px;" id="cp-save-btn" onclick="saveCoachPersonalInfo()">💾 שמור פרטים אישיים</button>
 
+    <!-- 📍 מוצג רק אחרי שהטבלה נטענה (loadCoachListing) -->
+    <div id="cn-wrap" hidden style="margin-bottom:28px;">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;"><div style="width:8px;height:8px;border-radius:50%;background:#FFD700;"></div><div style="font-size:0.85rem;font-weight:900;">מתאמנים חדשים מהאזור שלך</div></div>
+      <div id="cn-settings"></div>
+    </div>
+
     <!-- LIVE PREVIEW -->
     <div style="font-size:0.78rem;font-weight:700;color:var(--muted);margin-bottom:10px;">תצוגה מקדימה</div>
     <div class="brand-preview-box" style="margin-bottom:24px;overflow:hidden;border-radius:14px;">
@@ -1197,6 +1205,15 @@
   </div>
 </div>
 
+<!-- 💪 קיר המתאמנים (muscle-map-ui.js). אותו מבנה כמו חלון השיאים -->
+<div class="records-overlay" id="muscle-wall-overlay" role="dialog" aria-modal="true" aria-label="קיר המתאמנים">
+  <div class="rec-hdr">
+    <div class="rec-hdr-title">💪 קיר המתאמנים</div>
+    <button class="btn-close-rec" onclick="closeMuscleWall()" aria-label="סגירה">✕</button>
+  </div>
+  <div class="rec-body" id="muscle-wall-body" style="max-width:1212px;"></div>
+</div>
+
 <!-- RECORDS OVERLAY -->
 <div class="records-overlay" id="records-overlay">
   <div class="rec-hdr">
@@ -1223,6 +1240,15 @@
 <script src="form-check.js"></script>  <!-- 🔬 ניתוח טכניקה: החישוב (חזרות, טווח, קצב, ציון, דוח) -->
 <script src="form-check-ui.js"></script>  <!-- 🔬 ניתוח טכניקה: המסך; המנוע נטען רק בלחיצה על "התחל ניתוח" -->
 <script src="build-jobs.js"></script>  <!-- בניות במקביל (תוכנית / תפריט ב-AI): רשימה, פס ומגירה -->
+<script src="avatar.js"></script>  <!-- 🧍 האווטאר של כל מתאמן — משותף למתאמן -->
+<script src="avatar-data.js"></script>
+<script src="avatar-art.js"></script>
+<script src="muscle-map.js"></script>  <!-- 💪 מפת השרירים: החישוב — משותף למתאמן -->
+<script src="muscle-map-ui.js"></script>  <!-- 💪 קיר המתאמנים והדמות — משותף למתאמן -->
+<script src="app-nav.js"></script>  <!-- 🎨 כאן רק brandVars: צבע המאמן על התוספים — משותף למתאמן -->
+<script src="supplements.js"></script>  <!-- 💊 תוספים: החישוב — משותף למתאמן -->
+<script src="coach-near.js"></script>  <!-- 📍 מי מופיע למתאמנים עצמאיים: ההגדרה במסך המיתוג -->
+<script src="supplements-ui.js"></script>  <!-- 💊 תוספים: הכרטיס, הטופס והקיר — משותף למתאמן -->
 <script>
   const URL_ = 'https://luwknflmhvcxgifzxgrk.supabase.co';
   const KEY  = 'sb_publishable_k3M7SfBeiBGs3rTKewBzWQ_7RHRskB9';
@@ -5543,8 +5569,8 @@ ${exLines || 'אין'}
       <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:20px;">
         <button onclick="openAiReport()" style="padding:6px 12px;background:linear-gradient(135deg,rgba(168,85,247,0.15),rgba(255,107,0,0.1));border:1px solid rgba(168,85,247,0.4);border-radius:20px;color:#c4a5ff;font-family:'Heebo',sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;white-space:nowrap;">📊 דוח AI</button>
         ${isPremium ? `<button onclick="openQuickGen()" style="padding:6px 12px;background:linear-gradient(135deg,rgba(255,107,0,0.2),rgba(255,215,0,0.12));border:1px solid rgba(255,215,0,0.45);border-radius:20px;color:#FFD700;font-family:'Heebo',sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;white-space:nowrap;">🧠 המאמן השני <span style="font-size:0.6rem;opacity:0.7;">פרימיום</span></button>` : ''}
-        ${[['🏋️ אימון','#training-editor'],['🥗 תזונה','#nutrition-editor'],['🔄 סייקל','#cycle-editor'],['🩸 בדיקות דם','#blood-card'],['📈 התקדמות','#progress-editor'],['📏 היקפים','#measurements-editor'],['💬 צ\'אט','#sec-chat'],['📋 צ\'ק-אין','#sec-checkin']].map(([l,t])=>
-          `<button${t==='#blood-card'?' id="jump-blood" hidden':''} onclick="document.querySelector('${t}')?.scrollIntoView({behavior:'smooth',block:'start'})" style="padding:6px 12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;color:var(--muted);font-family:'Heebo',sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;transition:all 0.15s;white-space:nowrap;" onmouseover="this.style.borderColor='rgba(255,107,0,0.4)';this.style.color='var(--orange)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.1)';this.style.color='var(--muted)'">${l}</button>`
+        ${[['🏋️ אימון','#training-editor'],['🥗 תזונה','#nutrition-editor'],['🔄 סייקל','#cycle-editor'],['🩸 בדיקות דם','#blood-card'],['💊 תוספים','#supp-card'],['📈 התקדמות','#progress-editor'],['📏 היקפים','#measurements-editor'],['💬 צ\'אט','#sec-chat'],['📋 צ\'ק-אין','#sec-checkin']].map(([l,t])=>
+          `<button${t==='#blood-card'?' id="jump-blood" hidden':t==='#supp-card'?' id="jump-supp" hidden':''} onclick="document.querySelector('${t}')?.scrollIntoView({behavior:'smooth',block:'start'})" style="padding:6px 12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:20px;color:var(--muted);font-family:'Heebo',sans-serif;font-size:0.78rem;font-weight:700;cursor:pointer;transition:all 0.15s;white-space:nowrap;" onmouseover="this.style.borderColor='rgba(255,107,0,0.4)';this.style.color='var(--orange)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.1)';this.style.color='var(--muted)'">${l}</button>`
         ).join('')}
       </div>
       <div class="sec-card">
@@ -5901,11 +5927,18 @@ ${exLines || 'אין'}
       <div class="sec-card">
         <div class="sec-card-title">🔄 הסייקל שלי</div>
         <div id="cycle-editor"><div style="color:#444;font-size:0.85rem;padding:10px 0;">טוען...</div></div>
+        <div id="cy-ticks"></div>
       </div>
 
       <div class="sec-card" id="blood-card"${selfMode ? ' style="display:none;"' : ''}>
         <div class="sec-card-title">🩸 בדיקות דם</div>
         <div id="blood-editor"><div style="color:#444;font-size:0.85rem;padding:10px 0;">טוען...</div></div>
+      </div>
+
+      <!-- 💊 מוצג רק אחרי שהטבלה נטענה (loadSuppForClient) -->
+      <div class="sec-card" id="supp-card" style="display:none;">
+        <div class="sec-card-title">💊 תוספים</div>
+        <div id="supp-editor"></div>
       </div>
 
       <div class="sec-card">
@@ -5951,6 +5984,7 @@ ${exLines || 'אין'}
     loadClientLogs(client.email);
     loadCycleForClient(client.email);
     loadBloodForClient(client.email);
+    loadSuppForClient(client.email);
     loadProgressForClient(client.email);
     loadMeasurementsForClient(client.email);
     loadBodyAlbum(client.email);
@@ -11103,13 +11137,18 @@ ${buildFoodListForPrompt()}
         };
       });
       // 🎬 merge admin-added exercises
+      let custom = [];
       try {
         const { data } = await sb.from('custom_exercises').select('*');
-        (data || []).forEach(c => exerciseLibrary.push({
+        custom = data || [];
+        custom.forEach(c => exerciseLibrary.push({
           id: 2000000 + c.id, name: c.name, muscle_group: c.muscle_group || '',
           sub_muscle_group: '', video: c.video_url || '', thumb: '', cues: c.cues || ''
         }));
       } catch (e) {}
+      /* 💪 המפה מקבלת את המאגר המלא, כמו בדשבורד: ב-exerciseLibrary נשאר רק השריר
+         הראשון, והיפ טראסט ("המסטרינג, ישבן") נספר אצל המאמן להמסטרינג ואצל המתאמן לישבן */
+      MuscleMap.setLibrary(raw.concat(custom.map(c => ({ id: 2000000 + c.id, name: c.name, muscle_groups: c.muscle_group ? [c.muscle_group] : [] }))));
       await loadCoachExercises();
     } catch(e) { exerciseLibrary = []; selfHealSW(); }
   }
@@ -13149,6 +13188,121 @@ ${buildFoodListForPrompt()}
     return best;
   }
 
+  /* ══ 💪 קיר המתאמנים ══
+     גוף אחד לכל מתאמן פעיל: מה עבד השבוע, מה חסר, ומי לא התאמן 7 ימים ומעלה. רק קריאה,
+     מאותן טבלאות של הכרטיס. התרגילים נטענים לשבועיים (השבוע ושבוע שעבר) והתאריכים
+     ל-5 שבועות. בכל פתיחה נטען מחדש, כי אימונים נרשמים כל היום */
+  let _wallSeq = 0;
+  async function openMuscleWall() {
+    const ov = document.getElementById('muscle-wall-overlay'), body = document.getElementById('muscle-wall-body');
+    const seq = ++_wallSeq, today = todayStr(), week = MuscleMap.weekStart(today);
+    ov.classList.add('open');
+    document.body.classList.add('mm-wall-on');
+    document.body.style.overflow = 'hidden';
+    body.innerHTML = '<div style="text-align:center;padding:50px;color:#888;">טוען אימונים...</div>';
+    /* מי שהליווי שלו פעיל. מתאמן סטודיו בלי תאריך סיום נחשב לפי האימונים שנותרו לו */
+    const list = clients.filter(c => (c.coaching_end && c.coaching_end >= today) || (c.sessions_remaining || 0) > 0);
+    const emails = list.map(c => c.email);
+    try {
+      await _libsReady;
+      const suppLoad = wallSupplements(emails, list, today);   // במקביל; תקלה שם לא מפילה את הקיר
+      const [logs, dates, plans] = await Promise.all([
+        wallFetch(emails, 'workout_logs', 'client_email,log_date,exercises', MuscleMap.addDays(week, -7)),
+        wallFetch(emails, 'workout_logs', 'client_email,log_date', MuscleMap.addDays(week, -28)),
+        wallFetch(emails, 'training_plans', 'client_email,plan'),
+      ]);
+      const supp = await suppLoad;
+      if (seq !== _wallSeq || !ov.classList.contains('open')) return;
+      const by = rows => rows.reduce((m, r) => { (m[r.client_email] = m[r.client_email] || []).push(r); return m; }, {});
+      const L = by(logs), D = by(dates), P = by(plans), planOf = e => (P[e] ? P[e][0].plan : null);
+      const muscles = pane => MuscleUI.wall(pane, {
+        today,
+        rows: start => list.map(c => MuscleMap.wallRow(c, planOf(c.email), L[c.email] || [], D[c.email] || [], start, today)),
+        onOpen: (r, start) => MuscleUI.open({
+          title: r.name, coach: true, look: r.look, plan: planOf(r.email), logs: L[r.email] || [], today, start,
+          actions: [{ label: 'הודעה בצ\'אט', run: () => wallMessage(r) }, { label: 'לכרטיס המתאמן', sec: true, run: () => { closeMuscleWall(); selectClient(r.email); } }],
+        }),
+      });
+      wallTabs(body, muscles, supp);
+    } catch (e) {
+      if (seq !== _wallSeq) return;
+      body.innerHTML = '<div style="text-align:center;padding:50px;color:#f87171;">הטעינה נכשלה. <button class="btn-sm btn-outline" onclick="openMuscleWall()">ניסיון נוסף</button></div>';
+    }
+  }
+  /* לשונית "תוספים" בקיר, בלי מי שבהקפאה. בלי הטבלאות (או כשהטעינה נכשלה) הקיר נשאר כמו שהיה */
+  async function wallSupplements(emails, list, today) {
+    if (!window.SuppUI) return null;
+    try {
+      const [sups, days, look] = await Promise.all([
+        wallFetch(emails, 'supplements', SUPP_COLS, null, { only: q => q.is('archived_at', null) }),
+        wallFetch(emails, 'supplement_days', 'client_email,date,taken', Supp.addDays(today, -31), { date: 'date', order: 'client_email' }),
+        suppBrand(coachEmail),
+      ]);
+      const by = rows => rows.reduce((m, r) => { (m[r.client_email] = m[r.client_email] || []).push(r); return m; }, {});
+      const S = by(sups), D = by(days);
+      return { rows: list.filter(c => !(c.frozen_until && c.frozen_until >= today)).map(c => Supp.wallRow(c, S[c.email], D[c.email] || [], today)).filter(Boolean), look };
+    } catch (e) { return null; }
+  }
+  function wallTabs(body, muscles, supp) {
+    body.innerHTML = '';
+    body.onclick = null;   // פתיחה קודמת בלי לשוניות השאירה כאן את הלחיצות של קיר השרירים
+    if (!supp) { muscles(body); return; }
+    const tabs = document.createElement('div'); tabs.className = 'mm-seg'; tabs.style.cssText = 'width:min(100%,260px);margin:0 auto 14px;';
+    tabs.innerHTML = '<button type="button" data-t="m">שרירים</button><button type="button" data-t="s">תוספים</button>';
+    let pane = null;
+    const show = t => {
+      tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
+      if (pane) pane.remove();
+      pane = document.createElement('div'); body.appendChild(pane);
+      if (t === 'm') muscles(pane);
+      else SuppUI.wall(pane, { rows: supp.rows, fj: supp.look.fj, vars: supp.look.vars, onMessage: wallMessage, onOpen: r => { closeMuscleWall(); selectClient(r.email); } });
+    };
+    tabs.onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.t); };
+    body.appendChild(tabs);
+    show('m');
+  }
+  /* המסד מחזיר עד 1,000 שורות בבקשה, ולכן ממשיכים עד שהעמוד לא מלא */
+  async function wallFetch(emails, table, cols, since, o = {}) {
+    const out = [], PAGE = 1000;
+    if (!emails.length) return out;
+    for (let from = 0; ; from += PAGE) {
+      let q = sb.from(table).select(cols).in('client_email', emails);
+      if (o.only) q = o.only(q);
+      const day = o.date || 'log_date';
+      if (since) q = q.gte(day, since).order(day, { ascending: false });
+      const { data, error } = await q.order(o.order || 'id').range(from, from + PAGE - 1);
+      if (error) throw error;
+      out.push(...data);
+      if (data.length < PAGE) return out;
+    }
+  }
+  function closeMuscleWall() {
+    _wallSeq++;
+    document.getElementById('muscle-wall-overlay').classList.remove('open');
+    document.body.classList.remove('mm-wall-on');
+    document.getElementById('muscle-wall-body').innerHTML = '';
+    if (window.MuscleUI) MuscleUI.endWall();
+    document.body.style.overflow = '';
+  }
+  /* פותח את הצ'אט בכרטיס עם טיוטה. ההודעה נשלחת רק כשהמאמן לוחץ "שלח" */
+  async function wallMessage(r) {
+    closeMuscleWall();
+    await selectClient(r.email);
+    if (activeEmail !== r.email) return;           // המאמן בחר להישאר בכרטיס שבעריכה
+    for (let i = 0; i < 40; i++) {
+      const inp = document.getElementById('coach-chat-inp');
+      if (inp) {
+        const first = String(r.name).split(' ')[0];
+        if (!inp.value) inp.value = r.status === 'gone' ? `היי ${first}, לא ראיתי אימון כבר ${r.since} ימים. הכול בסדר?` : r.status === 'forgot' ? `היי ${first}, ראיתי שהתוספים לא סומנו ${Supp.missedText(r.missed)}. הכול בסדר?` : r.status === 'done' ? `${first}, שבוע מלא. כל הכבוד!` : `היי ${first}, `;
+        inp.scrollIntoView({ block: 'center' });
+        inp.focus({ preventScroll: true });
+        return;
+      }
+      await new Promise(z => setTimeout(z, 200));
+      if (activeEmail !== r.email) return;
+    }
+  }
+
   const RECORD_EX_FORCE_GROUP = { 'לאנץ בולגרי': '4 ראשי' };
   const MEDALS=['🥇','🥈','🥉'];
   let recMode='strength', recMuscle='חזה', recExercise='לחיצת חזה במוט חופשי';
@@ -13738,6 +13892,7 @@ ${buildFoodListForPrompt()}
     document.getElementById('cp-name').value  = coachName  || '';
     document.getElementById('cp-phone').value = coachPhone || '';
     document.getElementById('cp-email').value = coachEmail || '';
+    loadCoachListing();
     document.getElementById('brand-color-pick').value = _brandColor;
     document.getElementById('brand-color-hex').textContent = _brandColor;
     document.getElementById('brand-tagline').value = data.tagline || '';
@@ -13861,6 +14016,16 @@ ${buildFoodListForPrompt()}
     return pub.publicUrl + '?t=' + Date.now();
   }
 
+  /* 📍 מאמן באזור שלי: המאמן בוחר אם להופיע למתאמנים עצמאיים, ובאילו ערים */
+  async function loadCoachListing() {
+    const wrap = document.getElementById('cn-wrap');
+    if (!wrap || !window.CoachNear || selfMode) return;
+    let r; try { r = await sb.from('coach_listing').select('active,online,cities').eq('coach_email', coachEmail).maybeSingle(); } catch (e) { return; }
+    if (r.error) return;                     // לפני שהטבלה נוצרה החלק הזה לא מוצג
+    wrap.hidden = false;
+    CoachNear.settings(document.getElementById('cn-settings'), { row: r.data || {}, phone: () => coachPhone,
+      save: async row => { if (!requireEdit()) return false; const { error } = await sb.from('coach_listing').upsert({ coach_email: coachEmail, ...row }, { onConflict: 'coach_email' }); return !error; } });
+  }
   async function saveCoachPersonalInfo() {
     if (!requireEdit()) return;
     const newName  = document.getElementById('cp-name').value.trim();
@@ -13956,6 +14121,7 @@ ${buildFoodListForPrompt()}
 
       const { error } = await sb.from('coaches').update(updates).eq('email', coachEmail);
       if (error) throw error;
+      _suppBrands = {};   // 💊 התוספים נצבעים מחדש בצבע החדש
 
       applyCoachOwnIcon({ ...updates, name: coachName });  // מחיל מיד גם על הפאנל של המאמן
       const ia2 = document.getElementById('brand-icon-actions');
@@ -14044,6 +14210,60 @@ ${buildFoodListForPrompt()}
     { val:'best_condition',label:'בסט קונדישן' },
     { val:'general',      label:'כללי'         },
   ];
+
+  /* ══ 💊 תוספים ══
+     המאמן קובע מה, כמה ומתי, והמתאמן מסמן במסך הבית שלו. סגן ומאמן בלי הרשאת
+     עריכה רואים בלבד. במצב עצמאי הרשימה מנוהלת באפליקציה, ולא כאן.
+     טבלאות והרשאות: supabase/migrations/2026-12-31_supplements.sql */
+  const SUPP_COLS = 'id,client_email,kind,name,dose,timing,remind_at,days,days_since,note,created_at';
+  let _suppBrands = {};
+  /* הצבע והלוגו של המאמן של המתאמן (אצל סגן: של הבכיר), כדי שהתוספים ייראו כמו אצל המתאמן */
+  function suppBrand(co) {
+    if (!_suppBrands[co]) _suppBrands[co] = sb.from('coaches').select('brand_color,logo_url').eq('email', co).maybeSingle()
+      .then(({ data }) => ({ vars: data ? AppNav.brandVars(data.brand_color) : null, fj: !!data && !data.logo_url }), () => { delete _suppBrands[co]; return {}; });
+    return _suppBrands[co];
+  }
+  async function loadSuppForClient(email) {
+    if (!window.SuppUI || selfMode) return;
+    let a, b, look, m;
+    try {
+      [a, b, look, m] = await Promise.all([
+        sb.from('supplements').select(SUPP_COLS).eq('client_email', email).is('archived_at', null),
+        sb.from('supplement_days').select('date,taken').eq('client_email', email).gte('date', Supp.addDays(todayStr(), -30)),
+        suppBrand(threadCoach(email)),
+        sb.from('messages').select('content,created_at').eq('client_email', email).eq('sender_email', email).like('content', Supp.ORDER_TAG + '%').order('created_at', { ascending: false }).limit(1),
+      ]);
+    } catch (e) { return; }
+    const ord = !m.error && (m.data || [])[0], last = ord && Supp.orderItems(ord.content);
+    const card = document.getElementById('supp-card');
+    if (email !== activeEmail || !card || a.error || b.error) return;   // לפני שהטבלה נוצרה הכרטיס לא מוצג
+    card.style.display = '';
+    const jump = document.getElementById('jump-supp'); if (jump) jump.hidden = false;
+    SuppUI.coach(document.getElementById('supp-editor'), {
+      list: a.data || [], map: Supp.takenMap(b.data), today: todayStr(), fj: look.fj, vars: look.vars,
+      readOnly: !canEdit || isDeputyFor(email),
+      save: (row, id) => saveSupplement(email, row, id), remove: s => removeSupplement(email, s),
+      last: last ? { text: last, when: new Date(ord.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' }) } : null,
+      onChat: () => document.getElementById('sec-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    });
+  }
+  async function saveSupplement(email, row, id) {
+    if (!requireEdit() || blockDeputyEdit(email)) return false;
+    const q = id ? sb.from('supplements').update(row).eq('id', id) : sb.from('supplements').insert({ client_email: email, ...row });
+    const { data, error } = await q.select('id');
+    if (error || !data || !data.length) return false;
+    toast(id ? 'התוסף עודכן ✓' : 'התוסף נוסף ✓');
+    await loadSuppForClient(email);
+    return true;
+  }
+  async function removeSupplement(email, s) {
+    if (!requireEdit() || blockDeputyEdit(email)) return;
+    if (!confirm(`להסיר את ${s.name} מהרשימה של המתאמן?`)) return;
+    const { data, error } = await sb.from('supplements').update({ archived_at: new Date().toISOString() }).eq('id', s.id).select('id');
+    if (error || !data || !data.length) { toast('ההסרה לא הצליחה, כדאי לנסות שוב', 'err'); return; }
+    toast('התוסף הוסר');
+    loadSuppForClient(email);
+  }
 
   /* ══ 🩸 בדיקות דם ══
      המאמן קובע תאריך יעד ואילו בדיקות, המתאמן מקבל הודעה בצ'אט
@@ -14461,6 +14681,26 @@ ${buildFoodListForPrompt()}
       cycleCompounds = [cyEmptyCompound(), cyEmptyCompound()];
     }
     renderCycleEditor();
+    loadShotsForClient(email);
+  }
+
+  /* 💉 מה המתאמן סימן מהזריקות של הסייקל השמור (cycle_days). לצפייה בלבד, ונפרד
+     מהתוספים: לא נספר בקיר ולא ב"שכחו" */
+  async function loadShotsForClient(email) {
+    const box = document.getElementById('cy-ticks');
+    if (!box || !window.SuppUI || selfMode) return;
+    const list = Supp.shots(clientCycle, todayStr());
+    if (!list.length) { box.innerHTML = ''; return; }
+    let res, look;
+    try {
+      [res, look] = await Promise.all([
+        sb.from('cycle_days').select('date,taken').eq('client_email', email).gte('date', Supp.addDays(todayStr(), -30)),
+        suppBrand(threadCoach(email)),
+      ]);
+    } catch (e) { return; }
+    if (email !== activeEmail || res.error || !box.isConnected) return;
+    const first = (res.data || []).filter(r => (r.taken || []).length).map(r => String(r.date).slice(0, 10)).sort()[0] || '';
+    SuppUI.shots(box, { list, map: Supp.addShots(new Map(), res.data), today: todayStr(), first, vars: look.vars, fj: look.fj });
   }
 
   /* טיוטה של עריכה שטרם נשמרה — כדי שהוספת/מחיקת שורת חומר לא תאפס
@@ -14514,7 +14754,7 @@ ${buildFoodListForPrompt()}
           <label style="font-size:0.8rem;font-weight:700;color:var(--muted);">חומרים לפי ימים</label>
           <button class="add-link" onclick="addCompoundRow()">＋ הוסף חומר</button>
         </div>
-        <div style="font-size:0.72rem;color:#666;margin-bottom:10px;">כמה מכל חומר בכל יום, מראשון עד שבת. יום ריק = לא לוקחים.</div>
+        <div style="font-size:0.72rem;color:#666;margin-bottom:10px;">כמה מכל חומר בכל יום, מראשון עד שבת. יום ריק = לא לוקחים. ביום שיש בו כמות הזריקה מופיעה למתאמן במסך הבית, לסימון. חומר ביחידה "כדורים" לא מופיע שם.</div>
         ${cycleCompounds.map((c,i)=>`
         <div style="padding:10px;margin-bottom:8px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);border-radius:10px;">
           <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
@@ -14614,6 +14854,7 @@ ${buildFoodListForPrompt()}
     _cycleDraft = null;   // נשמר — הטיוטה כבר לא רלוונטית
     cycleCompounds = compounds.length > 0 ? compounds : [cyEmptyCompound()];
     renderCycleEditor();
+    loadShotsForClient(email);
     toast('סייקל נשמר ✓','ok');
   }
 
@@ -14632,6 +14873,7 @@ ${buildFoodListForPrompt()}
     _cycleDraft = null;
     cycleCompounds = [cyEmptyCompound(), cyEmptyCompound()];
     renderCycleEditor();
+    loadShotsForClient(activeEmail);
     toast('סייקל הועבר להיסטוריה ✓','ok');
   }
 
@@ -16102,6 +16344,7 @@ th.d,td.d{text-align:right}td.d{color:${T(.7)}}td.b{font-weight:800}tr.z td{back
 </div>
 <div class="bn-more-menu" id="bn-manage-menu" onclick="toggleManageMenu()">
   <button class="bn-more-item" onclick="goHomeCoach()">🏠 בית</button>
+  <button class="bn-more-item" onclick="openMuscleWall()">💪 קיר המתאמנים</button>
   <button class="bn-more-item" onclick="openPushOverlay()">📣 הודעות ו-Push</button>
   <button class="bn-more-item" onclick="openPlans()">💰 מסלולים לחידוש</button>
   <button class="bn-more-item" onclick="openBranding()">🎨 מיתוג</button>
